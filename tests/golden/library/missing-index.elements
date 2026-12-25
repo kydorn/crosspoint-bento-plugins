@@ -1,0 +1,5 @@
+text 58,16 79x34 | Library
+text 113,377 254x34 | No library index found
+text 140,417 200x18 | Open the reader's Library once to
+text 139,441 202x18 | build /.crosspoint/library.idx, then
+text 191,465 97x18 | reopen this app.
