@@ -272,13 +272,13 @@ The follow-up build was run the same way on two new cards (firmware rebuilt at
 `/.crosspoint/settings.json` set to `"uiTheme": 3` (ROUNDEDRAFF) and
 `"pluginsEnabled": 1`; the firmware log confirmed `Using RoundedRaff theme`:
 
-- `/tmp/opencode/r2-full.img`: the 20-book `full` fixture plus a
+- card image with the 20-book `full` fixture plus a
   `/.crosspoint/recent.json` with three opened books (The Glass Tide, Night
   Orchard, Lantern Coast Stories). Captured `r2-recent-pins` (three pins first,
   `1/20 books`), `r2-title-headings`, `r2-title-collapsed`, `r2-picker`,
   `r2-picker-series`, `r2-recent-four-tabs`, `r2-series-view`,
   `r2-series-collapsed`; app settings persisted on the card as `v1 15 3 1 1`.
-- `/tmp/opencode/r2-large.img`: the 600-book `large` fixture plus three opened
+- card image with the 600-book `large` fixture plus three opened
   books in `recent.json` (Zero of the Beacon 599, Echo of the Willow 100, the
   remarkably long book 000). Captured `r2-large-recent-pins` (`1/600 books`),
   `r2-large-author-view`, `r2-large-author-collapsed` (`1/24 groups` via the
@@ -296,13 +296,13 @@ card. No firmware code was changed for these runs; the companion firmware task
 supplies the periodic HALF_REFRESH ghost-clearing.
 
 Commands used: `dsn run --board x4pro --firmware … --emulator
-/tmp/opencode/eink-qemu/qemu/bin/eink-qemu --card <img> --headless --no-wifi
-ready shot:… touch:X,Y wait-screen shot:…` (touch coordinates are panel pixels;
-`/tmp/opencode/eink-qemu/qemu/lib/x86_64-linux-gnu` supplies `libslirp`).
+<eink-qemu> --card <img> --headless --no-wifi ready shot:… touch:X,Y
+wait-screen shot:…` (touch coordinates are panel pixels; `eink-qemu`'s bundled
+`lib/x86_64-linux-gnu` supplies `libslirp`).
 
 ## Screenshots
 
-Final PNGs are in `/tmp/opencode/dessen-library-shots/` (not part of the repo):
+Final PNGs are in [`screenshots/`](screenshots/):
 
 - `01`–`43`: copies of `dsn test` goldens at 480x800, rendered by dsn's dessen
   runtime with FreeInk's framebuffer target and its desktop fonts, plus golden
@@ -351,3 +351,7 @@ Final PNGs are in `/tmp/opencode/dessen-library-shots/` (not part of the repo):
 - `foldVersion` must be 5 (the firmware's current fold); older folds are reported
   as needing a rebuild. The fold table covers Latin plus the explicit letters
   the firmware maps; other scripts pass through as letters and match exactly.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
