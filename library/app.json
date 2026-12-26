@@ -3,7 +3,7 @@
   "title": "Library",
   "description": "Browse the books on your reader",
   "id": "org.example.library",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "authors": [
     "Dessen Library <library@example.org>"
   ],

@@ -314,22 +314,6 @@ pub fn series_subtitle(number: &str, author: &str) -> String {
     out
 }
 
-/// Join an indexed folder with a book's filename using one separator. Root
-/// folders are stored as "/" and must not become "//book.epub".
-pub fn join_path(folder: &str, name: &str) -> String {
-    let mut out = String::with_capacity(folder.len() + name.len() + 1);
-    if folder.is_empty() {
-        out.push('/');
-    } else {
-        out.push_str(folder);
-        if !folder.ends_with('/') {
-            out.push('/');
-        }
-    }
-    out.push_str(name);
-    out
-}
-
 fn is_word_break(byte: u8) -> bool {
     byte == b' ' || byte == b'\''
 }

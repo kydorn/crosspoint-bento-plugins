@@ -841,3 +841,25 @@ pub fn clear_glyph(pen: &xpui::Pen, bounds: Rect) {
     pen.line(Point::new(x0, y0), Point::new(x1, y1), 1, Ink::Black);
     pen.line(Point::new(x1, y0), Point::new(x0, y1), 1, Ink::Black);
 }
+
+/// Refresh icon for the bar: a ring with a corner arrowhead.
+pub fn refresh_glyph(pen: &xpui::Pen, bounds: Rect) {
+    let edge = (bounds.width().min(bounds.height()) * 2 / 3).max(8);
+    let x = bounds.x() + (bounds.width() - edge) / 2;
+    let y = bounds.y() + (bounds.height() - edge) / 2;
+    pen.stroke(Rect::new(x, y, edge, edge), Shape::Circle, 1, Ink::Black);
+    let arm = (edge / 3).max(3);
+    let right = x + edge;
+    pen.line(
+        Point::new(right - arm, y),
+        Point::new(right, y),
+        1,
+        Ink::Black,
+    );
+    pen.line(
+        Point::new(right, y),
+        Point::new(right, y + arm),
+        1,
+        Ink::Black,
+    );
+}

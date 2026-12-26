@@ -1,382 +1,118 @@
 #!/usr/bin/env python3
-"""Generate fabricated CrossPoint CLX1 library index fixtures (v2 and v4).
+"""Generate fabricated SD-card fixtures for the Library plugin.
 
-The fixtures contain only invented books, authors and series.  The builder
-logic mirrors crosspoint-reader lib/LibraryIndex/LibraryBuilder.cpp:
-
-  * records are in folded-title order (12-byte fold prefix, then walk order)
-  * author permutation is ordered by surnameKey, unknown authors last
-  * arrival permutation is ordered by modification time, then firstSeen
-  * v4 series permutations: series key (16-byte fold prefix, no-series last),
-    numeric volume (unnumbered last), ordinal; descending reverses groups and
-    numbered volumes but keeps unnumbered volumes last in each group
-  * v2 has only author + arrival permutations and 3 blob fields after the name
+Every fixture is a plain card tree of tiny EPUB files with invented books,
+authors and series (plus `.dessen/shelf.tsv` recent-store rows and optional
+app-local settings).  No native CrossPoint library index is generated: the
+app scans these trees itself and extracts OPF metadata.
 
 Run:  python3 tools/gen_fixtures.py
 """
 
 from __future__ import annotations
 
-import os
-import struct
-import unicodedata
+import html
+import io
+import shutil
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
 
-MAGIC = b"CLX1"
-FOLD_VERSION = 5
-ALIGN = 512
-FOLD_BYTES = 96
-AUTHOR_KEY_BYTES = 12
-MAX_RECORDS = 4096
-FLAG_SERIES_DEGRADED = 1 << 2
-META_EXTRACTED = 1
-META_SERIES_READ = 1 << 2
-
-EXPLICIT = {
-    0x00D8: "o", 0x00F8: "o", 0x00C6: "ae", 0x00E6: "ae",
-    0x0152: "oe", 0x0153: "oe", 0x00DF: "ss",
-    0x0141: "l", 0x0142: "l", 0x00D0: "d", 0x00F0: "d",
-    0x0110: "d", 0x0111: "d", 0x00DE: "th", 0x00FE: "th",
-    0x0131: "i", 0x0027: "'", 0x2019: "'", 0x2018: "'",
-}
-
-
-def fold(text: str) -> str:
-    """A compact copy of LibraryText.cpp fold() for the fixture alphabet."""
-    out: list[str] = []
-    pending = False
-
-    def emit(s: str) -> None:
-        nonlocal pending
-        if pending and out:
-            out.append(" ")
-        pending = False
-        out.append(s)
-
-    for ch in text:
-        cp = ord(ch)
-        cat = unicodedata.category(ch)
-        if cat in ("Mn", "Mc", "Me"):
-            continue
-        if cp in EXPLICIT:
-            emit(EXPLICIT[cp])
-            continue
-        if cp < 128:
-            if ch.isalnum():
-                emit(ch.lower())
-            elif out:
-                pending = True
-            continue
-        # Decompose Latin accents to ASCII bases; other letters pass through.
-        base = unicodedata.normalize("NFD", ch)
-        stripped = "".join(c for c in base if unicodedata.category(c) != "Mn")
-        low = stripped.lower()
-        if low and all(c.isascii() and c.isalnum() for c in low):
-            emit(low)
-        elif ch.isalpha() or ch.isnumeric():
-            emit(ch)
-        elif out:
-            pending = True
-    return "".join(out)
-
-
-def clean_person_name(author: str) -> str:
-    out: list[str] = []
-    depth = 0
-    for i, ch in enumerate(author):
-        if ch in "[(":
-            depth += 1
-            continue
-        if ch in "])":
-            if depth > 0:
-                depth -= 1
-            continue
-        if ch == ";":
-            break
-        if depth > 0:
-            continue
-        if ch == "_":
-            between = 0 < i < len(author) - 1 and author[i - 1].isalpha() and author[i + 1].isalpha()
-            out.append("." if between else " ")
-            continue
-        out.append(ch)
-    text = "".join(out).rstrip(" ,-._").lstrip(" ")
-    collapsed = []
-    space = False
-    for ch in text:
-        if ch == " ":
-            space = True
-            continue
-        if space and collapsed:
-            collapsed.append(" ")
-        space = False
-        collapsed.append(ch)
-    text = "".join(collapsed)
-    if text.count(",") == 1:
-        last, first = text.split(",", 1)
-        first = first.lstrip(" ")
-        last = last.rstrip(" ")
-        if first and last:
-            return first + " " + last
-    return text
-
-
-def author_key(author: str) -> str:
-    folded = fold(clean_person_name(author))
-    tokens = [t for t in folded.split(" ") if t and len(t) > 1]
-    tokens.sort()
-    key = " ".join(tokens)
-    encoded = key.encode("utf-8")[:AUTHOR_KEY_BYTES]
-    return encoded.decode("utf-8", errors="ignore").rstrip(" ")
-
-
-def surname_key(author: str) -> str:
-    folded = fold(author)
-    if not folded:
-        return ""
-    if " " not in folded:
-        return folded
-    head, _, tail = folded.rpartition(" ")
-    return tail + " " + head
-
-
-def utf8_truncate(text: str, limit: int) -> bytes:
-    return text.encode("utf-8")[:limit].decode("utf-8", errors="ignore").encode("utf-8")
-
-
-def path_hash(data: bytes) -> int:
-    h = 0xCBF29CE484222325
-    for b in data:
-        h ^= b
-        h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
-    return h
-
-
-def align_up(v: int) -> int:
-    return (v + ALIGN - 1) // ALIGN * ALIGN
-
 
 class Book:
-    def __init__(self, name, title, author, series="", index="", folder="/",
-                 walk=0, mtime=0, first_seen=0, has_title=True, source_author=None):
-        self.name = name                      # file name on the card
-        self.title = title                    # metadata title ("" if none)
-        self.author = author                  # canonical display author ("" if none)
-        self.source_author = author if source_author is None else source_author
+    def __init__(self, name, title, author, series="", index="", folder="/", **kwargs):
+        self.name = name
+        self.title = title
+        self.author = author
         self.series = series
-        self.index = index                    # canonical volume text, "" = unnumbered
+        self.index = index
         self.folder = folder
-        self.walk = walk
-        self.mtime = mtime
-        self.first_seen = first_seen
-        self.has_title = has_title            # False: blob title len 0, title = stem
         self.path = ("/" if folder == "/" else folder + "/") + name
-        # Fold key: source title from metadata, or the filename stem.
-        stem = os.path.splitext(name)[0]
-        fold_source = title if (has_title and title) else stem
-        self.fold = fold(fold_source)
-
-    def series_sort_index(self):
-        if not self.series or not self.index:
-            return float("inf")
-        try:
-            return float(self.index)
-        except ValueError:
-            return float("inf")
+        self.file_size = 0
 
 
-def build_index(books, version, metadata_enabled=True, flags=0):
-    """Return the bytes of a CLX1 index and the computed order for checks."""
-    n = len(books)
-    assert n <= MAX_RECORDS
-    # Record/title order.
-    title_order = sorted(range(n), key=lambda i: (
-        utf8_truncate(books[i].fold, 12).ljust(12, b"\0"), books[i].walk))
-    # Builder tie-breaks after the record section exists use the record
-    # ordinal, which is the book's position in title order.
-    title_pos = {book_i: pos for pos, book_i in enumerate(title_order)}
-
-    # author key with the full author name for stable ties; unknown = 0xFF
-    def author_sort_key(i):
-        a = books[i].author
-        key = b"\xff" * 12 if not a else utf8_truncate(surname_key(a), 12).ljust(12, b"\0")
-        return (key, title_pos[i])
-    author_asc = sorted(range(n), key=author_sort_key)
-    arrival_asc = sorted(range(n), key=lambda i: (books[i].mtime, books[i].first_seen, i))
-
-    # v4 series order.
-    def series_key(i):
-        b = books[i]
-        if not b.series:
-            return b"\xff" * 16, float("inf")
-        return utf8_truncate(fold(b.series), 16).ljust(16, b"\0"), b.series_sort_index()
-    any_series = any(b.series for b in books)
-    series_identity = (not any_series) or bool(flags & FLAG_SERIES_DEGRADED)
-    series_asc = list(title_order) if series_identity else sorted(
-        range(n), key=lambda i: (series_key(i)[0], series_key(i)[1], title_pos[i]))
-
-    # Descending: reverse groups, numbered volumes descending, unnumbered last.
-    series_desc = []
-    if series_identity:
-        series_desc = list(title_order)
-    elif n:
-        groups = []
-        for i in series_asc:
-            key = series_key(i)[0]
-            if not groups or groups[-1][0] != key:
-                groups.append([key, []])
-            groups[-1][1].append(i)
-        for key, members in reversed(groups):
-            numbered = [i for i in members if series_key(i)[1] != float("inf")]
-            unnumbered = [i for i in members if series_key(i)[1] == float("inf")]
-            # reverse distinct volume runs, keeping title order within equal volume
-            runs = []
-            for i in numbered:
-                v = series_key(i)[1]
-                if not runs or runs[-1][0] != v:
-                    runs.append((v, []))
-                runs[-1][1].append(i)
-            for _, run in reversed(runs):
-                series_desc.extend(run)
-            series_desc.extend(unnumbered)
-
-    # Folders in first-use order.
-    folders = []
-    folder_id = {}
-    for i in title_order:
-        f = books[i].folder
-        if f not in folder_id:
-            folder_id[f] = len(folders)
-            folders.append(f)
-
-    perms = 2 if version == 2 else 4
-    blob_fields = 3 if version == 2 else 5
-
-    # Build name blobs in record (title) order.
-    blobs = {}
-    name_bytes = 0
-    for ordinal, i in enumerate(title_order):
-        b = books[i]
-        parts = [struct.pack("<Q", path_hash(b.path.encode("utf-8")))]
-        name_b = b.name.encode("utf-8")
-        assert 1 <= len(name_b) <= 255
-        parts.append(name_b)
-        author_b = b.author.encode("utf-8")
-        title_b = b.title.encode("utf-8") if (metadata_enabled and b.has_title) else b""
-        source_b = b.source_author.encode("utf-8")
-        fields = [author_b, title_b, source_b]
-        if version == 4:
-            fields += [b.series.encode("utf-8") if metadata_enabled else b"",
-                       b.index.encode("utf-8") if (metadata_enabled and b.series) else b""]
-        assert len(fields) == blob_fields
-        for field in fields:
-            assert len(field) <= 255
-            parts.append(bytes([len(field)]) + field)
-        blob = b"".join(parts)
-        blobs[ordinal] = blob
-        name_bytes += len(blob)
-
-    folder_bytes = b"".join(bytes([len(f.encode("utf-8"))]) + f.encode("utf-8") for f in folders)
-    record_start = align_up(ALIGN + len(folder_bytes))
-    perm_start = align_up(record_start + 128 * n)
-    name_start = align_up(perm_start + perms * 2 * n)
-    self_size = name_start + name_bytes
-
-    header = struct.pack(
-        "<4sBBBBHHHHIIIIIII20s",
-        MAGIC, version, FOLD_VERSION, flags, 1 if metadata_enabled else 0,
-        n, len(folders), max((b.first_seen for b in books), default=0) + 1, 0,
-        ALIGN, len(folder_bytes), record_start, perm_start, name_start,
-        name_bytes, self_size, b"\0" * 20,
+def epub_bytes(book):
+    """A tiny, deterministic EPUB whose OPF carries the book's metadata."""
+    esc = html.escape
+    container = (
+        '<?xml version="1.0"?>\n'
+        '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+        '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+        'media-type="application/oebps-package+xml"/></rootfiles></container>'
     )
-    assert len(header) == 64
-
-    data = bytearray(self_size)
-    data[0:64] = header
-    data[ALIGN:ALIGN + len(folder_bytes)] = folder_bytes
-
-    # Records in title order.
-    for ordinal, i in enumerate(title_order):
-        b = books[i]
-        name_b = b.name.encode("utf-8")
-        fold_b = b.fold.encode("utf-8") if metadata_enabled else utf8_truncate(b.fold, FOLD_BYTES)
-        fold_b = fold_b[:FOLD_BYTES]
-        # utf8-safe truncate
-        fold_b = utf8_truncate(fold_b.decode("utf-8", errors="ignore"), FOLD_BYTES)
-        assert len(fold_b) <= FOLD_BYTES
-        key_b = author_key(b.author).encode("utf-8") if metadata_enabled else b""
-        status = (META_EXTRACTED | (META_SERIES_READ if (metadata_enabled and version == 4 and b.series) else 0)) if metadata_enabled else 0
-        rec = struct.pack(
-            "<IIHHBBBB96s12sI",
-            sum(len(blobs[o]) for o in range(ordinal)),  # nameOff
-            1024 + 37 * i,                               # fileSize (arbitrary)
-            b.first_seen, folder_id[b.folder],
-            len(name_b), len(fold_b), len(key_b), status,
-            fold_b.ljust(FOLD_BYTES, b"\0"),
-            key_b.ljust(AUTHOR_KEY_BYTES, b"\0"),
-            b.mtime,
-        )
-        assert len(rec) == 128
-        off = record_start + 128 * ordinal
-        data[off:off + 128] = rec
-
-    # Permutations: author, arrival, [series asc, series desc].
-    ordinal_of = {i: ord_ for ord_, i in enumerate(title_order)}
-    def put_perms(offset, order):
-        for k, i in enumerate(order):
-            data[offset + 2 * k:offset + 2 * k + 2] = struct.pack("<H", ordinal_of[i])
-
-    put_perms(perm_start, author_asc)
-    put_perms(perm_start + 2 * n, arrival_asc)
-    if version == 4:
-        put_perms(perm_start + 4 * n, series_asc)
-        put_perms(perm_start + 6 * n, series_desc)
-
-    # Name blobs.
-    at = name_start
-    for ordinal in range(n):
-        blob = blobs[ordinal]
-        data[at:at + len(blob)] = blob
-        at += len(blob)
-
-    orders = {
-        "title": [books[i].name for i in title_order],
-        "title_desc": [books[i].name for i in reversed(title_order)],
-        "author": [books[i].name for i in author_asc],
-        "author_desc": [books[i].name for i in reversed(author_asc)],
-        "recent": [books[i].name for i in arrival_asc],
-        "recent_desc": [books[i].name for i in reversed(arrival_asc)],
-    }
-    if version == 4:
-        orders["series"] = [books[i].name for i in series_asc]
-        orders["series_desc"] = [books[i].name for i in series_desc]
-    return bytes(data), orders
+    meta = []
+    if book.title:
+        meta.append(f"<dc:title>{esc(book.title)}</dc:title>")
+    else:
+        meta.append("<dc:title></dc:title>")
+    if book.author:
+        meta.append(f"<dc:creator>{esc(book.author)}</dc:creator>")
+    else:
+        meta.append("<dc:creator></dc:creator>")
+    meta.append("<dc:language>en</dc:language>")
+    if book.series:
+        meta.append(f'<meta name="calibre:series" content="{esc(book.series)}"/>')
+        if book.index:
+            meta.append(
+                f'<meta name="calibre:series_index" content="{esc(book.index)}"/>'
+            )
+    opf = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        'xmlns:calibre="http://calibre.ebooks.org/">'
+        + "".join(meta)
+        + "</metadata>"
+        '<manifest><item id="n" href="nav.xhtml" media-type="application/xhtml+xml" '
+        'properties="nav"/></manifest>'
+        '<spine><itemref idref="n"/></spine></package>'
+    )
+    nav = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Nav</title></head>'
+        "<body><nav><ol><li>Start</li></ol></nav></body></html>"
+    )
+    out = io.BytesIO()
+    entries = [
+        ("mimetype", b"application/epub+zip", zipfile.ZIP_STORED),
+        ("META-INF/container.xml", container.encode("utf-8"), zipfile.ZIP_DEFLATED),
+        ("OEBPS/content.opf", opf.encode("utf-8"), zipfile.ZIP_DEFLATED),
+        ("OEBPS/nav.xhtml", nav.encode("utf-8"), zipfile.ZIP_DEFLATED),
+    ]
+    with zipfile.ZipFile(out, "w") as zf:
+        for name, data, method in entries:
+            info = zipfile.ZipInfo(name, date_time=(2024, 1, 1, 0, 0, 0))
+            info.compress_type = method
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, data)
+    return out.getvalue()
 
 
-def write_fixture(name, data, extra=None, shelf=None):
-    d = FIXTURES / name / ".crosspoint"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "library.idx").write_bytes(data)
-    # The desktop runner keeps Dune/Hyperion as its default shelf unless the
-    # storage root has .dessen/shelf.tsv. Every fixture gets one: empty by
-    # default, or the opened/added rows a test wants.
+def write_epubs(fixture, books):
+    for book in books:
+        data = epub_bytes(book)
+        book.file_size = len(data)
+        path = FIXTURES / fixture / book.path.lstrip("/")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def write_fixture(name, books, extra=None, shelf=None):
+    write_epubs(name, books)
     files = {".dessen/shelf.tsv": "" if shelf is None else shelf}
     if extra:
         files.update(extra)
     for rel, content in files.items():
-        p = FIXTURES / name / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-    print(f"wrote {name}: {len(data)} bytes")
+        path = FIXTURES / name / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    print(f"wrote {name}: {len(books)} books")
 
 
 def full_books():
-    b = []
     books = [
-        # name, title, author, series, index, folder
         ("driftwood-map.epub", "Driftwood Map", "Rowan Hale", "Lantern Coast", "0.1", "/Series"),
         ("the-salt-lantern.epub", "The Salt Lantern", "Rowan Hale", "Lantern Coast", "1", "/Series"),
         ("tidewright.epub", "Tidewright", "Rowan Hale", "Lantern Coast", "2", "/Series"),
@@ -400,22 +136,8 @@ def full_books():
          "The Remarkably Long Chronicle of Lanterns and Tides",
          "Nell Okoro", "", "", "/Standalone"),
     ]
-    # Fabricated arrival story: newest first.
-    newest_first = [
-        "tidewright.epub", "night-orchard.epub", "glasshouse-evening.epub",
-        "the-far-beacon.epub", "a-map-of-quiet-places.epub", "elan-of-the-tides.epub",
-        "the-long-chronicle.epub", "notes-from-the-pier.epub", "the-salt-lantern.epub",
-        "small-machines.epub", "driftwood-map.epub", "seven-lanterns.epub",
-        "the-glass-tide.epub", "glasshouse-morning.epub", "l-eneide-des-sables.epub",
-        "between-tides.epub", "the-cartographers-debt.epub", "elan-of-the-embers.epub",
-        "lantern-coast-stories.epub", "glasshouse-sketches.epub",
-    ]
-    base = 1_700_000_000
-    for walk, (name, title, author, series, index, folder) in enumerate(books):
-        age = len(newest_first) - 1 - newest_first.index(name)  # 0 oldest
-        b.append(Book(name, title, author, series, index, folder,
-                      walk=walk, mtime=base + age * 3600, first_seen=walk))
-    return b
+    return [Book(name, title, author, series, index, folder)
+            for name, title, author, series, index, folder in books]
 
 
 def v2_books():
@@ -427,38 +149,25 @@ def v2_books():
         ("salt-and-cedar.epub", "Salt & Cedar", "Bram Osei", "/"),
         ("the-long-pier.epub", "The Long Pier", "", "/Shelves"),
     ]
-    out = []
-    for walk, (name, title, author, folder) in enumerate(books):
-        out.append(Book(name, title, author, "", "", folder,
-                        walk=walk, mtime=1_710_000_000 + walk * 7200, first_seen=walk))
-    return out
+    return [Book(name, title, author, "", "", folder)
+            for name, title, author, folder in books]
 
 
 def metadata_off_books():
     names = ["amber.epub", "birch.epub", "cedar.epub", "7-days.epub"]
-    out = []
-    for walk, name in enumerate(names):
-        out.append(Book(name, "", "", "", "", "/", walk=walk,
-                        mtime=1_720_000_000 + walk * 1000, first_seen=walk, has_title=False))
-    return out
+    return [Book(name, "", "", "", "", "/") for name in names]
 
 
-def degraded_books():
-    books = [
-        ("alder-gate.epub", "Alder Gate", "Ivo Penn", "Alder", "1", "/"),
-        ("alder-key.epub", "Alder Key", "Ivo Penn", "Alder", "2", "/"),
-        ("moss-house.epub", "Moss House", "Juno Reed", "Moss", "1", "/"),
-        ("open-field.epub", "Open Field", "Juno Reed", "", "", "/"),
+def damaged_books():
+    return [
+        Book("alder-gate.epub", "Alder Gate", "Ivo Penn", "Alder", "1", "/"),
+        Book("moss-house.epub", "Moss House", "Juno Reed", "Moss", "1", "/"),
+        Book("open-field.epub", "Open Field", "Juno Reed", "", "", "/"),
     ]
-    out = []
-    for walk, (name, title, author, series, index, folder) in enumerate(books):
-        out.append(Book(name, title, author, series, index, folder, walk=walk,
-                        mtime=1_730_000_000 + walk * 1000, first_seen=walk))
-    return out
 
 
-def large_books(count=600):
-    """A larger fabricated card: 600 books, 24 authors, 26 series, mixed volumes."""
+def large_books(count=120):
+    """A larger fabricated card: 24 authors, mixed series, long titles."""
     firsts = ["Alba", "Bram", "Cora", "Dax", "Elin", "Fenn", "Gale", "Hana", "Ivo", "Jory",
               "Kael", "Lira", "Milo", "Nova", "Orin", "Pia", "Quin", "Rhea", "Soren", "Taro",
               "Uma", "Vero", "Wynn", "Yara"]
@@ -466,7 +175,6 @@ def large_books(count=600):
              "Juniper", "Kestrel", "Lark", "Moss", "Nettle", "Onyx", "Pell", "Quill", "Reed",
              "Sable", "Thorn", "Umber", "Vale", "Wren", "Yarrow"]
     authors = [f"{f} {l}" for f in firsts for l in lasts]
-    # Pick 24 spread-out authors, always including a few with many books.
     author_pool = [authors[(i * 37) % len(authors)] for i in range(24)]
     series_words = ["Amber", "Beacon", "Cinder", "Dove", "Echo", "Fern", "Glimmer", "Harbor",
                     "Ivory", "Jasper", "Kelp", "Lumen", "Maple", "Nimbus", "Opal", "Pine",
@@ -479,11 +187,8 @@ def large_books(count=600):
                    "Jade", "Kite", "Lantern", "Map", "Nest", "Orbit", "Path", "Quarry", "Ridge",
                    "Song", "Thread", "Vale", "Watch", "Yarn", "Zero"]
     out = []
-    base_time = 1_740_000_000
     for i in range(count):
         author = author_pool[i % len(author_pool)]
-        # Keep each author's books together conceptually; series assigned per
-        # block of volumes so every series gets a run of books.
         if i % 10 == 9:
             s_name, s_index = "", ""
         else:
@@ -492,121 +197,156 @@ def large_books(count=600):
         word = title_words[i % len(title_words)]
         title = f"{word} of the {series_words[i % len(series_words)]} {i:03d}"
         if i % 37 == 0:
-            title = f"The Remarkably Long Chronicle of {word} and {series_words[(i + 3) % len(series_words)]} Number {i:03d}"
+            title = (
+                f"The Remarkably Long Chronicle of {word} and "
+                f"{series_words[(i + 3) % len(series_words)]} Number {i:03d}"
+            )
         name = f"large-book-{i:03d}.epub"
         folder = f"/Large/Shelf {i % 8}"
-        mtime = base_time + ((i * 7919) % count) * 600
-        out.append(Book(name, title, author, s_name, s_index, folder,
-                        walk=i, mtime=mtime, first_seen=i))
+        out.append(Book(name, title, author, s_name, s_index, folder))
     return out
 
 
+SLOT_BYTES = 1600
+PATH_OFF = 32
+NAME_OFF = PATH_OFF + 511
+TITLE_OFF = NAME_OFF + 255
+AUTHOR_OFF = TITLE_OFF + 255
+SERIES_OFF = AUTHOR_OFF + 255
+INDEX_OFF = SERIES_OFF + 255
+
+
+def fnv1a(data):
+    h = 0xCBF29CE484222325
+    for byte in data:
+        h ^= byte
+        h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h or 1
+
+
+def encode_slot(path, first_seen=0, title="", author=""):
+    name = path.rsplit("/", 1)[-1].encode("utf-8")
+    path_b = path.encode("utf-8")
+    title_b = title.encode("utf-8")
+    author_b = author.encode("utf-8")
+    slot = bytearray(SLOT_BYTES)
+    slot[0] = 1
+    slot[1] = len(name)
+    slot[2] = len(title_b)
+    slot[3] = len(author_b)
+    slot[6:8] = len(path_b).to_bytes(2, "little")
+    slot[8:16] = fnv1a(path_b).to_bytes(8, "little")
+    slot[16:20] = first_seen.to_bytes(4, "little")
+    slot[PATH_OFF:PATH_OFF + len(path_b)] = path_b
+    slot[NAME_OFF:NAME_OFF + len(name)] = name
+    slot[TITLE_OFF:TITLE_OFF + len(title_b)] = title_b
+    slot[AUTHOR_OFF:AUTHOR_OFF + len(author_b)] = author_b
+    return bytes(slot)
+
+
+def encode_meta(book_count, next_first_seen, tree_hash):
+    meta = bytearray(32)
+    meta[0:4] = b"CAT1"
+    meta[4] = 1
+    meta[8:10] = book_count.to_bytes(2, "little")
+    meta[12:16] = next_first_seen.to_bytes(4, "little")
+    meta[16:24] = tree_hash.to_bytes(8, "little")
+    return bytes(meta)
+
+
+def write_rescan_fixture():
+    """A card whose app folder holds a stale catalogue: alpha/gamma survive,
+    beta was deleted and delta is new. Refresh must keep alpha/gamma's
+    first_seen values, give delta the next one, and drop beta."""
+    books = [
+        Book("alpha.epub", "Alpha Book", "Author One", "", "", "/"),
+        Book("gamma.epub", "Gamma Book", "Author Two", "", "", "/"),
+        Book("delta.epub", "Delta Book", "Author Three", "", "", "/"),
+    ]
+    write_epubs("rescan", books)
+    app = FIXTURES / "rescan" / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    old_paths = [
+        ("/alpha.epub", 1, "Alpha Book", "Author One"),
+        ("/beta.epub", 2, "Beta Book", "Author Two"),
+        ("/gamma.epub", 3, "Gamma Book", "Author Two"),
+    ]
+    shard = b"".join(encode_slot(path, first, title, author) for path, first, title, author in old_paths)
+    (app / "cat-rec-0").write_bytes(shard)
+    (app / "catalog-meta").write_bytes(encode_meta(len(old_paths), 4, 0x1122334455667788))
+    # Old catalogue's Recent descending order: gamma, beta, alpha.
+    old_order = [2, 1, 0]
+    (app / "cat-recent-desc").write_bytes(
+        b"".join(ordinal.to_bytes(2, "little") for ordinal in old_order)
+    )
+    shelf = FIXTURES / "rescan" / ".dessen" / "shelf.tsv"
+    shelf.parent.mkdir(parents=True, exist_ok=True)
+    shelf.write_text("")
+    print("wrote rescan: 3 books + stale catalogue")
+
+
 def main():
-    FIXTURES.mkdir(parents=True, exist_ok=True)
+    if FIXTURES.exists():
+        shutil.rmtree(FIXTURES)
+    FIXTURES.mkdir(parents=True)
 
-    data, orders = build_index(full_books(), 4, True, 0)
-    write_fixture("full", data)
-    print("full orders:")
-    for k, v in orders.items():
-        print(f"  {k}: {', '.join(v)}")
+    full = full_books()
+    write_fixture("full", full)
 
-    data, orders = build_index(v2_books(), 2, True, 0)
-    write_fixture("v2", data)
-    print("v2 orders:")
-    for k, v in orders.items():
-        print(f"  {k}: {', '.join(v)}")
+    write_fixture("v2", v2_books())
+    write_fixture("v2-series", full_books())
 
-    data, orders = build_index(metadata_off_books(), 4, False, 0)
-    write_fixture("metadata-off", data)
-    print("metadata-off orders:")
-    for k, v in orders.items():
-        print(f"  {k}: {', '.join(v)}")
-
-    data, orders = build_index(degraded_books(), 4, True, FLAG_SERIES_DEGRADED)
-    write_fixture("series-degraded", data)
-    print("series-degraded orders:")
-    for k, v in orders.items():
-        print(f"  {k}: {', '.join(v)}")
-
-    # No books: an empty, valid v4 index (512-byte header only).
-    data, _ = build_index([], 4, True, 0)
-    write_fixture("no-books", data)
-
-    # Future/unsupported format version 3: same bytes as v2 but version byte 3.
-    v2_data, _ = build_index(v2_books(), 2, True, 0)
-    unsupported = bytearray(v2_data)
-    unsupported[4] = 3
-    write_fixture("unsupported", bytes(unsupported))
-
-    # Damaged: valid v4 header whose file was cut short.
-    full_data, _ = build_index(full_books(), 4, True, 0)
-    write_fixture("damaged", full_data[: len(full_data) // 2])
-
-    # Bad magic.
-    bad_magic = bytearray(v2_data)
-    bad_magic[3] = ord("2")
-    write_fixture("bad-magic", bytes(bad_magic))
-
-    # Persisted app-local settings in the desktop runner's app folder (/app):
-    # v1 <visible mask> <active tab> <descending mask> <collapsed>
-    # full index, all tabs, active Series (3), Series descending (bit 3) + Recent desc (bit 0)
-    full_data, _ = build_index(full_books(), 4, True, 0)
-    write_fixture("config-series", full_data, {"app/settings": "v1 15 3 9 0\n"})
-    # full index, active Series descending, groups collapsed
-    write_fixture("config-collapsed", full_data, {"app/settings": "v1 15 3 9 1\n"})
-    # metadata-off index, active Author (2) ascending
-    meta_data, _ = build_index(metadata_off_books(), 4, False, 0)
-    write_fixture("config-meta-author", meta_data, {"app/settings": "v1 7 2 0 0\n"})
-    # v2 index with a persisted Series tab (unavailable in v2): must fall back
-    v2_data2, _ = build_index(v2_books(), 2, True, 0)
-    write_fixture("config-v2-fallback", v2_data2, {"app/settings": "v1 15 3 9 0\n"})
+    meta_off = metadata_off_books()
+    write_fixture("metadata-off", meta_off)
 
     # Recently opened books (desktop runner shelf fixture: progress 0..100 =
     # opened, in newest-read-first order; -1 = added only).
-    full_data, _ = build_index(full_books(), 4, True, 0)
     shelf_full = (
         "/Series/the-glass-tide.epub\tThe Glass Tide\tRowan Hale\t42\n"
         "/night-orchard.epub\tNight Orchard\tNell Okoro\t10\n"
         "/Series/lantern-coast-stories.epub\tLantern Coast Stories\tRowan Hale\t100\n"
     )
-    write_fixture("recent-full", full_data, shelf=shelf_full)
-    # One pinned book in the index and one the index does not hold: pinned
-    # books outside the index add a row (total 21) and open from the card path.
+    write_fixture("recent-full", full_books(), shelf=shelf_full)
     shelf_extra = (
         "/night-orchard.epub\tNight Orchard\tNell Okoro\t10\n"
         "/Archive/beyond-the-shelf.epub\tBeyond the Shelf\tAda Quill\t25\n"
     )
-    write_fixture("recent-extra", full_data, shelf=shelf_extra)
-    # Added-only shelf: no opened entries, so the app must fall back to index order.
+    write_fixture("recent-extra", full_books(), shelf=shelf_extra)
     shelf_added = (
         "/Series/the-glass-tide.epub\tThe Glass Tide\tRowan Hale\t-1\n"
         "/Standalone/seven-lanterns.epub\t7 Lanterns\tNell Okoro\t-1\n"
     )
-    write_fixture("recent-added-only", full_data, shelf=shelf_added)
-    # Opened books on a metadata-off index: titles/authors come from the shelf
-    # (filenames, empty author) and the index arrival order is title order.
-    meta_data, _ = build_index(metadata_off_books(), 4, False, 0)
+    write_fixture("recent-added-only", full_books(), shelf=shelf_added)
     shelf_meta = (
         "/amber.epub\tamber.epub\t\t5\n"
         "/birch.epub\tbirch.epub\t\t40\n"
     )
-    write_fixture("recent-meta-off", meta_data, shelf=shelf_meta)
+    write_fixture("recent-meta-off", metadata_off_books(), shelf=shelf_meta)
 
-    # Larger fabricated card for the streaming group-scan tests and emulator.
-    large_data, large_orders = build_index(large_books(), 4, True, 0)
-    write_fixture("large", large_data)
-    print(f"large: {len(large_data)} bytes, {len(large_orders['title'])} books")
+    # Persisted app-local settings in the desktop runner's app folder (/app):
+    # v1 <visible mask> <active tab> <descending mask> <collapsed>
+    write_fixture("config-series", full_books(), {"app/settings": "v1 15 3 9 0\n"})
+    write_fixture("config-collapsed", full_books(), {"app/settings": "v1 15 3 9 1\n"})
+    write_fixture("config-meta-author", metadata_off_books(),
+                  {"app/settings": "v1 7 2 0 0\n"})
+    write_fixture("config-v2-fallback", full_books(),
+                  {"app/settings": "v1 15 3 9 0\n"})
 
-    # The full 4,096-book index format maximum, for the fast-scan heap budget
-    # host test and the max-size collapse walk.
-    max_data, max_orders = build_index(large_books(4096), 4, True, 0)
-    write_fixture("max", max_data)
-    print(f"max: {len(max_data)} bytes, {len(max_orders['title'])} books")
+    # Empty card.
+    write_fixture("no-books", [])
 
-    # Empty storage: no library.idx at all, but a card folder that exists.
-    write_fixture("empty", b"", extra=None)
-    (FIXTURES / "empty" / ".crosspoint" / "library.idx").unlink()
-    (FIXTURES / "empty" / ".crosspoint" / "other.txt").write_text("no index here\n")
+    # Damaged EPUB alongside valid books: fallback metadata comes from the
+    # filename and the rest of the card stays usable.
+    damaged = damaged_books()
+    write_fixture("damaged-books", damaged)
+    truncated = epub_bytes(damaged[0])[:120]
+    (FIXTURES / "damaged-books" / "alder-key.epub").write_bytes(truncated)
+
+    # Stale app catalogue + changed card tree: exercises rescan reuse.
+    write_rescan_fixture()
+
+    # Larger fabricated card for grouped views.
+    write_fixture("large", large_books(120))
 
 
 if __name__ == "__main__":

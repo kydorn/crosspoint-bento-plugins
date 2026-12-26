@@ -1,18 +1,22 @@
-//! The Library screen: state, the streaming row/group/search logic, input and
-//! the XPUI `Screen` implementation. The firmware's LibraryListActivity is the
-//! model: same tabs, sort directions, grouping, collapse behaviour, search and
-//! subtitle conventions, minus delete and rebuild in this first version.
+//! The Library screen: state, row/group/search logic over the plugin-owned
+//! catalogue, input and the XPUI `Screen` implementation. The firmware's
+//! LibraryListActivity is the model: same tabs, sort directions, grouping,
+//! collapse behaviour, search and subtitle conventions, minus delete and
+//! rebuild in this version.
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use xpui::{BarButton, Hint, Input, Key, NavigationScreen, Screen, Size, SwipeDir, View, dismiss};
+use xpui::{
+    BarButton, Hint, Input, Key, NavigationScreen, Popup, Screen, ShownPopup, Size, SwipeDir, View,
+    dismiss,
+};
 
+use crate::catalog::{Book, SortOrder};
 use crate::config::{self, Config, TAB_AUTHOR, TAB_COUNT, TAB_RECENT, TAB_SERIES, TAB_TITLE};
-use crate::device::{self, DeviceIndex, DeviceReader};
-use crate::index::{Blob, Index, IndexError, Record, SortOrder};
+use crate::device::{self, Catalog};
 use crate::recents::{self, RecentEntry};
 use crate::text;
-use crate::views::{Metrics, PageView, PickerView, Row, clear_glyph, search_glyph};
+use crate::views::{Metrics, PageView, PickerView, Row, clear_glyph, refresh_glyph, search_glyph};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -29,36 +33,57 @@ pub enum Msg {
     Clear,
     SwipeNext,
     SwipePrev,
+    Refresh,
+    PrepareCatalog,
     Ignore,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum GroupKey {
     Initial(u32),
-    Author(String),
+    Author(Vec<u8>),
     Series(Vec<u8>),
 }
 
-fn group_key(tab: u8, record: &Record, blob: &Blob) -> GroupKey {
+fn group_key(tab: u8, book: &Book) -> GroupKey {
     match tab {
-        TAB_AUTHOR => GroupKey::Author(blob.author.clone()),
-        TAB_SERIES => GroupKey::Series(text::series_group_key(&blob.series)),
-        _ => GroupKey::Initial(text::folded_group_initial(record.folded())),
+        TAB_AUTHOR => GroupKey::Author(crate::catalog::author_group_key(&book.author)),
+        TAB_SERIES => GroupKey::Series(text::series_group_key(&book.series)),
+        _ => {
+            let folded = text::fold(book.display_title());
+            GroupKey::Initial(text::folded_group_initial(folded.as_bytes()))
+        }
+    }
+}
+
+fn heading_text(tab: u8, book: &Book) -> String {
+    match tab {
+        TAB_TITLE => {
+            let folded = text::fold(book.display_title());
+            let initial = text::folded_group_initial(folded.as_bytes());
+            text::heading_upper(&text::initial_heading(initial))
+        }
+        TAB_AUTHOR => text::heading_upper(&text::author_heading(&book.author)),
+        TAB_SERIES => text::heading_upper(&text::series_heading(&book.series)),
+        _ => String::new(),
     }
 }
 
 pub struct Library {
-    index: Option<DeviceIndex>,
+    catalog: Option<Catalog>,
     config: Config,
-    /// Non-empty in the missing/unreadable/unsupported-index state: first
-    /// line is the heading, the rest the explanation.
+    /// Non-empty in the storage/scan failure state: first line is the heading,
+    /// the rest the explanation.
     problem: Vec<String>,
-    /// Non-empty when the list area shows an empty / no-results message.
+    /// Non-empty when the list area shows an empty / no-results message or
+    /// the startup loading message.
     message: Vec<String>,
     header_title: String,
     metrics: Metrics,
     list_height: i32,
     order: SortOrder,
+    /// Raw little-endian u16 permutation for the active sort order.
+    order_perm: Vec<u8>,
     rows: Vec<Row>,
     selection: usize,
     page_start: usize,
@@ -78,64 +103,11 @@ pub struct Library {
     /// Recently opened books from the firmware's store, newest read first,
     /// shown pinned at the top of the descending Recent shelf.
     pinned: Vec<RecentEntry>,
-    /// Descending Recent rows whose index entries are replaced by pins.
+    /// Descending Recent rows whose catalogue entries are replaced by pins.
     overlap_rows: Vec<u16>,
-}
-
-fn display_title(blob: &Blob) -> String {
-    if !blob.title.is_empty() {
-        blob.title.clone()
-    } else if !blob.name.is_empty() {
-        blob.name.clone()
-    } else {
-        String::from("(untitled)")
-    }
-}
-
-fn load_book(
-    index: &DeviceIndex,
-    order: SortOrder,
-    row_pos: usize,
-) -> Result<Option<(Record, Blob)>, IndexError> {
-    let Ok(row) = u16::try_from(row_pos) else {
-        return Ok(None);
-    };
-    let Some(ordinal) = index.ordinal_for_row(order, row)? else {
-        return Ok(None);
-    };
-    let Some(record) = index.read_record(ordinal)? else {
-        return Ok(None);
-    };
-    let blob = index.read_blob(&record)?;
-    Ok(Some((record, blob)))
-}
-
-fn heading_text(tab: u8, record: &Record, blob: &Blob) -> String {
-    match tab {
-        TAB_TITLE => text::heading_upper(&text::initial_heading(text::folded_group_initial(
-            record.folded(),
-        ))),
-        TAB_AUTHOR => text::heading_upper(&text::author_heading(&blob.author)),
-        TAB_SERIES => text::heading_upper(&text::series_heading(&blob.series)),
-        _ => String::new(),
-    }
-}
-
-fn resolve_path(
-    index: &DeviceIndex,
-    order: SortOrder,
-    row_pos: usize,
-) -> Result<Option<String>, IndexError> {
-    let Ok(row) = u16::try_from(row_pos) else {
-        return Ok(None);
-    };
-    let Some(ordinal) = index.ordinal_for_row(order, row)? else {
-        return Ok(None);
-    };
-    let Some(record) = index.read_record(ordinal)? else {
-        return Ok(None);
-    };
-    index.read_path(&record)
+    /// The first frame paints the loading state, then `tick` runs the SD walk
+    /// and rebuilds the catalogue if paths changed.
+    catalog_pending: bool,
 }
 
 impl Library {
@@ -156,7 +128,7 @@ impl Library {
 
         let initial_mask = config.visible;
         let mut library = Library {
-            index: None,
+            catalog: None,
             config,
             problem: Vec::new(),
             message: Vec::new(),
@@ -164,6 +136,7 @@ impl Library {
             metrics,
             list_height,
             order: SortOrder::for_tab(config.active, config.descending),
+            order_perm: Vec::new(),
             rows: Vec::new(),
             selection: 0,
             page_start: 0,
@@ -182,50 +155,35 @@ impl Library {
             picker_from_tabs: false,
             pinned: Vec::new(),
             overlap_rows: Vec::new(),
+            catalog_pending: true,
         };
 
-        match Index::open(DeviceReader) {
-            Ok(index) => library.index = Some(index),
-            Err(error) => {
-                let (heading, lines) = error.describe();
-                library.problem.push(heading);
-                library.problem.extend(lines);
-                return library;
+        match Catalog::open() {
+            Some(catalog) => {
+                let cached = catalog.has_cache();
+                library.catalog = Some(catalog);
+                if cached {
+                    library.catalog_pending = false;
+                    library.activate_catalog(true);
+                } else {
+                    library.rebuild_rows();
+                }
             }
-        }
-
-        library.load_pinned();
-        // Normalise active tab / collapse against the tabs this index allows.
-        let (ids, count) = library.visible_tabs();
-        if !ids[..count].contains(&library.config.active) {
-            library.config.active = ids[0];
-        }
-        if library.config.active == TAB_RECENT {
-            library.config.collapsed = false;
-        }
-        library.order = SortOrder::for_tab(library.config.active, library.config.descending);
-
-        if library.config.collapsed && library.is_group_tab() {
-            if library.build_groups() {
-                library.selection = 0;
-                library.page_start = 0;
-                library.rebuild_rows();
-            } else if library.problem.is_empty() {
-                library.config.collapsed = false;
-                library.rebuild_rows();
+            None => {
+                library.catalog_pending = false;
+                library.set_problem(
+                    "Library storage unavailable",
+                    "Could not open the app folder.",
+                );
             }
-        } else {
-            library.config.collapsed = false;
-            library.rebuild_rows();
         }
         library
     }
 
     fn series_available(&self) -> bool {
-        self.index
+        self.catalog
             .as_ref()
-            .map(|index| index.header().series_available())
-            .unwrap_or(false)
+            .is_some_and(|catalog| self.catalog_pending || catalog.book_count() > 0)
     }
 
     fn disabled_mask(&self) -> u8 {
@@ -259,15 +217,147 @@ impl Library {
         self.order.tab() != TAB_RECENT
     }
 
-    /// Reads the firmware's recent-books store once and resolves which index
-    /// rows its entries replace, in one chunked pass over the index. Any
-    /// failure (no recent service, huge store, I/O) simply leaves the overlay
-    /// off, so Recent falls back to plain index order.
+    fn set_order(&mut self) -> bool {
+        self.order = SortOrder::for_tab(self.config.active, self.config.descending);
+        self.order_perm.clear();
+        if self.catalog_pending {
+            return true;
+        }
+        let Some(catalog) = self.catalog.as_ref() else {
+            return false;
+        };
+        let n = catalog.book_count();
+        let mut loaded = Vec::new();
+        if catalog.load_perm(self.order, n, &mut loaded) {
+            self.order_perm = loaded;
+            true
+        } else {
+            self.set_problem(
+                "Library data unreadable",
+                "Reopen the app to rebuild the catalogue.",
+            );
+            false
+        }
+    }
+
+    fn ordinal_at(&self, row: u16) -> Option<u16> {
+        let at = usize::from(row) * 2;
+        if at + 2 <= self.order_perm.len() {
+            Some(u16::from_le_bytes([
+                self.order_perm[at],
+                self.order_perm[at + 1],
+            ]))
+        } else {
+            None
+        }
+    }
+
+    fn load_book(&self, row_pos: usize) -> Option<Book> {
+        let row = u16::try_from(row_pos).ok()?;
+        let ordinal = self.ordinal_at(row)?;
+        self.catalog.as_ref()?.book(ordinal)
+    }
+
+    fn resolve_path(&self, row_pos: usize) -> Option<String> {
+        self.load_book(row_pos).map(|book| book.path)
+    }
+
+    fn finish_catalog_refresh(&mut self) {
+        if !self.catalog_pending {
+            return;
+        }
+        let mut progress_popup: Option<ShownPopup<'static, ()>> = None;
+        let ok = match self.catalog.as_mut() {
+            Some(catalog) => catalog.refresh(|done, total| {
+                let mut message = String::from("Reading books ");
+                config::push_u32(&mut message, u32::from(done));
+                message.push('/');
+                config::push_u32(&mut message, u32::from(total));
+                let percent = if total == 0 {
+                    100
+                } else {
+                    u32::from(done) * 100 / u32::from(total)
+                };
+                message.push_str(" (");
+                config::push_u32(&mut message, percent);
+                message.push_str("%)");
+                if let Some(popup) = progress_popup.as_mut() {
+                    popup.message(message);
+                } else {
+                    progress_popup = Some(Popup::new(message).show());
+                }
+            }),
+            None => false,
+        };
+        drop(progress_popup);
+        self.catalog_pending = false;
+        if !ok {
+            self.set_problem("Library scan failed", "Could not read the SD card.");
+            return;
+        }
+        self.activate_catalog(true);
+    }
+
+    /// Rebuilds the screen state from the loaded catalogue (used both for a
+    /// cached startup and after a scan/refresh).
+    fn activate_catalog(&mut self, reset_position: bool) {
+        self.load_pinned();
+        // Normalise active tab / collapse against the tabs this catalogue
+        // allows (Series is hidden for an empty card).
+        let (ids, count) = self.visible_tabs();
+        if !ids[..count].contains(&self.config.active) {
+            self.config.active = ids[0];
+        }
+        if self.config.active == TAB_RECENT {
+            self.config.collapsed = false;
+        }
+        if !self.set_order() {
+            return;
+        }
+        if !self.query.is_empty() {
+            self.apply_filter();
+        } else {
+            self.matches.clear();
+            self.filter_failed = false;
+        }
+        if self.config.collapsed && self.is_group_tab() {
+            if !self.build_groups() {
+                self.config.collapsed = false;
+            }
+        } else {
+            self.config.collapsed = false;
+        }
+        if reset_position || self.config.collapsed {
+            self.selection = 0;
+            self.page_start = 0;
+        }
+        self.rebuild_rows();
+    }
+
+    fn start_refresh(&mut self) {
+        if self.picker_open
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+        {
+            return;
+        }
+        self.catalog_pending = true;
+        self.message.clear();
+        self.rows.clear();
+        self.position.clear();
+        self.rebuild_rows();
+    }
+
+    /// Reads the firmware's recent-books store once and resolves which
+    /// catalogue rows its entries replace. Any failure leaves the overlay off.
     fn load_pinned(&mut self) {
-        let Some(index) = self.index.as_ref() else {
+        self.pinned.clear();
+        self.overlap_rows.clear();
+        let Some(catalog) = self.catalog.as_ref() else {
             return;
         };
-        let book_count = index.book_count();
+        let book_count = catalog.book_count();
         if book_count == 0 {
             return;
         }
@@ -291,25 +381,22 @@ impl Library {
             return;
         }
         for entry in &entries {
-            hashes.push(Index::<DeviceReader>::path_hash(entry.path.as_bytes()));
+            hashes.push(crate::catalog::path_hash(&entry.path));
         }
         let mut rows: Vec<u16> = Vec::new();
         if rows.try_reserve_exact(entries.len()).is_err() {
             return;
         }
         rows.resize(entries.len(), 0xFFFF);
-        match index.arrival_rows_for_hashes(&hashes, &mut rows) {
-            Ok(true) => {}
-            Ok(false) | Err(_) => return,
+        if !catalog.arrival_rows_for_hashes(&hashes, &mut rows) {
+            return;
         }
         self.overlap_rows = recents::overlap_desc_rows(book_count, &rows);
         self.pinned = entries;
     }
 
-    /// Number of pinned recent rows in front of the list: only the unfiltered
-    /// descending Recent shelf shows them, as in the firmware.
     fn pinned_count(&self) -> usize {
-        if self.index.is_none() || !self.problem.is_empty() {
+        if self.catalog.is_none() || !self.problem.is_empty() || self.catalog_pending {
             return 0;
         }
         if recents::pins_visible(
@@ -324,7 +411,7 @@ impl Library {
     }
 
     fn book_row_count(&self) -> usize {
-        let Some(index) = self.index.as_ref() else {
+        let Some(catalog) = self.catalog.as_ref() else {
             return 0;
         };
         if !self.query.is_empty() {
@@ -340,11 +427,11 @@ impl Library {
         } else {
             0
         };
-        recents::pinned_row_count(index.book_count(), pinned, overlap)
+        recents::pinned_row_count(catalog.book_count(), pinned, overlap)
     }
 
     fn list_count(&self) -> usize {
-        if self.index.is_none() || !self.problem.is_empty() {
+        if self.catalog.is_none() || !self.problem.is_empty() || self.catalog_pending {
             return 0;
         }
         if !self.query.is_empty() {
@@ -362,7 +449,7 @@ impl Library {
 
     /// Sort-order row behind a list entry: a search match, a non-pinned
     /// Recent row stepping past replaced rows, or the entry itself. `None`
-    /// for a pinned Recent row (it has no index row) or out of range.
+    /// for a pinned Recent row or out of range.
     fn row_pos_for_entry(&self, entry: usize) -> Option<usize> {
         if !self.query.is_empty() {
             return self.matches.get(entry).map(|&row| usize::from(row));
@@ -379,7 +466,8 @@ impl Library {
 
     fn can_collapse(&self) -> bool {
         self.problem.is_empty()
-            && self.index.is_some()
+            && self.catalog.is_some()
+            && !self.catalog_pending
             && self.query.is_empty()
             && !self.config.collapsed
             && self.is_group_tab()
@@ -421,11 +509,10 @@ impl Library {
         });
     }
 
-    fn set_problem_from(&mut self, error: IndexError) {
-        let (heading, lines) = error.describe();
+    fn set_problem(&mut self, heading: &str, explanation: &str) {
         self.problem.clear();
-        self.problem.push(heading);
-        self.problem.extend(lines);
+        self.problem.push(String::from(heading));
+        self.problem.push(String::from(explanation));
         self.rows.clear();
         self.message.clear();
         self.position.clear();
@@ -434,6 +521,7 @@ impl Library {
         self.filter_failed = false;
         self.config.collapsed = false;
         self.picker_open = false;
+        self.catalog_pending = false;
     }
 
     fn refresh_status(&mut self) {
@@ -459,13 +547,19 @@ impl Library {
     }
 
     /// Builds the visible window (at most one page) of rows from `page_start`.
-    /// Only the rows that fit are read from the card; pinned Recent rows come
-    /// from the firmware's recent store instead of the index.
     fn rebuild_rows(&mut self) {
         self.message.clear();
         self.position.clear();
-        if !self.problem.is_empty() || self.index.is_none() {
+        if !self.problem.is_empty() || self.catalog.is_none() {
             self.rows.clear();
+            return;
+        }
+        if self.catalog_pending {
+            self.rows.clear();
+            self.message.push(String::from("Loading library"));
+            self.message
+                .push(String::from("Checking the SD card once."));
+            self.message.push(String::from("This can take a minute."));
             return;
         }
         let list_count = self.list_count();
@@ -482,8 +576,7 @@ impl Library {
         }
         let metrics = self.metrics;
         let list_height = self.list_height;
-        let order = self.order;
-        let tab = order.tab();
+        let tab = self.order.tab();
         let collapsed = self.config.collapsed;
         let query_empty = self.query.is_empty();
         let page_start = self.page_start;
@@ -506,29 +599,61 @@ impl Library {
 
         let mut new_rows = core::mem::take(&mut self.rows);
         new_rows.clear();
-        let mut error: Option<IndexError> = None;
 
-        {
-            let Some(index) = self.index.as_ref() else {
-                self.rows = new_rows;
-                return;
-            };
-            let mut used = 0i32;
-            if collapsed {
-                let mut entry = page_start;
-                while entry < list_count {
-                    let Some(&row_pos) = self.groups.get(entry) else {
-                        break;
+        let mut used = 0i32;
+        if collapsed {
+            let mut entry = page_start;
+            while entry < list_count {
+                let Some(&row_pos) = self.groups.get(entry) else {
+                    break;
+                };
+                let label = match self.load_book(usize::from(row_pos)) {
+                    Some(book) => heading_text(tab, &book),
+                    None => String::from("#"),
+                };
+                let h = metrics.row_h_single;
+                let gap = if new_rows.is_empty() {
+                    0
+                } else {
+                    metrics.row_gap
+                };
+                if !new_rows.is_empty() && used + gap + h > list_height {
+                    break;
+                }
+                used += gap + h;
+                new_rows.push(Row {
+                    entry,
+                    heading: None,
+                    title: label,
+                    subtitle: String::new(),
+                    group: true,
+                });
+                entry += 1;
+            }
+        } else {
+            let grouped = tab != TAB_RECENT;
+            let mut prev_key: Option<GroupKey> = None;
+            if grouped
+                && page_start > 0
+                && let Some(prev_pos) = row_pos_for(page_start - 1)
+                && let Some(book) = self.load_book(prev_pos)
+            {
+                prev_key = Some(group_key(tab, &book));
+            }
+            let mut entry = page_start;
+            while entry < list_count {
+                if pinned_count > 0 && entry < pinned_count {
+                    let Some(pin) = pinned.get(entry) else {
+                        entry += 1;
+                        continue;
                     };
-                    let label = match load_book(index, order, usize::from(row_pos)) {
-                        Ok(Some((record, blob))) => heading_text(tab, &record, &blob),
-                        Ok(None) => String::from("#"),
-                        Err(e) => {
-                            error = Some(e);
-                            break;
-                        }
+                    let title = if pin.title.is_empty() {
+                        String::from(pin.path.rsplit('/').next().unwrap_or(""))
+                    } else {
+                        pin.title.clone()
                     };
-                    let h = metrics.row_h_single;
+                    let subtitle = pin.author.clone();
+                    let h = metrics.row_height(&subtitle);
                     let gap = if new_rows.is_empty() {
                         0
                     } else {
@@ -541,133 +666,78 @@ impl Library {
                     new_rows.push(Row {
                         entry,
                         heading: None,
-                        title: label,
-                        subtitle: String::new(),
-                        group: true,
+                        title,
+                        subtitle,
+                        group: false,
                     });
                     entry += 1;
+                    continue;
                 }
-            } else {
-                let grouped = tab != TAB_RECENT;
-                let mut prev_key: Option<GroupKey> = None;
-                if grouped
-                    && page_start > 0
-                    && let Some(prev_pos) = row_pos_for(page_start - 1)
-                {
-                    match load_book(index, order, prev_pos) {
-                        Ok(Some((record, blob))) => {
-                            prev_key = Some(group_key(tab, &record, &blob));
-                        }
-                        Ok(None) => {}
-                        Err(e) => error = Some(e),
+                let Some(row_pos) = row_pos_for(entry) else {
+                    entry += 1;
+                    continue;
+                };
+                let Some(book) = self.load_book(row_pos) else {
+                    entry += 1;
+                    continue;
+                };
+                let title = String::from(book.display_title());
+                let (subtitle, key, heading) = match tab {
+                    TAB_AUTHOR => (
+                        String::new(),
+                        group_key(tab, &book),
+                        text::heading_upper(&text::author_heading(&book.author)),
+                    ),
+                    TAB_SERIES => (
+                        text::series_subtitle(&book.series_index, &book.author),
+                        group_key(tab, &book),
+                        text::heading_upper(&text::series_heading(&book.series)),
+                    ),
+                    TAB_TITLE => {
+                        let key = group_key(tab, &book);
+                        let heading = match &key {
+                            GroupKey::Initial(initial) => {
+                                text::heading_upper(&text::initial_heading(*initial))
+                            }
+                            _ => String::new(),
+                        };
+                        (book.author.clone(), key, heading)
                     }
-                }
-                let mut entry = page_start;
-                while error.is_none() && entry < list_count {
-                    if pinned_count > 0 && entry < pinned_count {
-                        let Some(pin) = pinned.get(entry) else {
-                            entry += 1;
-                            continue;
-                        };
-                        let title = if pin.title.is_empty() {
-                            String::from(pin.path.rsplit('/').next().unwrap_or(""))
-                        } else {
-                            pin.title.clone()
-                        };
-                        let subtitle = pin.author.clone();
-                        let h = metrics.row_height(&subtitle);
-                        let gap = if new_rows.is_empty() {
-                            0
-                        } else {
-                            metrics.row_gap
-                        };
-                        if !new_rows.is_empty() && used + gap + h > list_height {
-                            break;
-                        }
-                        used += gap + h;
-                        new_rows.push(Row {
-                            entry,
-                            heading: None,
-                            title,
-                            subtitle,
-                            group: false,
-                        });
-                        entry += 1;
-                        continue;
-                    }
-                    let Some(row_pos) = row_pos_for(entry) else {
-                        entry += 1;
-                        continue;
+                    _ => (book.author.clone(), GroupKey::Initial(0), String::new()),
+                };
+                let starts = grouped && prev_key.as_ref() != Some(&key);
+                let heading = if starts { Some(heading) } else { None };
+                let row_h = metrics.row_height(&subtitle);
+                let block_h = row_h
+                    + if heading.is_some() {
+                        metrics.heading_h + metrics.row_gap
+                    } else {
+                        0
                     };
-                    match load_book(index, order, row_pos) {
-                        Ok(Some((record, blob))) => {
-                            let title = display_title(&blob);
-                            let (subtitle, key, heading) = match tab {
-                                TAB_AUTHOR => (
-                                    String::new(),
-                                    GroupKey::Author(blob.author.clone()),
-                                    text::heading_upper(&text::author_heading(&blob.author)),
-                                ),
-                                TAB_SERIES => (
-                                    text::series_subtitle(&blob.series_index, &blob.author),
-                                    GroupKey::Series(text::series_group_key(&blob.series)),
-                                    text::heading_upper(&text::series_heading(&blob.series)),
-                                ),
-                                TAB_TITLE => {
-                                    let initial = text::folded_group_initial(record.folded());
-                                    (
-                                        blob.author.clone(),
-                                        GroupKey::Initial(initial),
-                                        text::heading_upper(&text::initial_heading(initial)),
-                                    )
-                                }
-                                _ => (blob.author.clone(), GroupKey::Initial(0), String::new()),
-                            };
-                            let starts = grouped && prev_key.as_ref() != Some(&key);
-                            let heading = if starts { Some(heading) } else { None };
-                            let row_h = metrics.row_height(&subtitle);
-                            let block_h = row_h
-                                + if heading.is_some() {
-                                    metrics.heading_h + metrics.row_gap
-                                } else {
-                                    0
-                                };
-                            let gap = if new_rows.is_empty() {
-                                0
-                            } else {
-                                metrics.row_gap
-                            };
-                            if !new_rows.is_empty() && used + gap + block_h > list_height {
-                                break;
-                            }
-                            used += gap + block_h;
-                            new_rows.push(Row {
-                                entry,
-                                heading,
-                                title,
-                                subtitle,
-                                group: false,
-                            });
-                            if grouped {
-                                prev_key = Some(key);
-                            }
-                            entry += 1;
-                        }
-                        Ok(None) => entry += 1,
-                        Err(e) => {
-                            error = Some(e);
-                            break;
-                        }
-                    }
+                let gap = if new_rows.is_empty() {
+                    0
+                } else {
+                    metrics.row_gap
+                };
+                if !new_rows.is_empty() && used + gap + block_h > list_height {
+                    break;
                 }
+                used += gap + block_h;
+                new_rows.push(Row {
+                    entry,
+                    heading,
+                    title,
+                    subtitle,
+                    group: false,
+                });
+                if grouped {
+                    prev_key = Some(key);
+                }
+                entry += 1;
             }
         }
 
         self.rows = new_rows;
-        if let Some(e) = error {
-            self.set_problem_from(e);
-            return;
-        }
         self.refresh_status();
     }
 
@@ -729,7 +799,11 @@ impl Library {
     }
 
     fn page_step(&mut self, direction: isize) {
-        if self.picker_open || !self.problem.is_empty() || self.index.is_none() {
+        if self.picker_open
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+            || self.catalog_pending
+        {
             return;
         }
         let count = self.list_count();
@@ -748,98 +822,44 @@ impl Library {
         self.reveal_selection();
     }
 
-    /// Collects every group's first row in the current sort order using the
-    /// index's bulk streaming scan (chunked records/names/permutation reads
-    /// instead of one file open per book). Used by collapse on every grouped
-    /// tab and by restoring a persisted collapsed view at startup.
+    /// Loads the cached group-start rows for the active grouped tab.
     fn build_groups(&mut self) -> bool {
         if !self.query.is_empty()
-            || self.index.is_none()
+            || self.catalog.is_none()
             || !self.is_group_tab()
             || !self.problem.is_empty()
+            || self.catalog_pending
         {
             return false;
         }
-        let order = self.order;
-        let result = {
-            let Some(index) = self.index.as_ref() else {
-                return false;
-            };
-            index.group_starts(order)
+        let tab = self.order.tab();
+        let descending = self.order.is_descending();
+        let Some(catalog) = self.catalog.as_ref() else {
+            return false;
         };
-        match result {
-            Ok(Some(groups)) => {
-                self.groups = groups;
-                true
-            }
-            // The fast scan's per-book hash array did not fit the heap (a
-            // very large library): fall back to the original streaming
-            // per-book walk, which needs only the group list in memory.
-            Ok(None) => self.build_groups_slow(),
-            Err(error) => {
-                self.set_problem_from(error);
-                false
-            }
+        let n = catalog.book_count();
+        let mut groups = Vec::new();
+        if catalog.load_groups(tab, descending, n, &mut groups) {
+            self.groups = groups;
+            true
+        } else {
+            false
         }
     }
 
-    fn build_groups_slow(&mut self) -> bool {
-        let order = self.order;
-        let tab = order.tab();
-        let mut groups: Vec<u16> = Vec::new();
-        let mut error = None;
-        {
-            let Some(index) = self.index.as_ref() else {
-                return false;
-            };
-            if groups
-                .try_reserve_exact(usize::from(index.book_count()))
-                .is_err()
-            {
-                return false;
-            }
-            let mut previous: Option<GroupKey> = None;
-            for row in 0..usize::from(index.book_count()) {
-                let Ok(row_u16) = u16::try_from(row) else {
-                    continue;
-                };
-                match load_book(index, order, row) {
-                    Ok(Some((record, blob))) => {
-                        let key = group_key(tab, &record, &blob);
-                        if previous.as_ref() != Some(&key) {
-                            groups.push(row_u16);
-                            previous = Some(key);
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(e) => {
-                        error = Some(e);
-                        break;
-                    }
-                }
-            }
-        }
-        if let Some(e) = error {
-            self.set_problem_from(e);
-            return false;
-        }
-        self.groups = groups;
-        true
-    }
-
-    /// One streaming pass over the current sort order for the query: title
-    /// fold first, then author fold, then series-name fold. Matches keep the
-    /// current sort order, so a series query returns the whole group.
+    /// One pass over the current sort order for the query: title fold first,
+    /// then author fold, then series-name fold. Matches keep the current sort
+    /// order, so a series query returns the whole group.
     fn apply_filter(&mut self) {
         self.matches.clear();
         self.filter_failed = false;
         if self.query.is_empty() {
             return;
         }
-        let Some(index) = self.index.as_ref() else {
+        let Some(catalog) = self.catalog.as_ref() else {
             return;
         };
-        let total = usize::from(index.book_count());
+        let total = usize::from(catalog.book_count());
         if total == 0 {
             return;
         }
@@ -848,45 +868,28 @@ impl Library {
             return;
         }
         let needle = text::fold(&self.query).into_bytes();
-        let order = self.order;
         for row in 0..total {
             let Ok(row_u16) = u16::try_from(row) else {
                 continue;
             };
-            let ordinal = match index.ordinal_for_row(order, row_u16) {
-                Ok(Some(o)) => o,
-                Ok(None) => continue,
-                Err(e) => {
-                    self.set_problem_from(e);
-                    return;
-                }
+            let Some(ordinal) = self.ordinal_at(row_u16) else {
+                continue;
             };
-            let record = match index.read_record(ordinal) {
-                Ok(Some(r)) => r,
-                Ok(None) => continue,
-                Err(e) => {
-                    self.set_problem_from(e);
-                    return;
-                }
+            let Some(book) = catalog.book(ordinal) else {
+                continue;
             };
-            if text::matches_query(record.folded(), &needle) {
+            let title_folded = text::fold(book.display_title());
+            if text::matches_query(title_folded.as_bytes(), &needle) {
                 self.matches.push(row_u16);
                 continue;
             }
-            let blob = match index.read_blob(&record) {
-                Ok(b) => b,
-                Err(e) => {
-                    self.set_problem_from(e);
-                    return;
-                }
-            };
-            let author_folded = text::fold(&blob.author);
+            let author_folded = text::fold(&book.author);
             if text::matches_query(author_folded.as_bytes(), &needle) {
                 self.matches.push(row_u16);
                 continue;
             }
-            if !blob.series.is_empty() {
-                let series_folded = text::fold(&blob.series);
+            if !book.series.is_empty() {
+                let series_folded = text::fold(&book.series);
                 if text::matches_query(series_folded.as_bytes(), &needle) {
                     self.matches.push(row_u16);
                 }
@@ -908,21 +911,11 @@ impl Library {
         let Some(row_pos) = self.row_pos_for_entry(entry) else {
             return;
         };
-        let result = {
-            let Some(index) = self.index.as_ref() else {
-                return;
-            };
-            resolve_path(index, self.order, row_pos)
-        };
-        match result {
-            Ok(Some(path)) => {
-                // open_book ends the app on success: persist the tab, mask,
-                // directions and collapse state first.
-                self.save_config();
-                let _ = device::open_book(path.as_bytes());
-            }
-            Ok(None) => {}
-            Err(e) => self.set_problem_from(e),
+        if let Some(path) = self.resolve_path(row_pos) {
+            // open_book ends the app on success: persist the tab, mask,
+            // directions and collapse state first.
+            self.save_config();
+            let _ = device::open_book(path.as_bytes());
         }
     }
 
@@ -937,7 +930,9 @@ impl Library {
             self.config.active = id;
         }
         self.config.descending &= config::ALL_TABS;
-        self.order = SortOrder::for_tab(self.config.active, self.config.descending);
+        if !self.set_order() {
+            return;
+        }
         self.config.collapsed = false;
         self.groups.clear();
         if !self.query.is_empty() {
@@ -953,7 +948,11 @@ impl Library {
     }
 
     fn on_tab_tap(&mut self, id: u8) {
-        if self.picker_open || !self.problem.is_empty() || self.index.is_none() {
+        if self.picker_open
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+        {
             return;
         }
         let (ids, count) = self.visible_tabs();
@@ -971,7 +970,11 @@ impl Library {
     }
 
     fn open_picker(&mut self) {
-        if self.picker_open || !self.problem.is_empty() || self.index.is_none() {
+        if self.picker_open
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+        {
             return;
         }
         self.picker_open = true;
@@ -991,7 +994,9 @@ impl Library {
             self.config.active = ids[0];
         }
         let active_changed = self.config.active != previous_active;
-        self.order = SortOrder::for_tab(self.config.active, self.config.descending);
+        if !self.set_order() {
+            return;
+        }
         if active_changed {
             self.config.collapsed = false;
             self.groups.clear();
@@ -1075,7 +1080,11 @@ impl Library {
     }
 
     fn run_search(&mut self) {
-        if self.picker_open || !self.problem.is_empty() || self.index.is_none() {
+        if self.picker_open
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+        {
             return;
         }
         let mut buf = [0u8; 64];
@@ -1114,7 +1123,11 @@ impl Library {
     }
 
     fn on_row_tap(&mut self, entry: usize) {
-        if self.picker_open || !self.problem.is_empty() || self.index.is_none() {
+        if self.picker_open
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+        {
             return;
         }
         if self.config.collapsed {
@@ -1131,7 +1144,11 @@ impl Library {
     }
 
     fn on_row_hold(&mut self, entry: usize) {
-        if self.picker_open || !self.problem.is_empty() || self.index.is_none() {
+        if self.picker_open
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+        {
             return;
         }
         if self.config.collapsed {
@@ -1222,7 +1239,13 @@ impl Library {
             self.picker_key(key);
             return;
         }
-        if !self.problem.is_empty() || self.index.is_none() {
+        if self.catalog_pending {
+            if key == Key::Back {
+                dismiss();
+            }
+            return;
+        }
+        if !self.problem.is_empty() || self.catalog.is_none() {
             if key == Key::Back {
                 dismiss();
             }
@@ -1235,8 +1258,6 @@ impl Library {
                 } else if self.config.collapsed {
                     self.uncollapse_restore();
                 } else {
-                    // Back from the normal list or tab strip returns Home
-                    // immediately; Up still reaches the tab strip.
                     dismiss();
                 }
             }
@@ -1262,7 +1283,7 @@ impl Screen for Library {
     }
 
     fn body(&self) -> impl View<Msg> {
-        let show_tabs = self.problem.is_empty() && self.index.is_some();
+        let show_tabs = self.problem.is_empty() && self.catalog.is_some();
         let (tabs, tab_count) = self.visible_tabs();
         let message: Option<&[String]> = if !self.problem.is_empty() {
             Some(self.problem.as_slice())
@@ -1310,6 +1331,7 @@ impl Screen for Library {
             .back_button(true)
             .bar_rule(false)
             .toolbar([
+                BarButton::new(refresh_glyph, "Refresh", Msg::Refresh).shown(show_tabs),
                 BarButton::new(search_glyph, "Search", Msg::Search).shown(show_tabs),
                 BarButton::new(clear_glyph, "Clear", Msg::Clear).shown(clear_shown),
             ])
@@ -1350,7 +1372,13 @@ impl Screen for Library {
             Msg::Clear => self.clear_search(),
             Msg::SwipeNext => self.page_step(1),
             Msg::SwipePrev => self.page_step(-1),
+            Msg::Refresh => self.start_refresh(),
+            Msg::PrepareCatalog => self.finish_catalog_refresh(),
         }
+    }
+
+    fn tick(&self) -> Option<Msg> {
+        self.catalog_pending.then_some(Msg::PrepareCatalog)
     }
 
     fn on_key(&self, key: Key) -> Option<Msg> {
@@ -1358,7 +1386,7 @@ impl Screen for Library {
     }
 
     fn on_swipe(&self, direction: SwipeDir) -> Option<Msg> {
-        if self.picker_open {
+        if self.picker_open || self.catalog_pending {
             return Some(Msg::Ignore);
         }
         match direction {

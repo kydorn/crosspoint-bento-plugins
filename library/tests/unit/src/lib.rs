@@ -1,4 +1,5 @@
-//! The app's pure modules (`src/text.rs`, `src/config.rs`, `src/index.rs`)
+//! The app's pure modules (`src/text.rs`, `src/config.rs`, `src/catalog.rs`,
+//! `src/series.rs`, `src/recents.rs`)
 //! built for the computer with `#[path]`, so the tests see the very files the
 //! app is made of. Run: cd tests/unit && cargo test
 extern crate alloc;
@@ -6,11 +7,14 @@ extern crate alloc;
 #[path = "../../../src/config.rs"]
 pub mod config;
 
-#[path = "../../../src/index.rs"]
-pub mod index;
+#[path = "../../../src/catalog.rs"]
+pub mod catalog;
 
 #[path = "../../../src/recents.rs"]
 pub mod recents;
+
+#[path = "../../../src/series.rs"]
+pub mod series;
 
 #[path = "../../../src/text.rs"]
 pub mod text;

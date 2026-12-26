@@ -1,6 +1,6 @@
 # The unit tests: the app's pure modules (src/text.rs, src/config.rs,
-# src/index.rs), built on the computer with #[path], so the tests see the
-# very files the app is made of. A member of the app's workspace
+# src/catalog.rs, src/series.rs, src/recents.rs), built on the computer with
+# #[path], so the tests see the very files the app is made of. A member of the app's workspace
 # (../../Cargo.toml), sharing its Cargo.lock.
 #
 # Run: cd tests/unit && cargo test
@@ -17,3 +17,6 @@ workspace = true
 [lib]
 path = "src/lib.rs"
 doctest = false
+
+[dependencies]
+miniz_oxide.workspace = true

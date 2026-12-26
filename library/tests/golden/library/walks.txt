@@ -8,9 +8,9 @@ recent-tab-focus-outline recent-tab-focus-outline waiting
 recent-back-key-exits recent [exit 0]
 recent-back-from-tabs-exits recent-up-tabs [exit 0]
 recent-back-arrow-exits recent [exit 0]
-recent-open recent [launch reader /Series/tidewright.epub]
+recent-open recent [launch reader /Standalone/the-long-chronicle.epub]
 recent-tap-open recent [launch reader /Series/tidewright.epub]
-recent-tap-second recent [launch reader /night-orchard.epub]
+recent-tap-second recent [launch reader /Standalone/the-cartographers-debt.epub]
 recent-swipe recent-swipe waiting
 recent-pins recent-pins waiting
 recent-pins-scroll recent-pins-scroll waiting
@@ -44,9 +44,8 @@ picker-last-tab picker-last-tab waiting
 picker-last-tab-done picker-last-tab-done waiting
 picker-hide-active-falls-back picker-hide-active-falls-back waiting
 picker-series-only picker-series-only waiting
-picker-series-disabled-v2 picker-series-disabled-v2 waiting
-picker-series-disabled-v2-done picker-series-disabled-v2-done waiting
-picker-series-disabled-degraded picker-series-disabled-degraded waiting
+picker-series-enabled-v2 picker-series-enabled-v2 waiting
+picker-series-enabled-v2-done picker-series-enabled-v2-done waiting
 series-view series-view waiting
 series-volumes-asc series-volumes-asc waiting
 series-desc-top series-desc-top waiting
@@ -77,27 +76,27 @@ metadata-off-series metadata-off-series waiting
 metadata-off-series-desc metadata-off-series-desc waiting
 metadata-off-author metadata-off-author waiting
 metadata-off-search metadata-off-search waiting
-v2-root picker-series-disabled-v2-done waiting
+v2-root v2-root waiting
 v2-title v2-title waiting
 v2-title-end v2-title-end waiting
 v2-author v2-author waiting
-v2-open picker-series-disabled-v2-done [launch reader /Shelves/the-long-pier.epub]
-degraded-root degraded-root waiting
-degraded-title degraded-title waiting
-degraded-open degraded-root [launch reader /open-field.epub]
+v2-open v2-root [launch reader /Shelves/winter-ledger.epub]
+v2-series-view series-view waiting
+v2-series-desc-volumes series-desc-volumes waiting
+v2-series-collapse series-collapse-longpress waiting
+v2-series-search search-series-tab-grouped waiting
+damaged-recent damaged-recent waiting
+damaged-title damaged-title waiting
+damaged-series damaged-series waiting
+damaged-open damaged-recent [launch reader /open-field.epub]
 config-series config-series waiting
 config-collapsed config-collapsed waiting
 config-meta-author metadata-off-author waiting
-config-v2-fallback picker-series-disabled-v2-done waiting
-missing-index missing-index waiting
-missing-index-back missing-index [exit 0]
-missing-index-back-arrow missing-index [exit 0]
-unsupported-index unsupported-index waiting
-damaged-index damaged-index waiting
-bad-magic-index bad-magic-index waiting
+config-v2-fallback config-series waiting
 no-books no-books waiting
 no-books-title no-books-title waiting
 no-books-picker no-books-picker waiting
 no-books-search no-books-search waiting
+rescan-cached rescan-cached waiting
+rescan-recent rescan-recent waiting
 large-author-collapse large-author-collapse waiting
-max-4096-author-collapse large-author-collapse waiting
