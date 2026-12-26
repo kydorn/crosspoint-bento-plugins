@@ -9,7 +9,8 @@ Dessen apps/plugins for CrossPoint Reader, written in Rust on
 | [`library/`](library/) | Library app for the Xteink X4 Pro (PSRAM): reads CrossPoint's library index, tabs, series grouping, search |
 
 Each plugin is a self-contained app folder in the `dsn new` layout, so `dsn
-check`, `dsn build` and `dsn test` work from inside it (`cd library`).
+check`, `dsn build` and `dsn test` work from inside it (`cd library`). See
+[AGENTS.md](AGENTS.md) for the development notes and references.
 
 ## License
 

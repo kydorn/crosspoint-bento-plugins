@@ -97,9 +97,9 @@ Prerequisites and limits:
   **Ghosting:** in-app ghosting is reduced by removing persistent dithered
   fills from the header and list — the active tab and selected cards are solid
   black, heading/group chips are white outlined, and the dithered picker scrim
-  is drawn only while the picker is open. The companion firmware task adds
-  periodic `HALF_REFRESH` ghost-clearing for Dessen apps, which cleans what
-  remains over time.
+  is drawn only while the picker is open. On the unchanged Dessen runtime frames
+  refresh fast and the app cannot request a clean/full refresh, so large solid
+  areas can still ghost on the panel; no firmware changes are required.
 - **Gear button** in the tab strip opens **Visible tabs**: four real checkboxes
   (Recent/Title/Author/Series; Series hidden by default as in the firmware). At
   least one enabled tab always stays visible (the last checked row becomes
@@ -292,8 +292,8 @@ arrow) was run on the same two cards and captured `r3-recent-arrow`,
 log shows `Exiting activity: DessenApp` followed by
 `Entering activity: Home`), plus `r3-large-recent-arrow`,
 `r3-large-author-outlined` and `r3-large-author-collapsed` from the 600-book
-card. No firmware code was changed for these runs; the companion firmware task
-supplies the periodic HALF_REFRESH ghost-clearing.
+card. No firmware code was changed for these runs; the app runs on the
+unchanged Dessen runtime (whose host refreshes app frames in fast mode).
 
 Commands used: `dsn run --board x4pro --firmware … --emulator
 <eink-qemu> --card <img> --headless --no-wifi ready shot:… touch:X,Y
