@@ -10,7 +10,7 @@ use alloc::string::String;
 /// 48 KiB directory-listing buffer, a 12.8 KiB catalogue shard buffer and the
 /// bounded EPUB OPF buffers live at once; sorted orders are built one at a
 /// time from compact 8-byte prefixes and a 64-bit full-key hash.
-pub const APP_HEAP_BYTES: usize = 196_608;
+pub const APP_HEAP_BYTES: usize = 147_456;
 
 pub const TAB_RECENT: u8 = 0;
 pub const TAB_TITLE: u8 = 1;

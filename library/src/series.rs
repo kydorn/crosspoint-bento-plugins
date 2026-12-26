@@ -9,6 +9,9 @@ use alloc::vec::Vec;
 use miniz_oxide::inflate::TINFLStatus;
 use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
 
+use crate::catalog::{MAX_FIELD_BYTES, MAX_INDEX_BYTES};
+
+const BLOCK_BYTES: usize = 16 * 1024;
 const MAX_ZIP_COMPRESSED: u32 = 16 * 1024;
 const MAX_XML_OUTPUT: usize = 32 * 1024;
 
@@ -127,6 +130,20 @@ struct ZipEntry {
     local_offset: u32,
 }
 
+fn find_eocd_in(bytes: &[u8]) -> Option<usize> {
+    if bytes.len() < 22 {
+        return None;
+    }
+    for at in (0..=bytes.len() - 22).rev() {
+        if bytes[at..at + 4] == [0x50, 0x4b, 0x05, 0x06]
+            && at + 22 + usize::from(le_u16(&bytes[at + 20..at + 22])) == bytes.len()
+        {
+            return Some(at);
+        }
+    }
+    None
+}
+
 fn find_eocd<R: ReadAt + ?Sized>(reader: &R, file_size: u32) -> Result<u32, ()> {
     if file_size < 22 {
         return Err(());
@@ -142,7 +159,15 @@ fn find_eocd<R: ReadAt + ?Sized>(reader: &R, file_size: u32) -> Result<u32, ()> 
         if len >= 4 {
             for at in (0..=len - 4).rev() {
                 if buf[at..at + 4] == [0x50, 0x4b, 0x05, 0x06] {
-                    return Ok(chunk_start + at as u32);
+                    let pos = chunk_start + at as u32;
+                    if u64::from(pos) + 22 <= u64::from(file_size) {
+                        let mut eocd = [0u8; 22];
+                        read_exact(reader, pos, &mut eocd)?;
+                        let comment = u32::from(le_u16(&eocd[20..22]));
+                        if u64::from(pos) + 22 + u64::from(comment) == u64::from(file_size) {
+                            return Ok(pos);
+                        }
+                    }
                 }
             }
         }
@@ -244,58 +269,87 @@ fn read_zip_entry<R: ReadAt + ?Sized>(
     }
 }
 
-/// Inflates raw deflate into a buffer reserved at exactly `max`, returning
-/// whatever fits when the output reaches the cap. Unlike
-/// `decompress_to_vec_with_limit`, its Vec growth does not double the
-/// capacity past the cap (which attempted a ~58 KB allocation for a large
-/// OPF and exhausted a 120 KiB app heap).
+/// Inflates raw deflate into `out`, reusing its capacity when it is already
+/// `max` bytes instead of holding a second 32 KiB XML buffer alive. Unlike
+/// `decompress_to_vec_with_limit`, growth does not double the capacity past
+/// the cap (which attempted a ~58 KB allocation for a large OPF and exhausted
+/// a 120 KiB app heap).
 fn inflate_bounded(input: &[u8], max: usize, out: &mut Vec<u8>) -> Result<(), ()> {
-    let mut data: Vec<u8> = Vec::new();
-    if data.try_reserve_exact(max).is_err() {
+    out.clear();
+    if out.try_reserve_exact(max).is_err() {
         return Err(());
     }
-    data.resize(max, 0);
+    out.resize(max, 0);
     let mut decomp = Box::<DecompressorOxide>::default();
     let flags = inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
     let mut input = input;
     let mut out_pos = 0usize;
     loop {
-        let (status, consumed, written) = decompress(&mut decomp, input, &mut data, out_pos, flags);
+        let (status, consumed, written) =
+            decompress(&mut decomp, input, out.as_mut_slice(), out_pos, flags);
         out_pos += written;
         match status {
             TINFLStatus::Done => {
-                data.truncate(out_pos);
-                *out = data;
+                out.truncate(out_pos);
                 return Ok(());
             }
             TINFLStatus::HasMoreOutput => {
                 if out_pos >= max || consumed > input.len() {
-                    data.truncate(out_pos);
-                    *out = data;
+                    out.truncate(out_pos);
                     return Ok(());
                 }
                 if consumed == 0 && written == 0 {
+                    out.clear();
                     return Err(());
                 }
                 input = &input[consumed..];
             }
-            _ => return Err(()),
+            _ => {
+                out.clear();
+                return Err(());
+            }
         }
     }
 }
 
 // ------------------------------------------------------------------- XML --
 
-fn decode_entities(raw: &[u8]) -> String {
+fn push_str_clamped(out: &mut String, text: &str, max: usize) {
+    let room = max.saturating_sub(out.len());
+    if room == 0 {
+        return;
+    }
+    let piece = clamp_utf8(text, room);
+    if !piece.is_empty() {
+        out.push_str(piece);
+    }
+}
+
+fn push_char_clamped(out: &mut String, ch: char, max: usize) {
+    if out.len() + ch.len_utf8() <= max {
+        out.push(ch);
+    }
+}
+
+fn clamp_string(mut text: String, max: usize) -> String {
+    if text.len() > max {
+        let len = clamp_utf8(&text, max).len();
+        text.truncate(len);
+    }
+    text
+}
+
+fn decode_entities(raw: &[u8], max: usize) -> String {
     let mut out = String::new();
     let mut i = 0;
-    while i < raw.len() {
+    while i < raw.len() && out.len() < max {
         if raw[i] != b'&' {
             let start = i;
             while i < raw.len() && raw[i] != b'&' {
                 i += 1;
             }
-            out.push_str(&String::from_utf8_lossy(&raw[start..i]));
+            let chunk = String::from_utf8_lossy(&raw[start..i]);
+            push_str_clamped(&mut out, &chunk, max);
             continue;
         }
         let mut j = i + 1;
@@ -303,7 +357,7 @@ fn decode_entities(raw: &[u8]) -> String {
             j += 1;
         }
         if j >= raw.len() || raw[j] != b';' {
-            out.push('&');
+            push_char_clamped(&mut out, '&', max);
             i += 1;
             continue;
         }
@@ -327,9 +381,14 @@ fn decode_entities(raw: &[u8]) -> String {
             _ => None,
         };
         if let Some(ch) = replacement {
-            out.push(ch);
+            push_char_clamped(&mut out, ch, max);
         } else {
-            out.extend(name.iter().map(|&b| b as char));
+            for &b in name {
+                push_char_clamped(&mut out, b as char, max);
+                if out.len() >= max {
+                    break;
+                }
+            }
         }
         i = j + 1;
     }
@@ -366,7 +425,8 @@ impl<'a> Tag<'a> {
     }
 
     fn attr(&self, name: &str) -> Option<String> {
-        self.raw_attr(name).map(|raw| decode_entities(bounded(raw)))
+        self.raw_attr(name)
+            .map(|raw| decode_entities(bounded(raw), MAX_FIELD_BYTES))
     }
 }
 
@@ -503,11 +563,11 @@ impl<'a> Xml<'a> {
     fn text_until_close(&mut self) -> Option<String> {
         let rest = &self.bytes[self.pos..];
         let lt = rest.iter().position(|&b| b == b'<')?;
-        let raw = &rest[..lt];
+        let raw = bounded(&rest[..lt]).trim_ascii();
         let close = &rest[lt..];
         let gt = close.iter().position(|&b| b == b'>')?;
         self.pos += lt + gt + 1;
-        Some(decode_entities(bounded(raw)))
+        Some(decode_entities(raw, MAX_FIELD_BYTES))
     }
 }
 
@@ -636,6 +696,11 @@ fn format_index(value: i32) -> String {
     out
 }
 
+fn clamped_index(index: Option<i32>) -> String {
+    let text = index.map(format_index).unwrap_or_default();
+    clamp_string(text, MAX_INDEX_BYTES)
+}
+
 fn parse_opf_metadata(xml: &[u8]) -> Option<BookMeta> {
     let mut parser = Xml::new(xml);
     let mut in_metadata = false;
@@ -656,52 +721,56 @@ fn parse_opf_metadata(xml: &[u8]) -> Option<BookMeta> {
             continue;
         }
         if eq_ignore_ascii(tag.local, "title") {
-            if title.is_empty()
+            if !tag.self_closing
+                && title.is_empty()
                 && let Some(value) = parser.text_until_close()
             {
-                title = String::from(trim_ascii(&value));
+                title = clamp_string(String::from(trim_ascii(&value)), MAX_FIELD_BYTES);
             }
             continue;
         }
         if eq_ignore_ascii(tag.local, "creator") {
-            if let Some(value) = parser.text_until_close() {
+            if !tag.self_closing
+                && let Some(value) = parser.text_until_close()
+            {
                 let value = trim_ascii(&value);
                 if !value.is_empty() {
-                    if !author.is_empty() {
-                        author.push_str(", ");
+                    if author.is_empty() {
+                        push_str_clamped(&mut author, value, MAX_FIELD_BYTES);
+                    } else {
+                        let room = MAX_FIELD_BYTES.saturating_sub(author.len());
+                        if room > 2 && !clamp_utf8(value, room - 2).is_empty() {
+                            author.push_str(", ");
+                            push_str_clamped(&mut author, value, MAX_FIELD_BYTES);
+                        }
                     }
-                    author.push_str(value);
                 }
             }
             continue;
         }
         if !tag.closing && eq_ignore_ascii(tag.local, "meta") {
             let meta_name = tag.attr("name").unwrap_or_default();
-            let lower_name = meta_name.to_ascii_lowercase();
-            if lower_name == "calibre:series" && calibre_series.is_empty() {
+            if eq_ignore_ascii(&meta_name, "calibre:series") && calibre_series.is_empty() {
                 if let Some(content) = tag.attr("content") {
-                    calibre_series = String::from(trim_ascii(&content));
+                    calibre_series =
+                        clamp_string(String::from(trim_ascii(&content)), MAX_FIELD_BYTES);
                 }
-            } else if lower_name == "calibre:series_index"
+            } else if eq_ignore_ascii(&meta_name, "calibre:series_index")
                 && calibre_index.is_none()
                 && let Some(content) = tag.attr("content")
             {
                 calibre_index = parse_series_index(trim_ascii(&content));
             }
-            let property = tag
-                .attr("property")
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            if matches!(
-                property.as_str(),
-                "belongs-to-collection" | "collection-type" | "group-position"
-            ) && !tag.self_closing
-            {
+            let property = tag.attr("property").unwrap_or_default();
+            let collection_property = eq_ignore_ascii(&property, "belongs-to-collection")
+                || eq_ignore_ascii(&property, "collection-type")
+                || eq_ignore_ascii(&property, "group-position");
+            if collection_property && !tag.self_closing {
                 let value = parser
                     .text_until_close()
-                    .map(|text| String::from(trim_ascii(&text)))
+                    .map(|text| clamp_string(String::from(trim_ascii(&text)), MAX_FIELD_BYTES))
                     .unwrap_or_default();
-                if property == "belongs-to-collection" {
+                if eq_ignore_ascii(&property, "belongs-to-collection") {
                     let id = tag.attr("id").unwrap_or_default();
                     if !id.is_empty() {
                         if let Some(collection) = collections.iter_mut().find(|c| c.id == id) {
@@ -718,7 +787,7 @@ fn parse_opf_metadata(xml: &[u8]) -> Option<BookMeta> {
                 } else {
                     let refines = tag.attr("refines").unwrap_or_default();
                     let target = refines.strip_prefix('#').unwrap_or(&refines);
-                    if property == "collection-type" {
+                    if eq_ignore_ascii(&property, "collection-type") {
                         let is_series = eq_ignore_ascii(&value, "series");
                         if let Some(collection) = collections.iter_mut().find(|c| c.id == target) {
                             collection.is_series = is_series;
@@ -730,7 +799,7 @@ fn parse_opf_metadata(xml: &[u8]) -> Option<BookMeta> {
                                 index: None,
                             });
                         }
-                    } else if property == "group-position" {
+                    } else {
                         let index = parse_series_index(&value);
                         if let Some(collection) = collections.iter_mut().find(|c| c.id == target) {
                             collection.index = index;
@@ -750,13 +819,13 @@ fn parse_opf_metadata(xml: &[u8]) -> Option<BookMeta> {
     let mut series = String::new();
     let mut series_index = String::new();
     if !calibre_series.is_empty() {
-        series = calibre_series;
-        series_index = calibre_index.map(format_index).unwrap_or_default();
+        series = clamp_string(calibre_series, MAX_FIELD_BYTES);
+        series_index = clamped_index(calibre_index);
     } else {
         for collection in collections {
             if collection.is_series && !collection.title.is_empty() {
-                series = collection.title;
-                series_index = collection.index.map(format_index).unwrap_or_default();
+                series = clamp_string(collection.title, MAX_FIELD_BYTES);
+                series_index = clamped_index(collection.index);
                 break;
             }
         }
@@ -768,18 +837,135 @@ fn parse_opf_metadata(xml: &[u8]) -> Option<BookMeta> {
         series_index,
     })
 }
+#[allow(clippy::result_unit_err)]
+fn probe_size_and_eocd<R: ReadAt + ?Sized>(
+    reader: &R,
+    block: &mut [u8],
+) -> Result<(u32, u16, u32), ()> {
+    debug_assert_eq!(block.len(), BLOCK_BYTES);
+    let first = reader.read_at(0, block);
+    if first < 0 {
+        return Err(());
+    }
+    let got = first as usize;
+    if got > BLOCK_BYTES {
+        return Err(());
+    }
+    let file_size;
+    let tail_len;
+    if got < BLOCK_BYTES {
+        file_size = got as u32;
+        tail_len = got;
+    } else {
+        let mut byte = [0u8; 1];
+        let more = reader.read_at(BLOCK_BYTES as u32, &mut byte);
+        if more < 0 {
+            return Err(());
+        }
+        if more == 0 {
+            file_size = BLOCK_BYTES as u32;
+            tail_len = BLOCK_BYTES;
+        } else {
+            let block_size = BLOCK_BYTES as u32;
+            let mut low = block_size;
+            let mut high = low.checked_mul(2).ok_or(())?;
+            loop {
+                let probe = reader.read_at(high, &mut byte);
+                if probe < 0 {
+                    return Err(());
+                }
+                if probe == 0 {
+                    break;
+                }
+                low = high;
+                high = high.checked_mul(2).ok_or(())?;
+            }
+            while high - low > block_size {
+                let steps = (high - low) / block_size;
+                let mid = low + (steps / 2) * block_size;
+                let probe = reader.read_at(mid, &mut byte);
+                if probe < 0 {
+                    return Err(());
+                }
+                if probe > 0 {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            let probe = reader.read_at(low, block);
+            if probe <= 0 {
+                return Err(());
+            }
+            let tail = probe as usize;
+            if tail > BLOCK_BYTES {
+                return Err(());
+            }
+            tail_len = tail;
+            file_size = low.checked_add(tail as u32).ok_or(())?;
+        }
+    }
+    if file_size < 22 {
+        return Err(());
+    }
+    if let Some(at) = find_eocd_in(&block[..tail_len]) {
+        let eocd = &block[at..at + 22];
+        let entries = le_u16(&eocd[10..12]);
+        let cd_offset = le_u32(&eocd[16..20]);
+        return Ok((file_size, entries, cd_offset));
+    }
+    // Comments longer than the 16 KiB tail, or an EOCD split across a block
+    // boundary, fall back to the backward chunked search over the whole file.
+    let eocd_offset = find_eocd(reader, file_size)?;
+    let mut eocd = [0u8; 22];
+    read_exact(reader, eocd_offset, &mut eocd)?;
+    let entries = le_u16(&eocd[10..12]);
+    let cd_offset = le_u32(&eocd[16..20]);
+    Ok((file_size, entries, cd_offset))
+}
+
+/// Reads a standalone OPF (for example a Calibre/BookOrbit `metadata.opf`
+/// sidecar beside an EPUB), bounded by the same XML output cap as an OPF
+/// inside a ZIP. Returns `None` when the file is empty or unreadable.
+pub fn extract_opf_metadata<R: ReadAt + ?Sized>(reader: &R) -> Option<BookMeta> {
+    let mut xml: Vec<u8> = Vec::new();
+    if xml.try_reserve_exact(MAX_XML_OUTPUT).is_err() {
+        return None;
+    }
+    xml.resize(MAX_XML_OUTPUT, 0);
+    let first = reader.read_at(0, &mut xml);
+    if first <= 0 {
+        return None;
+    }
+    let mut len = (first as usize).min(MAX_XML_OUTPUT);
+    while len < MAX_XML_OUTPUT {
+        let more = reader.read_at(len as u32, &mut xml[len..]);
+        if more <= 0 {
+            break;
+        }
+        len += (more as usize).min(MAX_XML_OUTPUT - len);
+    }
+    xml.truncate(len);
+    parse_opf_metadata(&xml)
+}
 
 #[allow(clippy::result_unit_err)]
-pub fn extract_epub_metadata<R: ReadAt + ?Sized>(
-    reader: &R,
-    file_size: u32,
-) -> Result<BookMeta, ()> {
-    let eocd = find_eocd(reader, file_size)?;
-    let mut eocd_bytes = [0u8; 22];
-    read_exact(reader, eocd, &mut eocd_bytes)?;
-    let entries = le_u16(&eocd_bytes[10..12]);
-    let cd_offset = le_u32(&eocd_bytes[16..20]);
+pub fn extract_epub_metadata<R: ReadAt + ?Sized>(reader: &R) -> Result<(BookMeta, u32), ()> {
+    let mut block = Vec::new();
+    if block.try_reserve_exact(BLOCK_BYTES).is_err() {
+        return Err(());
+    }
+    block.resize(BLOCK_BYTES, 0);
+    let (file_size, entries, cd_offset) = probe_size_and_eocd(reader, &mut block)?;
     if cd_offset == u32::MAX || entries == 0 {
+        return Err(());
+    }
+    let mut compressed = block;
+    compressed.clear();
+    if compressed
+        .try_reserve_exact(MAX_ZIP_COMPRESSED as usize)
+        .is_err()
+    {
         return Err(());
     }
     let mut scratch = Vec::new();
@@ -796,14 +982,7 @@ pub fn extract_epub_metadata<R: ReadAt + ?Sized>(
         &mut scratch,
     )?
     .ok_or(())?;
-    let mut compressed: Vec<u8> = Vec::new();
     let mut xml: Vec<u8> = Vec::new();
-    if compressed
-        .try_reserve_exact(MAX_ZIP_COMPRESSED as usize)
-        .is_err()
-    {
-        return Err(());
-    }
     read_zip_entry(reader, file_size, &container, &mut compressed, &mut xml)?;
     let opf_path = parse_container(&xml).ok_or(())?;
     let opf = find_entry(
@@ -817,9 +996,8 @@ pub fn extract_epub_metadata<R: ReadAt + ?Sized>(
     .ok_or(())?;
     xml.clear();
     read_zip_entry(reader, file_size, &opf, &mut compressed, &mut xml)?;
-    Ok(parse_opf_metadata(&xml).unwrap_or_default())
+    Ok((parse_opf_metadata(&xml).unwrap_or_default(), file_size))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -878,8 +1056,13 @@ mod tests {
         assert!(payload.len() > MAX_XML_OUTPUT);
         let compressed = miniz_oxide::deflate::compress_to_vec(&payload, 6);
         let mut out = Vec::new();
+        if out.try_reserve_exact(MAX_XML_OUTPUT).is_ok() {
+            out.resize(MAX_XML_OUTPUT, 0);
+        }
+        let ptr = out.as_ptr();
         inflate_bounded(&compressed, MAX_XML_OUTPUT, &mut out).unwrap();
         assert_eq!(out.len(), MAX_XML_OUTPUT);
+        assert_eq!(out.as_ptr(), ptr, "reused existing XML buffer");
         let mut small = Vec::new();
         let compressed = miniz_oxide::deflate::compress_to_vec(b"<metadata/>", 6);
         inflate_bounded(&compressed, MAX_XML_OUTPUT, &mut small).unwrap();
@@ -887,14 +1070,185 @@ mod tests {
     }
 
     #[test]
+    fn opf_metadata_handles_self_closing_fields_and_clamps_bounded_fields() {
+        let xml = b"<package><metadata>\
+            <dc:title/><dc:creator>Rowan Hale</dc:creator><dc:title>Second</dc:title>\
+            <dc:creator/>\
+            </metadata></package>";
+        let meta = parse_opf_metadata(xml).unwrap();
+        assert_eq!(meta.title, "Second");
+        assert_eq!(meta.author, "Rowan Hale");
+        let xml = b"<package><metadata>\
+            <dc:title>Kept</dc:title><dc:creator/><dc:creator>Nell Okoro</dc:creator>\
+            </metadata></package>";
+        let meta = parse_opf_metadata(xml).unwrap();
+        assert_eq!(meta.title, "Kept");
+        assert_eq!(meta.author, "Nell Okoro");
+
+        let long = "\u{00E9}".repeat(300);
+        let mut xml = format!("<package><metadata><dc:title>{long}</dc:title>");
+        for i in 0..40 {
+            xml.push_str(&format!("<dc:creator>Author {i}</dc:creator>"));
+        }
+        xml.push_str(&format!(
+            "<meta name=\"calibre:series\" content=\"{long}\"/>\
+             <meta name=\"calibre:series_index\" content=\"123456789012345678901234567890\"/>\
+             </metadata></package>"
+        ));
+        let meta = parse_opf_metadata(xml.as_bytes()).unwrap();
+        assert!(meta.title.len() <= MAX_FIELD_BYTES);
+        assert!(!meta.title.is_empty());
+        assert!(meta.author.len() <= MAX_FIELD_BYTES);
+        assert!(meta.author.contains("Author 0"));
+        assert!(meta.series.len() <= MAX_FIELD_BYTES);
+        assert!(meta.series_index.len() <= MAX_INDEX_BYTES);
+    }
+
+    #[test]
+    fn standalone_opf_reads_series_from_a_sidecar() {
+        let xml = b"<package><metadata>\
+            <dc:title>Sorcerer</dc:title>\
+            <dc:creator>Peter J. Lee</dc:creator>\
+            <meta name=\"calibre:series\" content=\"Dear Spellbook\"/>\
+            <meta name=\"calibre:series_index\" content=\"1\"/>\
+            </metadata></package>";
+        let meta = extract_opf_metadata(&Slice(xml)).unwrap();
+        assert_eq!(meta.title, "Sorcerer");
+        assert_eq!(meta.author, "Peter J. Lee");
+        assert_eq!(meta.series, "Dear Spellbook");
+        assert_eq!(meta.series_index, "1");
+        assert!(extract_opf_metadata(&Slice(b"")).is_none());
+        assert!(extract_opf_metadata(&Slice(b"not xml")).is_some());
+    }
+
+    #[test]
     fn malformed_epub_fails_and_empty_metadata_is_default() {
         let bytes = b"not a zip file at all";
-        assert_eq!(
-            extract_epub_metadata(&Slice(bytes), bytes.len() as u32),
-            Err(())
-        );
+        assert_eq!(extract_epub_metadata(&Slice(bytes)), Err(()));
         let xml = b"<package><metadata></metadata></package>";
         assert_eq!(parse_opf_metadata(xml), Some(BookMeta::default()));
+    }
+
+    fn stored_entry(out: &mut Vec<u8>, name: &[u8], data: &[u8]) -> u32 {
+        let offset = out.len() as u32;
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name);
+        out.extend_from_slice(data);
+        offset
+    }
+
+    fn central_entry(out: &mut Vec<u8>, name: &[u8], data: &[u8], offset: u32) {
+        out.extend_from_slice(b"PK\x01\x02");
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&offset.to_le_bytes());
+        out.extend_from_slice(name);
+    }
+
+    fn minimal_epub(prefix_len: usize, comment_len: usize) -> Vec<u8> {
+        let container: &[u8] = b"<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\"/></rootfiles></container>";
+        let opf: &[u8] = b"<package><metadata><dc:title>Probe Book</dc:title><dc:creator>Rowan Hale</dc:creator></metadata></package>";
+        let entries: [(&[u8], &[u8]); 2] = [
+            (b"META-INF/container.xml", container),
+            (b"OEBPS/content.opf", opf),
+        ];
+        let mut out = alloc::vec![0u8; prefix_len];
+        let mut offsets = [0u32; 2];
+        for (i, (name, data)) in entries.iter().enumerate() {
+            offsets[i] = stored_entry(&mut out, name, data);
+        }
+        let cd_offset = out.len() as u32;
+        for (i, (name, data)) in entries.iter().enumerate() {
+            central_entry(&mut out, name, data, offsets[i]);
+        }
+        let cd_size = out.len() as u32 - cd_offset;
+        out.extend_from_slice(b"PK\x05\x06");
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&(comment_len as u16).to_le_bytes());
+        out.resize(out.len() + comment_len, b'#');
+        out
+    }
+
+    #[test]
+    fn epub_size_probe_handles_boundaries_comments_and_corrupt_files() {
+        let base = minimal_epub(0, 0);
+        let (meta, size) = extract_epub_metadata(&Slice(&base)).unwrap();
+        assert_eq!(size as usize, base.len());
+        assert_eq!(meta.title, "Probe Book");
+        assert_eq!(meta.author, "Rowan Hale");
+
+        for target in [16 * 1024usize, 32 * 1024] {
+            let bytes = minimal_epub(target - base.len(), 0);
+            assert_eq!(bytes.len(), target);
+            let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+            assert_eq!(size as usize, target);
+            assert_eq!(meta.title, "Probe Book");
+        }
+
+        let target = 32 * 1024 + 5;
+        let bytes = minimal_epub(target - base.len(), 0);
+        assert_eq!(bytes.len(), target);
+        let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+        assert_eq!(size as usize, target);
+        assert_eq!(meta.title, "Probe Book");
+
+        let bytes = minimal_epub(0, 20_000);
+        assert!(bytes.len() > 16 * 1024);
+        let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+        assert_eq!(size as usize, bytes.len());
+        assert_eq!(meta.title, "Probe Book");
+
+        let mut bytes = minimal_epub(0, 40);
+        let eocd_at = bytes.len() - 40 - 22;
+        let mut comment = [b'#'; 40];
+        comment[..4].copy_from_slice(b"PK\x05\x06");
+        comment[20..22].copy_from_slice(&0u16.to_le_bytes());
+        bytes[eocd_at + 22..].copy_from_slice(&comment);
+        let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+        assert_eq!(size as usize, bytes.len());
+        assert_eq!(meta.title, "Probe Book");
+
+        for bad in [
+            b"".as_slice(),
+            b"PK\x05\x06".as_slice(),
+            b"not a zip file at all".as_slice(),
+        ] {
+            assert_eq!(extract_epub_metadata(&Slice(bad)), Err(()));
+        }
+        let mut truncated = base.clone();
+        truncated.truncate(truncated.len() - 3);
+        assert_eq!(extract_epub_metadata(&Slice(&truncated)), Err(()));
+        let mut cut = base.clone();
+        cut.truncate(base.len() / 2);
+        assert_eq!(extract_epub_metadata(&Slice(&cut)), Err(()));
     }
 
     #[test]
@@ -905,19 +1259,22 @@ mod tests {
         );
         let path = format!("{root}/Series/driftwood-map.epub");
         let bytes = std::fs::read(&path).unwrap();
-        let meta = extract_epub_metadata(&Slice(&bytes), bytes.len() as u32).unwrap();
+        let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+        assert_eq!(size as usize, bytes.len());
         assert_eq!(meta.title, "Driftwood Map");
         assert_eq!(meta.author, "Rowan Hale");
         assert_eq!(meta.series, "Lantern Coast");
         assert_eq!(meta.series_index, "0.1");
         let path = format!("{root}/Series/the-glass-tide.epub");
         let bytes = std::fs::read(&path).unwrap();
-        let meta = extract_epub_metadata(&Slice(&bytes), bytes.len() as u32).unwrap();
+        let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+        assert_eq!(size as usize, bytes.len());
         assert_eq!(meta.series, "Lantern Coast");
         assert_eq!(meta.series_index, "3");
         let path = format!("{root}/night-orchard.epub");
         let bytes = std::fs::read(&path).unwrap();
-        let meta = extract_epub_metadata(&Slice(&bytes), bytes.len() as u32).unwrap();
+        let (meta, size) = extract_epub_metadata(&Slice(&bytes)).unwrap();
+        assert_eq!(size as usize, bytes.len());
         assert_eq!(meta.title, "Night Orchard");
         assert_eq!(meta.author, "Nell Okoro");
         assert_eq!(meta.series, "");

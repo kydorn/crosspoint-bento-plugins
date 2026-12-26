@@ -1,13 +1,13 @@
-text 32,137 8x18 | #
+text 40,137 8x18 | #
 text 397,773 59x18 | 1/4 books
 text 40,179 139x34 | 7-days.epub
-text 32,237 8x18 | A
+text 40,237 8x18 | A
 text 310,78 79x34 | Author
-text 32,337 8x18 | B
-text 32,437 8x18 | C
+text 40,337 8x18 | B
+text 40,437 8x18 | C
 text 58,16 79x34 | Library
 text 46,78 79x34 | Recent
-text 188,78 48x34 | Title
+text 189,78 48x34 | Title
 text 40,279 139x34 | amber.epub
 text 40,379 123x34 | birch.epub
 text 40,479 129x34 | cedar.epub

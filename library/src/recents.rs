@@ -3,8 +3,8 @@
 //! RecentBooksStore, newest read first), filtered to library book files and
 //! capped at the store's ten entries.
 //!
-//! Pure parsing and row arithmetic, so the host unit tests can exercise the
-//! pinned Recent overlay without a device.
+//! Pure parsing and progress-badge text, so the host unit tests can exercise
+//! the pinned Recent shelf without a device.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -21,6 +21,9 @@ pub struct RecentEntry {
     pub path: String,
     pub title: String,
     pub author: String,
+    /// Signed percent column from the store: 1..=99 shows "N%", 100 shows
+    /// "Read"; 0, negative, invalid or out-of-range values show no badge.
+    pub percent: i32,
 }
 
 /// Parses the recent-books rows, keeping the store's order (newest read
@@ -36,7 +39,7 @@ pub fn parse(bytes: &[u8]) -> Vec<RecentEntry> {
             continue;
         }
         let mut fields = line.splitn(4, |&byte| byte == b'\t');
-        let (Some(path), Some(title), Some(author), Some(_percent)) =
+        let (Some(path), Some(title), Some(author), Some(percent)) =
             (fields.next(), fields.next(), fields.next(), fields.next())
         else {
             continue;
@@ -54,6 +57,7 @@ pub fn parse(bytes: &[u8]) -> Vec<RecentEntry> {
             path,
             title,
             author,
+            percent: parse_percent(percent),
         });
     }
     out
@@ -71,55 +75,58 @@ fn copy_text(bytes: &[u8]) -> Option<String> {
     Some(out)
 }
 
-/// Descending display rows of pinned books that also live in the index, from
-/// their ascending arrival rows. Sorted and deduplicated, matching the
-/// firmware's `overlapRows`.
-pub fn overlap_desc_rows(book_count: u16, asc_rows: &[u16]) -> Vec<u16> {
-    let mut rows: Vec<u16> = Vec::new();
-    if rows.try_reserve_exact(asc_rows.len()).is_err() {
-        return rows;
+/// Signed percent column: -1/0/negative/out-of-range/invalid become no badge
+/// (invalid is stored as 0), while 1..=99 and 100 keep their value.
+fn parse_percent(bytes: &[u8]) -> i32 {
+    if bytes.is_empty() || bytes.len() > 11 {
+        return 0;
     }
-    for &asc in asc_rows {
-        if asc < book_count {
-            let row = book_count - 1 - asc;
-            if !rows.contains(&row) {
-                rows.push(row);
-            }
+    let (negative, digits) = match bytes[0] {
+        b'-' => (true, &bytes[1..]),
+        b'+' => (false, &bytes[1..]),
+        _ => (false, bytes),
+    };
+    if digits.is_empty() {
+        return 0;
+    }
+    let mut value: i32 = 0;
+    for &byte in digits {
+        if !byte.is_ascii_digit() {
+            return 0;
         }
+        let Some(next) = value
+            .checked_mul(10)
+            .and_then(|v| v.checked_add(i32::from(byte - b'0')))
+        else {
+            return 0;
+        };
+        value = next;
     }
-    rows.sort_unstable();
-    rows
+    if negative {
+        value.checked_neg().unwrap_or(0)
+    } else {
+        value
+    }
 }
 
-/// Maps a non-pinned entry of the pinned Recent list (so `entry >= pinned`)
-/// to its row in the sort order, stepping past the index rows replaced by
-/// pinned books. Identity while `pinned == 0`.
-pub fn row_for_entry(entry: usize, pinned: usize, overlap_desc: &[u16]) -> usize {
-    if pinned == 0 || entry < pinned {
-        return entry;
+/// Right-aligned badge text for a progress percent, or `None` for no badge.
+pub fn progress_badge(percent: i32) -> Option<String> {
+    if !(1..=100).contains(&percent) {
+        return None;
     }
-    let mut row = entry - pinned;
-    for &overlap in overlap_desc {
-        if usize::from(overlap) <= row {
-            row += 1;
-        } else {
-            break;
-        }
+    if percent == 100 {
+        return Some(String::from("Read"));
     }
-    row
+    let mut out = String::new();
+    crate::config::push_u32(&mut out, percent as u32);
+    out.push('%');
+    Some(out)
 }
 
-/// Number of rows in the pinned Recent shelf: the index plus recent books the
-/// index does not hold, with pinned books that are indexed replacing their
-/// index rows (the firmware's `bookRowCount`).
-pub fn pinned_row_count(book_count: u16, pinned: usize, overlap: usize) -> usize {
-    usize::from(book_count) + pinned.saturating_sub(overlap)
-}
-
-/// Whether the pinned overlay is shown: only the unfiltered, descending
-/// Recent shelf. Ascending asks for oldest-first and search is index-only.
-pub fn pins_visible(active_tab: u8, descending: bool, query_empty: bool) -> bool {
-    active_tab == crate::config::TAB_RECENT && descending && query_empty
+/// Whether the pinned Recent shelf is shown: only the unfiltered Recent tab
+/// (in both directions). Search stays catalogue-only.
+pub fn pins_visible(active_tab: u8, query_empty: bool) -> bool {
+    active_tab == crate::config::TAB_RECENT && query_empty
 }
 
 /// Whether `path` is a book file the firmware's Library would index: a

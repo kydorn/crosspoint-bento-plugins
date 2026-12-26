@@ -1,13 +1,13 @@
 text 390,773 66x18 | 3/20 books
 text 310,78 79x34 | Author
-text 32,137 8x18 | B
+text 40,137 8x18 | B
 text 40,176 167x34 | Between Tides
-text 32,249 9x18 | D
+text 40,249 9x18 | D
 text 40,288 171x34 | Driftwood Map
-text 32,361 7x18 | E
+text 40,361 7x18 | E
 text 40,400 212x34 | Elan of the Embers
 text 40,474 186x34 | Elan of the Tides
-text 32,547 9x18 | G
+text 40,547 9x18 | G
 text 40,586 227x34 | Glasshouse Evening
 text 40,660 235x34 | Glasshouse Morning
 text 58,16 79x34 | Library
@@ -18,4 +18,4 @@ text 40,210 71x18 | Rowan Hale
 text 40,322 71x18 | Rowan Hale
 text 40,434 48x18 | Sora Lin
 text 40,508 48x18 | Sora Lin
-text 188,78 48x34 | Title
+text 189,78 48x34 | Title

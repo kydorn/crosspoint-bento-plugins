@@ -10,11 +10,17 @@ pub mod config;
 #[path = "../../../src/catalog.rs"]
 pub mod catalog;
 
+#[path = "../../../src/pins.rs"]
+pub mod pins;
+
 #[path = "../../../src/recents.rs"]
 pub mod recents;
 
 #[path = "../../../src/series.rs"]
 pub mod series;
+
+#[path = "../../../src/sheet.rs"]
+pub mod sheet;
 
 #[path = "../../../src/text.rs"]
 pub mod text;

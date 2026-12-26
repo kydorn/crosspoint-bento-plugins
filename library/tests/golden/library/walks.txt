@@ -8,22 +8,22 @@ recent-tab-focus-outline recent-tab-focus-outline waiting
 recent-back-key-exits recent [exit 0]
 recent-back-from-tabs-exits recent-up-tabs [exit 0]
 recent-back-arrow-exits recent [exit 0]
-recent-open recent [launch reader /Standalone/the-long-chronicle.epub]
-recent-tap-open recent [launch reader /Series/tidewright.epub]
-recent-tap-second recent [launch reader /Standalone/the-cartographers-debt.epub]
+recent-open recent-open [launch reader /Standalone/the-long-chronicle.epub]
+recent-tap-open recent-tap-open [launch reader /Series/tidewright.epub]
+recent-tap-second recent-tap-second [launch reader /Standalone/the-cartographers-debt.epub]
 recent-swipe recent-swipe waiting
 recent-pins recent-pins waiting
 recent-pins-scroll recent-pins-scroll waiting
-recent-pins-asc recent-toggle waiting
+recent-pins-asc recent-pins-asc waiting
 recent-pins-search recent-pins-search waiting
 recent-pins-meta recent-pins-meta waiting
 recent-added-only recent waiting
 recent-extra recent-extra waiting
 recent-extra-scroll recent-extra-scroll waiting
-recent-pins-open recent-pins [launch reader /Series/the-glass-tide.epub]
-recent-pins-tap-night recent-pins [launch reader /night-orchard.epub]
-recent-pins-tap-after recent-pins [launch reader /Series/tidewright.epub]
-recent-extra-open recent-extra [launch reader /Archive/beyond-the-shelf.epub]
+recent-pins-open recent-pins-open [launch reader /Series/the-glass-tide.epub]
+recent-pins-tap-night recent-pins-tap-night [launch reader /night-orchard.epub]
+recent-pins-tap-after recent-pins-tap-after [launch reader /Standalone/the-cartographers-debt.epub]
+recent-extra-open recent-extra-open [launch reader /Archive/beyond-the-shelf.epub]
 title-view recent-keys-to-tabs waiting
 title-desc title-desc waiting
 title-collapse title-collapse waiting
@@ -55,7 +55,7 @@ series-collapse-heading-tap series-collapse-longpress waiting
 series-expand-tap series-expand-tap waiting
 series-expand-key series-expand-key waiting
 series-collapse-back-restores series-collapse-back-restores waiting
-series-collapse-longpress-expands series-expand-key waiting
+series-collapse-longpress-expands series-view waiting
 series-collapse-back-then-exits series-collapse-back-restores [exit 0]
 search-title-and-series search-title-and-series waiting
 search-scroll-last search-scroll-last waiting
@@ -69,7 +69,7 @@ search-apostrophe search-apostrophe waiting
 search-no-results search-no-results waiting
 search-no-results-clear recent waiting
 search-no-results-back recent waiting
-search-open-result search-series-whole-group [launch reader /Series/tidewright.epub]
+search-open-result search-open-result [launch reader /Series/tidewright.epub]
 metadata-off-recent metadata-off-recent waiting
 metadata-off-title metadata-off-title waiting
 metadata-off-series metadata-off-series waiting
@@ -80,7 +80,7 @@ v2-root v2-root waiting
 v2-title v2-title waiting
 v2-title-end v2-title-end waiting
 v2-author v2-author waiting
-v2-open v2-root [launch reader /Shelves/winter-ledger.epub]
+v2-open v2-open [launch reader /Shelves/winter-ledger.epub]
 v2-series-view series-view waiting
 v2-series-desc-volumes series-desc-volumes waiting
 v2-series-collapse series-collapse-longpress waiting
@@ -88,7 +88,7 @@ v2-series-search search-series-tab-grouped waiting
 damaged-recent damaged-recent waiting
 damaged-title damaged-title waiting
 damaged-series damaged-series waiting
-damaged-open damaged-recent [launch reader /open-field.epub]
+damaged-open damaged-open [launch reader /open-field.epub]
 config-series config-series waiting
 config-collapsed config-collapsed waiting
 config-meta-author metadata-off-author waiting
@@ -96,7 +96,53 @@ config-v2-fallback config-series waiting
 no-books no-books waiting
 no-books-title no-books-title waiting
 no-books-picker no-books-picker waiting
-no-books-search no-books-search waiting
+no-books-refresh no-books waiting
 rescan-cached rescan-cached waiting
+rescan-cached-title rescan-cached-title waiting
 rescan-recent rescan-recent waiting
+rescan-unchanged-cached rescan-cached waiting
+rescan-unchanged-refresh rescan-unchanged-refresh waiting
+refresh-unchanged-preserves-selection refresh-unchanged-preserves-selection waiting
+recover-corrupt-cache rescan-cached waiting
+scan-failure-retry scan-failure-retry waiting
 large-author-collapse large-author-collapse waiting
+sheet-open sheet-open waiting
+sheet-no-cover sheet-no-cover waiting
+sheet-progress sheet-progress waiting
+sheet-read-progress sheet-read-progress waiting
+sheet-metadata-off sheet-metadata-off waiting
+sheet-read-key sheet-open [launch reader /Series/between-tides.epub]
+sheet-read-tap sheet-progress [launch reader /Series/the-glass-tide.epub]
+sheet-search sheet-search waiting
+sheet-cancel-back sheet-cancel-back waiting
+sheet-cancel-row sheet-cancel-back waiting
+sheet-cancel-outside sheet-cancel-back waiting
+sheet-pin-toggle sheet-pin-toggle waiting
+sheet-pin-recent sheet-pin-recent waiting
+pinned-startup pinned-startup waiting
+pinned-unpin pinned-unpin waiting
+pinned-refresh pinned-startup waiting
+sheet-pin-outside sheet-pin-outside waiting
+sheet-pin-outside-section sheet-pin-outside-section waiting
+sheet-delete-confirm sheet-delete-confirm waiting
+sheet-delete-back sheet-open waiting
+sheet-delete-cancel-button sheet-open waiting
+sheet-delete-cancel-outside sheet-open waiting
+sheet-delete-success sheet-delete-success waiting
+sheet-delete-failure sheet-delete-failure waiting
+sheet-delete-failure-keep rescan-unchanged-refresh waiting
+sheet-delete-pinned sheet-delete-pinned waiting
+stale-recent stale-recent waiting
+title-tab-hold-collapse title-tab-hold-collapse waiting
+title-tab-hold-toggle recent-keys-to-tabs waiting
+series-tab-hold-collapse series-tab-hold-collapse waiting
+series-tab-hold-expand series-view waiting
+hold-inactive-title-groups title-tab-hold-collapse waiting
+hold-inactive-author-groups hold-inactive-author-groups waiting
+hold-inactive-series-groups series-tab-hold-collapse waiting
+hold-recent-noop hold-inactive-author-groups waiting
+overview-group-back-returns-overview title-collapse waiting
+overview-group-back-then-books recent-keys-to-tabs waiting
+overview-group-back-then-exits recent-keys-to-tabs [exit 0]
+overview-group-back-key title-collapse waiting
+series-overview-group-back series-collapse-longpress waiting

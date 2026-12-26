@@ -7,11 +7,11 @@ text 40,692 15x18 | #3
 text 390,773 66x18 | 3/20 books
 text 228,78 79x34 | Author
 text 40,436 171x34 | Driftwood Map
-text 32,137 82x18 | GLASSHOUSE
+text 40,137 82x18 | GLASSHOUSE
 text 40,250 227x34 | Glasshouse Evening
 text 40,176 235x34 | Glasshouse Morning
 text 40,324 239x34 | Glasshouse Sketches
-text 32,397 100x18 | LANTERN COAST
+text 40,397 100x18 | LANTERN COAST
 text 58,16 79x34 | Library
 text 68,210 51x18 | Mira Vell
 text 68,284 51x18 | Mira Vell
@@ -21,7 +21,7 @@ text 78,470 71x18 | Rowan Hale
 text 68,544 71x18 | Rowan Hale
 text 68,618 71x18 | Rowan Hale
 text 68,692 71x18 | Rowan Hale
-text 326,78 69x34 | Series
+text 327,78 69x34 | Series
 text 40,658 162x34 | The Glass Tide
 text 40,510 184x34 | The Salt Lantern
 text 40,584 122x34 | Tidewright

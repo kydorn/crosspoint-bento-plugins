@@ -1,5 +1,135 @@
 # Changelog
 
+## 0.4.0
+
+- **Book action sheet instead of scroll-misfire opening:** tapping any normal
+  book row (Recent/PINNED/recents, Title/Author/Series rows and search results)
+  now opens a compact RoundedRaff sheet over the page instead of immediately
+  opening the book; collapsed group rows and heading chips remain direct. The
+  opaque white panel (2 px black frame, no grey/dither scrim) shows a
+  responsive cover (height 160/136/104 px by panel, cover + metadata
+  side-by-side), bold title, author, stored series + volume (`Series #N`),
+  reading progress (`Unread` / `N%` / `Read`) and actions Read/Continue (focused
+  default), Pin/Unpin, Delete (catalogue book paths only) and Cancel;
+  Back/outside/Cancel closes without acting. Up/Down + Confirm navigate actions.
+- **Covers and progress:** covers use `dsn_book_cover(path, height, pixels)`
+  (`{u16 w, u16 h}` + packed MSB-first rows with set bit = ink, inverted to
+  XPUI's clear-bit-is-ink bitmap after validating the length). The sheet paints
+  immediately with a loading/no-cover placeholder, then `tick` loads the cover
+  once after the first frame; only the open sheet's cover is cached, and
+  missing/decoding/allocation failures fall back to the placeholder. Progress
+  uses `dsn_book_progress(path)` (0..=100, -1 unknown) with the firmware
+  recent-store percent as fallback; no dithered progress bars. Mark as
+  finished / Reset reading state are deferred because the firmware exposes no
+  write/reset progress API and no fake plugin-local status is shown; action
+  rows are structured to accept them later.
+- **Plugin pins and PINNED Recent section:** Pin/Unpin persists validated book
+  paths newest-first in `<app folder>/pins` (max 32 paths / 16 KiB). The
+  unfiltered Recent shelf now shows `PINNED` at the top when pins exist, above
+  `RECENTLY OPENED` (firmware store) and `RECENTLY ADDED` (catalogue), with
+  duplicates across sections allowed and totals `pins + recent + book_count`.
+  Pins survive rescans/restarts until unpinned or deleted; outside-catalogue
+  pins stay openable by path with recent-store/filename metadata. Search stays
+  catalogue-only.
+- **Delete with confirmation:** Delete is offered only for a catalogue book file
+  path (never directories/arbitrary paths) and opens a separate confirmation
+  panel with title, book title, clear warning that the file is removed from the
+  card (irreversible, no trash) and Cancel focused by default before Delete.
+  Success calls `dsn_fs_delete`, removes the pin, records a deleted-path
+  tombstone (`<app folder>/deleted`, max 32 paths / 16 KiB) so stale firmware
+  recent entries stay hidden on this and later launches (dropped if the path
+  returns to the catalogue), and self-heals the catalogue with a rescan. Failure
+  shows an error and keeps the book.
+- **Groups overview via grouped-tab long-press:** row long-press-to-collapse is
+  removed entirely (no row `LONG_PRESS` trigger/`RowHold` behavior; Confirm
+  opens the sheet). Long-press on a Title/Author/Series tab chip (same full-slot
+  tab rect as tap, preserving pill inset/gap) toggles Groups <-> Books;
+  long-press on an inactive grouped tab selects it and shows its Groups;
+  long-press Recent is an explicit no-op. Tap behavior (select inactive, tap
+  active toggles sort) and direct heading-chip taps stay. Back from a group
+  entered from the Groups overview returns to that overview with the group
+  selected instead of exiting; Back in the overview restores the previous
+  selection/viewport, otherwise normal Back exits.
+- **Tests, fixtures and docs:** fixtures add `pinned` (`app/pins` + recent
+  shelf) and `stale-recent` (deleted tombstone over a stale recent entry).
+  Scenarios cover sheet open/cover placeholder/ready/metadata/progress/Read/
+  Continue/cancel (Back/row/outside)/search/metadata-off, pin/unpin/persistence/
+  refresh/outside-catalogue section, delete confirm/back/cancel/outcome/
+  failure/pinned cleanup/tombstone, long-press tab Groups/Books and inactive
+  tabs, Recent no-op and overview-return Back, plus sheet/delete panel sizes at
+  800x480, 552x768 and 1448x1072. 154 walks / 160 walk runs (148 golden-size
+  walks, 104 golden screens) and 25 host unit tests (new pins/sheet/cover
+  decode tests) pass.
+- **Memory:** `heap!(147,456)` (144 KiB), `stack!(6400)` and
+  `APP_MEM=327680` (320 KiB) stay within the peak+10%..+50% rule; measured
+  peaks 125,224 B heap and 5,476 B stack (both 17% over peak). Release `app.bin`
+  168,036 B (card 168,386 B with manifest), code 162,488 B, constants 5,544 B,
+  asks 322,272 B; `dsn report --update-budget` updates the Cargo.toml budget,
+  and `dsn check` reports 0 problems / 0 warnings.
+
+## 0.3.0
+
+- **Recent sections and progress marks:** pinned recent books now show on the
+  unfiltered Recent shelf in both ascending and descending directions, always
+  newest-read first under a `RECENTLY OPENED` heading, followed by the
+  catalogue in the active direction under `RECENTLY ADDED`. Pinned books keep
+  their catalogue rows too (duplicates across sections are allowed); totals are
+  pinned + book count and search remains catalogue-only with no pins/headings.
+  Pinned rows show a right-aligned badge (`1%`..`99%` for signed progress,
+  `Read` for 100, none for -1/0/invalid/out-of-range), with title/subtitle
+  width reserved. No match-context search subtitles were added.
+- **Loading, refresh and recovery UX:** pending states use distinct initial
+  (`Loading library` / `Checking the SD card once.` / `This can take a
+  minute.`) and refresh (`Refreshing library` / `Checking for added or removed
+  books`) copy and hide tabs/toolbar while keeping the back arrow. Scan phases
+  report `Checking for changes...`, `Reading books x/y (p%)` and `Saving
+  catalogue...` popups. An unchanged Refresh preserves the selected row and
+  viewport; a changed Refresh resets to the top. Refresh is available from the
+  scan-failure problem state and clears it on success. Empty cards show `No
+  books found` / `Add books to the card, then tap Refresh.` with Search hidden
+  and Refresh available.
+- **Cache validation and resilience:** the v1 (`CAT1`) cache format is
+  unchanged, but startup validates each loaded order/group map and Refresh
+  validates every order, group and `cat-hashes` file for exact length and
+  content (complete non-duplicate permutations, non-empty increasing group
+  starts, sorted in-range hash records). Corrupt/missing permutations or group
+  maps invalidate the app-folder cache and automatically schedule a rescan
+  instead of settling into `Library data unreadable`; explicit Refresh also
+  rebuilds stale or partial older caches. Changed-tree rebuilds reuse raw old
+  slots via `cat-hashes` (falling back to one old-shard scan), remove extra old
+  shards and keep the rebuild marker/meta-last safety; a failed rebuild drops
+  `catalog-meta` (or writes the marker if deletion fails), and a failed
+  group-map allocation aborts the rebuild instead of committing a zero-count
+  map.
+- **Performance and memory:** EPUB metadata extraction now discovers file size
+  in the same pass with a 16 KiB block probe (first block, exponential + binary
+  block search, tail EOCD reuse with comment-length validation, backward
+  chunked fallback for long comments), reuses the 32 KiB XML buffer for
+  inflation, fixes self-closing metadata tags swallowing later tags and clamps
+  fields while parsing. Order building uses
+  borrowed `SlotView`s, a 12.8 KiB shard cache (one read per eight slots per
+  pass), cached 4 B/book series volumes, and skips/reduces volume reads in
+  Series descending; search scans shards sequentially with a fallible rank map
+  and keeps the same result ordering. Heap drops to `heap!(147,456)` (144 KiB;
+  measured peak 125,072 B) with `stack!(6400)` (peak 5,268 B) and
+  `APP_MEM=327680` (320 KiB); release `app.bin` 151,140 B, code 145,988 B, asks
+  305,376 B. Practical limit: roughly 2,000 books for a changed-cache Refresh
+  on this heap (format cap remains 65,535 `u16` ordinals; host order test covers
+  4,096 books, screen fixtures up to 120). Corrupt EPUBs fall back to filename
+  metadata with stored size 0.
+- **UI polish and tests:** divider drawn under tab pills with a 2 px gap below
+  vertically inset pills (full-slot tap target kept), 2 px pill inset with
+  10 px direction-indicator reserve so four tabs fit 480 px, the firmware's 32x32
+  settings gear bitmap (CrossPoint icon_settings_32, lucide settings) and
+  rounded gear focus outline, 20 px heading text padding with heading tap area including the 6 px
+  gap, filled-triangle refresh arrowhead, and right-aligned badges without
+  dithered fills. Fixtures add a complete valid `rescan` cache,
+  `rescan-unchanged`, `recover-cache` and `listing-too-big`; scenarios cover
+  sectioned pins/duplicates/badges, both Refresh directions, unchanged
+  selection preservation, cache recovery and problem retry. 112 walks / 114
+  walk runs (108 golden-size walks, 73 golden screens) and 22 host unit tests
+  pass; selected new goldens are copied to `screenshots/r5-*.png`.
+
 ## 0.2.1
 
 - Open a filled cache immediately: a valid catalogue now loads directly from

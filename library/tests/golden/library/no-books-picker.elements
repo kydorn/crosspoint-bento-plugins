@@ -1,12 +1,12 @@
+text 120,460 240x18 | Add books to the card, then tap Refresh.
 text 310,78 79x34 | Author
 text 126,401 79x34 | Author
 text 209,527 62x34 | Done
 text 58,16 79x34 | Library
 text 148,420 183x34 | No books found
-text 40,78 79x34 | Recent
+text 41,78 79x34 | Recent
 text 126,281 79x34 | Recent
 text 126,461 69x34 | Series
 text 194,78 48x34 | Title
 text 126,341 48x34 | Title
 text 176,229 128x34 | Visible tabs
-text 196,460 87x18 | on the SD card

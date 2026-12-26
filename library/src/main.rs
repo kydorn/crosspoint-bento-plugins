@@ -7,9 +7,11 @@
 //! - `config`: app-local settings (visible tabs, active tab, directions, collapse);
 //! - `catalog`: fixed-slot book records, catalogue meta and cached sort/group maps;
 //! - `series`: bounded EPUB ZIP/OPF metadata extraction (title, author, series);
-//! - `recents`: recent-store rows parsing/filtering and pinned-row mapping;
+//! - `recents`: recent-store rows parsing/filtering and progress badges;
+//! - `pins`: plugin-owned pin/deleted path lists;
+//! - `sheet`: book action sheet helpers and cover decoding;
 //! - `device`: SD walk, catalogue shards, settings file, keyboard and open-book calls;
-//! - `views`: the page and tab-picker XPUI nodes;
+//! - `views`: the page, tab-picker and action-sheet XPUI nodes;
 //! - `screen`: the screen state and input.
 
 #![no_std]
@@ -21,9 +23,11 @@ extern crate alloc;
 mod catalog;
 mod config;
 mod device;
+mod pins;
 mod recents;
 mod screen;
 mod series;
+mod sheet;
 mod text;
 mod views;
 

@@ -111,6 +111,41 @@ def write_fixture(name, books, extra=None, shelf=None):
     print(f"wrote {name}: {len(books)} books")
 
 
+def sidecar_opf(title, author, series, index=""):
+    esc = html.escape
+    series_meta = ""
+    if series:
+        series_meta = f'<meta name="calibre:series" content="{esc(series)}"/>'
+        if index:
+            series_meta += f'<meta name="calibre:series_index" content="{esc(index)}"/>'
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        f"<dc:title>{esc(title)}</dc:title><dc:creator>{esc(author)}</dc:creator>"
+        f"{series_meta}</metadata></package>"
+    )
+
+
+def write_sidecar_fixture():
+    """EPUBs without embedded series whose book folders carry a Calibre/BookOrbit
+    metadata.opf sidecar with the series; embedded series stays for comparison."""
+    books = [
+        Book("the-ash-crown.epub", "The Ash Crown", "Ivo Penn", "", "", "/Sidecar/The Ash Crown"),
+        Book("the-ember-throne.epub", "The Ember Throne", "Ivo Penn", "", "", "/Sidecar/The Ember Throne"),
+        Book("moss-house.epub", "Moss House", "Juno Reed", "Moss Cycle", "1", "/Sidecar/Moss House"),
+    ]
+    write_fixture("sidecar-series", books)
+    for book, series, index in [
+        (books[0], "Ember Archive", "1"),
+        (books[1], "Ember Archive", "2"),
+    ]:
+        folder = FIXTURES / "sidecar-series" / book.path.lstrip("/").rsplit("/", 1)[0]
+        (folder / "metadata.opf").write_text(
+            sidecar_opf(book.title, book.author, series, index), encoding="utf-8"
+        )
+
+
 def full_books():
     books = [
         ("driftwood-map.epub", "Driftwood Map", "Rowan Hale", "Lantern Coast", "0.1", "/Series"),
@@ -214,75 +249,263 @@ TITLE_OFF = NAME_OFF + 255
 AUTHOR_OFF = TITLE_OFF + 255
 SERIES_OFF = AUTHOR_OFF + 255
 INDEX_OFF = SERIES_OFF + 255
+FNV_OFFSET = 0xCBF29CE484222325
+FNV_PRIME = 0x100000001B3
+
+
+def fnv_update(h, data):
+    for byte in data:
+        h ^= byte
+        h = (h * FNV_PRIME) & 0xFFFFFFFFFFFFFFFF
+    return h
 
 
 def fnv1a(data):
-    h = 0xCBF29CE484222325
-    for byte in data:
-        h ^= byte
-        h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
-    return h or 1
+    return fnv_update(FNV_OFFSET, data) or 1
 
 
-def encode_slot(path, first_seen=0, title="", author=""):
+def tree_hash(paths):
+    h = FNV_OFFSET
+    for path in sorted(paths):
+        h = fnv_update(h, path.encode("utf-8") + b"\0")
+    return h
+
+
+def encode_slot(path, first_seen=0, title="", author="", series="", index="",
+                file_size=0):
     name = path.rsplit("/", 1)[-1].encode("utf-8")
     path_b = path.encode("utf-8")
     title_b = title.encode("utf-8")
     author_b = author.encode("utf-8")
+    series_b = series.encode("utf-8")
+    index_b = index.encode("utf-8")
     slot = bytearray(SLOT_BYTES)
     slot[0] = 1
     slot[1] = len(name)
     slot[2] = len(title_b)
     slot[3] = len(author_b)
+    slot[4] = len(series_b)
+    slot[5] = len(index_b)
     slot[6:8] = len(path_b).to_bytes(2, "little")
     slot[8:16] = fnv1a(path_b).to_bytes(8, "little")
     slot[16:20] = first_seen.to_bytes(4, "little")
+    slot[20:24] = file_size.to_bytes(4, "little")
     slot[PATH_OFF:PATH_OFF + len(path_b)] = path_b
     slot[NAME_OFF:NAME_OFF + len(name)] = name
     slot[TITLE_OFF:TITLE_OFF + len(title_b)] = title_b
     slot[AUTHOR_OFF:AUTHOR_OFF + len(author_b)] = author_b
+    slot[SERIES_OFF:SERIES_OFF + len(series_b)] = series_b
+    slot[INDEX_OFF:INDEX_OFF + len(index_b)] = index_b
     return bytes(slot)
 
 
-def encode_meta(book_count, next_first_seen, tree_hash):
+def encode_meta(book_count, next_first_seen, tree_hash_value):
     meta = bytearray(32)
-    meta[0:4] = b"CAT1"
-    meta[4] = 1
+    meta[0:4] = b"CAT2"
+    meta[4] = 2
     meta[8:10] = book_count.to_bytes(2, "little")
     meta[12:16] = next_first_seen.to_bytes(4, "little")
-    meta[16:24] = tree_hash.to_bytes(8, "little")
+    meta[16:24] = tree_hash_value.to_bytes(8, "little")
     return bytes(meta)
 
 
+def fold_ascii(text):
+    out = []
+    pending_space = False
+    for ch in text:
+        if ch.isascii() and ch.isalnum():
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            out.append(ch.lower())
+        elif out:
+            pending_space = True
+    return "".join(out)
+
+
+def author_sort_key(author):
+    folded = fold_ascii(author)
+    if not folded:
+        return ""
+    last_space = folded.rfind(" ")
+    if last_space < 0 or last_space + 1 >= len(folded):
+        return folded
+    return folded[last_space + 1:] + " " + folded[:last_space]
+
+
+def encode_perm(order):
+    return b"".join(ordinal.to_bytes(2, "little") for ordinal in order)
+
+
+def encode_groups(starts):
+    return len(starts).to_bytes(2, "little") + encode_perm(starts)
+
+
+def descending_groups(starts, count):
+    out = []
+    group_end = count
+    row = 0
+    for start in reversed(starts):
+        out.append(row)
+        row += group_end - start
+        group_end = start
+    return out
+
+
+def write_cached_catalogue(app, cards):
+    """Write a complete valid v2 app-folder cache for `cards` (plain books,
+    no series). `cards` are (path, first_seen, title, author, file_size).
+    The orders/groups replicate catalog.rs for these simple fabricated books."""
+    count = len(cards)
+    paths = [card[0] for card in cards]
+    shard = b"".join(
+        encode_slot(path, first, title, author, file_size=size)
+        for path, first, title, author, size in cards
+    )
+    (app / "cat-rec-0").write_bytes(shard)
+    next_seen = max(card[1] for card in cards) + 1 if cards else 1
+    (app / "catalog-meta").write_bytes(encode_meta(count, next_seen, tree_hash(paths)))
+
+    recent_asc = sorted(range(count), key=lambda i: (cards[i][1], i))
+    recent_desc = list(reversed(recent_asc))
+    (app / "cat-recent-asc").write_bytes(encode_perm(recent_asc))
+    (app / "cat-recent-desc").write_bytes(encode_perm(recent_desc))
+
+    def title_key(i):
+        text = cards[i][2] or paths[i].rsplit("/", 1)[-1]
+        return fold_ascii(text)
+
+    title_asc = sorted(range(count), key=lambda i: (title_key(i), i))
+    title_rank = {ordinal: row for row, ordinal in enumerate(title_asc)}
+    title_groups = []
+    previous = None
+    for row, ordinal in enumerate(title_asc):
+        key = title_key(ordinal)
+        initial = key[0] if key and key[0].isalpha() else "#"
+        if initial != previous:
+            title_groups.append(row)
+            previous = initial
+    title_desc = list(reversed(title_asc))
+    title_desc_groups = descending_groups(title_groups, count)
+    (app / "cat-title-asc").write_bytes(encode_perm(title_asc))
+    (app / "cat-title-desc").write_bytes(encode_perm(title_desc))
+    (app / "cat-groups-title-asc").write_bytes(encode_groups(title_groups))
+    (app / "cat-groups-title-desc").write_bytes(encode_groups(title_desc_groups))
+
+    author_keys = [author_sort_key(cards[i][3]) for i in range(count)]
+    author_asc = sorted(
+        range(count),
+        key=lambda i: (author_keys[i], title_rank[i], i),
+    )
+    author_groups = []
+    previous = None
+    for row, ordinal in enumerate(author_asc):
+        key = author_keys[ordinal]
+        if key != previous:
+            author_groups.append(row)
+            previous = key
+    author_desc = list(reversed(author_asc))
+    author_desc_groups = descending_groups(author_groups, count)
+    (app / "cat-author-asc").write_bytes(encode_perm(author_asc))
+    (app / "cat-author-desc").write_bytes(encode_perm(author_desc))
+    (app / "cat-groups-author-asc").write_bytes(encode_groups(author_groups))
+    (app / "cat-groups-author-desc").write_bytes(encode_groups(author_desc_groups))
+
+    series_asc = sorted(range(count), key=lambda i: (title_rank[i], i))
+    (app / "cat-series-asc").write_bytes(encode_perm(series_asc))
+    (app / "cat-series-desc").write_bytes(encode_perm(series_asc))
+    (app / "cat-groups-series-asc").write_bytes(encode_groups([0] if count else []))
+    (app / "cat-groups-series-desc").write_bytes(encode_groups([0] if count else []))
+
+    records = []
+    for ordinal, path in enumerate(paths):
+        records.append(
+            fnv1a(path.encode("utf-8")).to_bytes(8, "big")
+            + ordinal.to_bytes(2, "big")
+        )
+    records.sort()
+    (app / "cat-hashes").write_bytes(b"".join(records))
+
+
 def write_rescan_fixture():
-    """A card whose app folder holds a stale catalogue: alpha/gamma survive,
-    beta was deleted and delta is new. Refresh must keep alpha/gamma's
-    first_seen values, give delta the next one, and drop beta."""
+    """A card whose app folder holds a full valid catalogue from an older tree:
+    alpha/gamma survive, beta was deleted and delta is new. Cached startup uses
+    the old orders; Refresh sees the tree changed, keeps alpha/gamma's
+    first_seen values, gives delta the next one, and drops beta."""
     books = [
         Book("alpha.epub", "Alpha Book", "Author One", "", "", "/"),
         Book("gamma.epub", "Gamma Book", "Author Two", "", "", "/"),
         Book("delta.epub", "Delta Book", "Author Three", "", "", "/"),
     ]
     write_epubs("rescan", books)
+    beta = Book("beta.epub", "Beta Book", "Author Two", "", "", "/")
+    old_cards = [
+        ("/alpha.epub", 1, "Alpha Book", "Author One", books[0].file_size),
+        ("/beta.epub", 2, "Beta Book", "Author Two", len(epub_bytes(beta))),
+        ("/gamma.epub", 3, "Gamma Book", "Author Two", books[1].file_size),
+    ]
     app = FIXTURES / "rescan" / "app"
     app.mkdir(parents=True, exist_ok=True)
-    old_paths = [
-        ("/alpha.epub", 1, "Alpha Book", "Author One"),
-        ("/beta.epub", 2, "Beta Book", "Author Two"),
-        ("/gamma.epub", 3, "Gamma Book", "Author Two"),
-    ]
-    shard = b"".join(encode_slot(path, first, title, author) for path, first, title, author in old_paths)
-    (app / "cat-rec-0").write_bytes(shard)
-    (app / "catalog-meta").write_bytes(encode_meta(len(old_paths), 4, 0x1122334455667788))
-    # Old catalogue's Recent descending order: gamma, beta, alpha.
-    old_order = [2, 1, 0]
-    (app / "cat-recent-desc").write_bytes(
-        b"".join(ordinal.to_bytes(2, "little") for ordinal in old_order)
-    )
+    write_cached_catalogue(app, old_cards)
     shelf = FIXTURES / "rescan" / ".dessen" / "shelf.tsv"
     shelf.parent.mkdir(parents=True, exist_ok=True)
     shelf.write_text("")
-    print("wrote rescan: 3 books + stale catalogue")
+    print("wrote rescan: 3 books + full stale catalogue")
+
+    # The same old catalogue over a card whose tree is unchanged: cached
+    # startup and an unchanged explicit Refresh must validate/keep it.
+    same_books = [
+        Book("alpha.epub", "Alpha Book", "Author One", "", "", "/"),
+        Book("beta.epub", "Beta Book", "Author Two", "", "", "/"),
+        Book("gamma.epub", "Gamma Book", "Author Two", "", "", "/"),
+    ]
+    write_epubs("rescan-unchanged", same_books)
+    same_cards = [
+        (book.path, i + 1, book.title, book.author, book.file_size)
+        for i, book in enumerate(same_books)
+    ]
+    app = FIXTURES / "rescan-unchanged" / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    write_cached_catalogue(app, same_cards)
+    shelf = FIXTURES / "rescan-unchanged" / ".dessen" / "shelf.tsv"
+    shelf.parent.mkdir(parents=True, exist_ok=True)
+    shelf.write_text("")
+    print("wrote rescan-unchanged: 3 books + matching catalogue")
+
+
+def write_recover_cache_fixture():
+    """Cached startup with a same-length corrupt Recent permutation (duplicate
+    ordinal) must invalidate the app-folder cache and auto-rescan instead of
+    showing a permanent error."""
+    books = [
+        Book("alpha.epub", "Alpha Book", "Author One", "", "", "/"),
+        Book("beta.epub", "Beta Book", "Author Two", "", "", "/"),
+        Book("gamma.epub", "Gamma Book", "Author Two", "", "", "/"),
+    ]
+    write_epubs("recover-cache", books)
+    cards = [
+        (book.path, i + 1, book.title, book.author, book.file_size)
+        for i, book in enumerate(books)
+    ]
+    app = FIXTURES / "recover-cache" / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    write_cached_catalogue(app, cards)
+    (app / "cat-recent-desc").write_bytes(b"\x00\x00\x00\x00\x01\x00")
+    shelf = FIXTURES / "recover-cache" / ".dessen" / "shelf.tsv"
+    shelf.parent.mkdir(parents=True, exist_ok=True)
+    shelf.write_text("")
+    print("wrote recover-cache: 3 books + corrupt cached permutation")
+
+
+def write_scan_failure_fixture():
+    """A root folder whose listing exceeds the app's 48 KiB buffer: scan fails
+    with the problem state while Refresh stays available to retry."""
+    write_fixture("listing-too-big", [])
+    folder = FIXTURES / "listing-too-big"
+    for i in range(200):
+        name = f"fabricated-long-book-name-{i:03d}-" + "x" * 220 + ".txt"
+        (folder / name).write_bytes(b"")
+    print("wrote listing-too-big: 200 long names (root listing > 48 KiB)")
 
 
 def main():
@@ -298,6 +521,8 @@ def main():
 
     meta_off = metadata_off_books()
     write_fixture("metadata-off", meta_off)
+
+    write_sidecar_fixture()
 
     # Recently opened books (desktop runner shelf fixture: progress 0..100 =
     # opened, in newest-read-first order; -1 = added only).
@@ -323,6 +548,30 @@ def main():
     )
     write_fixture("recent-meta-off", metadata_off_books(), shelf=shelf_meta)
 
+    # Plugin-owned PINNED section: a persisted `<app>/pins` path plus a
+    # firmware recent row (for progress fallback and duplicates across
+    # sections).
+    shelf_pinned = "/Series/between-tides.epub\tBetween Tides\tRowan Hale\t42\n"
+    write_fixture(
+        "pinned",
+        full_books(),
+        {"app/pins": "/Series/between-tides.epub\n"},
+        shelf=shelf_pinned,
+    )
+
+    # Stale firmware recent entry for a path deleted by an earlier run: the
+    # plugin's `<app>/deleted` tombstone hides it while keeping live recents.
+    shelf_stale = (
+        "/Series/tidewright.epub\tTidewright\tRowan Hale\t0\n"
+        "/Archive/gone.epub\tGone Book\tNobody\t50\n"
+    )
+    write_fixture(
+        "stale-recent",
+        full_books(),
+        {"app/deleted": "/Archive/gone.epub\n"},
+        shelf=shelf_stale,
+    )
+
     # Persisted app-local settings in the desktop runner's app folder (/app):
     # v1 <visible mask> <active tab> <descending mask> <collapsed>
     write_fixture("config-series", full_books(), {"app/settings": "v1 15 3 9 0\n"})
@@ -344,6 +593,10 @@ def main():
 
     # Stale app catalogue + changed card tree: exercises rescan reuse.
     write_rescan_fixture()
+    # Corrupt cached order: auto-invalidates and rescans.
+    write_recover_cache_fixture()
+    # Root listing over the 48 KiB buffer: scan problem + Refresh retry.
+    write_scan_failure_fixture()
 
     # Larger fabricated card for grouped views.
     write_fixture("large", large_books(120))

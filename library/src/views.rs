@@ -17,6 +17,20 @@ use xpui::{
 
 use crate::config::{TAB_COUNT, tab_label};
 use crate::screen::Msg;
+use crate::sheet::{self, Cover, SheetBook};
+
+/// 32x32 firmware settings gear bitmap (CrossPoint icon_settings_32, lucide settings).
+/// 0 = ink, 1 = paper; 4 bytes per row.
+const SETTINGS_ICON: [u8; 128] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xf8, 0x1f, 0xff, 0xff, 0xf0, 0x0f, 0xff,
+    0xff, 0xf1, 0x8f, 0xff, 0xff, 0xf3, 0xcf, 0xff, 0xff, 0xe3, 0xc7, 0xff, 0xf0, 0x03, 0xc0, 0x0f,
+    0xf0, 0x07, 0xe0, 0x0f, 0xe3, 0x9f, 0xf9, 0xc7, 0xe7, 0xff, 0xff, 0xe7, 0xe7, 0xf8, 0x1f, 0xe7,
+    0xe3, 0xf0, 0x0f, 0xc7, 0xf1, 0xe1, 0x87, 0x8f, 0xf8, 0xe3, 0xc7, 0x1f, 0xf8, 0xe7, 0xe7, 0x1f,
+    0xf8, 0xe7, 0xe7, 0x1f, 0xf8, 0xe3, 0xc7, 0x1f, 0xf1, 0xe1, 0x87, 0x8f, 0xe3, 0xf0, 0x0f, 0xc7,
+    0xe7, 0xf8, 0x1f, 0xe7, 0xe7, 0xff, 0xff, 0xe7, 0xe3, 0x9f, 0xf9, 0xc7, 0xf0, 0x07, 0xe0, 0x0f,
+    0xf0, 0x03, 0xc0, 0x1f, 0xff, 0xe3, 0xc7, 0xff, 0xff, 0xf3, 0xcf, 0xff, 0xff, 0xf1, 0x8f, 0xff,
+    0xff, 0xf0, 0x0f, 0xff, 0xff, 0xf8, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+];
 
 // RoundedRaff geometry shared by the page and the picker.
 const LIST_INSET: i32 = 4; // XPUI content area is inset 16; +4 = 20 from the panel
@@ -27,6 +41,8 @@ const ROW_GAP: i32 = 6;
 const TAB_HEIGHT: i32 = 50;
 const TAB_GEAR_WIDTH: i32 = 44;
 const TAB_PILL_RADIUS: i32 = 20;
+const TAB_PILL_INSET: i32 = 2;
+const TAB_PILL_VINSET: i32 = 3;
 const LIST_GAP: i32 = 10;
 const ROW_MIN_TOUCH: i32 = 56;
 const POPUP_SIDE_MARGIN: i32 = 20;
@@ -100,6 +116,8 @@ pub struct Row {
     pub heading: Option<String>,
     pub title: String,
     pub subtitle: String,
+    /// Right-aligned text badge (pinned Recent progress: "42%", "Read").
+    pub badge: String,
     /// True for a collapsed group heading row.
     pub group: bool,
 }
@@ -215,62 +233,69 @@ impl PageView<'_> {
         // RoundedRaff: full-slot pills with body-size bold labels.
         let font = Font::ui().bold();
 
-        // Gear: RoundedRaff outlines the trailing slot with a 2 px frame when
-        // it holds the key focus, and leaves the icon itself ink.
-        let gear = layout.gear;
-        if self.tab_focus && self.tab_cursor == count {
-            Renderer::stroke_shape(gear, Shape::Rect, 2, Ink::Black);
-        }
-        let cx = gear.x() + gear.width() / 2;
-        let cy = gear.y() + gear.height() / 2;
-        let unit = (gear.width().min(gear.height()) * 22 / 100).clamp(6, 12);
-        let r = unit;
-        Renderer::stroke_shape(
-            Rect::new(cx - r, cy - r, r * 2, r * 2),
-            Shape::Circle,
-            2,
+        // Draw the 1 px rule before the pills so the active pill covers it
+        // and never has the divider cutting or touching its edge.
+        let screen_w = Renderer::screen_size().width;
+        Renderer::fill_shape(
+            Rect::new(0, layout.full.y() + self.metrics.tab_h - 1, screen_w, 1),
+            Shape::Rect,
             Ink::Black,
         );
-        const DIRS: [(i32, i32); 8] = [
-            (10, 0),
-            (7, 7),
-            (0, 10),
-            (-7, 7),
-            (-10, 0),
-            (-7, -7),
-            (0, -10),
-            (7, -7),
-        ];
-        let inner_r = r * 8 / 10;
-        let outer_r = r * 12 / 10;
-        for (dx, dy) in DIRS {
-            let from = Point::new(cx + dx * inner_r / 10, cy + dy * inner_r / 10);
-            let to = Point::new(cx + dx * outer_r / 10, cy + dy * outer_r / 10);
-            Renderer::draw_thick_line(from, to, 2, Ink::Black);
-        }
 
+        // Gear: RoundedRaff outlines the trailing slot with a rounded 2 px
+        // pill frame when it holds the key focus, and leaves the icon ink.
+        let gear = layout.gear;
+        let gear_pill = inset_ltrb(
+            gear,
+            TAB_PILL_INSET,
+            TAB_PILL_VINSET,
+            TAB_PILL_INSET,
+            TAB_PILL_VINSET,
+        );
+        if self.tab_focus && self.tab_cursor == count {
+            Renderer::stroke_shape(gear_pill, Shape::Rounded(TAB_PILL_RADIUS), 2, Ink::Black);
+        }
+        // The firmware's own 32x32 settings gear bitmap (icon_settings_32);
+        // no custom star/spoke drawing.
+        let gear_size = 32;
+        let gear_x = gear.x() + (gear.width() - gear_size) / 2;
+        let gear_y = gear.y() + (gear.height() - gear_size) / 2;
+        Renderer::draw_image(
+            Point::new(gear_x, gear_y),
+            &SETTINGS_ICON,
+            Size::new(gear_size, gear_size),
+        );
         for (i, slot) in layout.tab_rects.iter().enumerate().take(count) {
             let id = self.tabs[i];
             let active = id == self.active_tab;
             let cursor_here = self.tab_focus && self.tab_cursor == i;
-            // Full-slot RoundedRaff pill: 4 px side inset, full tab height so
-            // the tap target meets the bar-height floor, radius 20.
-            let pill = inset_ltrb(*slot, 4, 0, 4, 0);
+            // RoundedRaff pill: 2 px side inset leaves room for four tabs at
+            // 480 px; the slot keeps the full 50 px tap target while the
+            // visual pill is vertically inset 3 px so it sits clear of the
+            // 1 px divider below.
+            let pill = inset_ltrb(
+                *slot,
+                TAB_PILL_INSET,
+                TAB_PILL_VINSET,
+                TAB_PILL_INSET,
+                TAB_PILL_VINSET,
+            );
             if pill.width() <= 0 || pill.height() <= 0 {
                 continue;
             }
             let label = tab_label(id);
             let label_w = font.text_width(label);
-            let indicator = if active { 12 } else { 0 };
+            let indicator = if active { 10 } else { 0 };
             let avail = (pill.width() - indicator).max(4);
             let shown_w = label_w.min(avail);
             let total = shown_w + indicator;
             let start_x = pill.x() + (pill.width() - total) / 2;
             let text_y = pill.y() + (pill.height() - font.line_height()) / 2;
             if active {
-                // The active tab is always the solid black RoundedRaff pill
-                // with white label and direction triangle, whether the tab
-                // strip or the list holds focus. No dithered fill.
+                // Invariant: the active tab is always the solid black
+                // RoundedRaff pill with white label and direction triangle,
+                // whether the tab strip or the list holds focus; never grey or
+                // dithered (ghosting on e-ink).
                 Renderer::fill_shape(pill, Shape::Rounded(TAB_PILL_RADIUS), Ink::Black);
                 Renderer::draw_truncated(
                     Point::new(start_x, text_y),
@@ -279,7 +304,7 @@ impl PageView<'_> {
                     avail,
                     Ink::White,
                 );
-                let tri_x = start_x + shown_w + 4;
+                let tri_x = start_x + shown_w + 2;
                 let tri_y = pill.y() + pill.height() / 2;
                 if self.descending {
                     Renderer::fill_triangle(
@@ -309,13 +334,6 @@ impl PageView<'_> {
                 );
             }
         }
-        // 1 px black divider across the panel under the tab band.
-        let screen_w = Renderer::screen_size().width;
-        Renderer::fill_shape(
-            Rect::new(0, layout.full.y() + self.metrics.tab_h - 1, screen_w, 1),
-            Shape::Rect,
-            Ink::Black,
-        );
         xpui::describe!(
             "tabs",
             layout.strip,
@@ -338,8 +356,9 @@ impl PageView<'_> {
         let shape = Shape::Rounded(HEADING_RADIUS);
         Renderer::stroke_shape(rect, shape, POPUP_FRAME, Ink::Black);
         let font = Font::ui_small().bold();
-        let x = rect.x() + 12;
-        let max_w = (rect.width() - 24).max(0);
+        let pad = self.metrics.row_text_pad;
+        let x = rect.x() + pad;
+        let max_w = (rect.width() - 2 * pad).max(0);
         let text_y = rect.y() + (rect.height() - font.line_height()) / 2;
         Renderer::draw_truncated(Point::new(x, text_y), label, font, max_w, Ink::Black);
         xpui::describe!("heading", rect, label);
@@ -397,13 +416,23 @@ impl PageView<'_> {
             return;
         }
 
+        // Invariant: RoundedRaff selection is always a solid black card with
+        // white text, never a grey/dithered fill (which ghosts on e-ink).
         let ink = if selected { Ink::White } else { Ink::Black };
         if selected {
             Renderer::fill_shape(rect, Shape::Rounded(ROW_RADIUS), Ink::Black);
             xpui::describe!("selected", rect, "");
         }
         let inner_x = rect.x() + self.metrics.row_text_pad;
-        let inner_w = (rect.width() - 2 * self.metrics.row_text_pad).max(0);
+        let inner_full_w = (rect.width() - 2 * self.metrics.row_text_pad).max(0);
+        let badge_font = Font::ui_small().bold();
+        let has_badge = !row.badge.is_empty();
+        let badge_w = if has_badge {
+            badge_font.text_width(&row.badge).min(inner_full_w)
+        } else {
+            0
+        };
+        let inner_w = (inner_full_w - if has_badge { badge_w + 10 } else { 0 }).max(0);
         let title_font = Font::ui().bold();
         let has_subtitle = !row.subtitle.is_empty();
         let block_h = self.metrics.body_lh
@@ -424,11 +453,23 @@ impl PageView<'_> {
             let y_sub = y_title + self.metrics.body_lh;
             self.draw_series_subtitle(inner_x, y_sub, inner_w, &row.subtitle, ink);
         }
+        if has_badge {
+            let badge_x = rect.x() + rect.width() - self.metrics.row_text_pad - badge_w;
+            let badge_y = rect.y() + (rect.height() - badge_font.line_height()) / 2;
+            Renderer::draw_truncated(
+                Point::new(badge_x, badge_y),
+                &row.badge,
+                badge_font,
+                badge_w,
+                ink,
+            );
+        }
         xpui::describe!(
             "row",
             rect,
             row.title.as_str(),
             "subtitle" => row.subtitle.as_str(),
+            "badge" => row.badge.as_str(),
             "group" => "no"
         );
     }
@@ -528,10 +569,15 @@ impl Node<Msg> for PageView<'_> {
         let layout = self.layout(origin);
         let count = self.tab_count.min(TAB_COUNT);
         for (i, rect) in layout.tab_rects.iter().enumerate().take(count) {
+            let id = self.tabs[i];
+            out.declare(*rect, InputMask::TAP, Trigger::Message(Msg::TabTap(id)));
+            // Every tab slot also answers LONG_PRESS on the same rect:
+            // grouped tabs toggle Groups <-> Books, and Recent is an explicit
+            // no-op (so a hold there never falls through as a tap).
             out.declare(
                 *rect,
-                InputMask::TAP,
-                Trigger::Message(Msg::TabTap(self.tabs[i])),
+                InputMask::LONG_PRESS,
+                Trigger::Message(Msg::TabHold(id)),
             );
         }
         out.declare(layout.gear, InputMask::TAP, Trigger::Message(Msg::Gear));
@@ -550,9 +596,15 @@ impl Node<Msg> for PageView<'_> {
                     layout.content.width(),
                     self.metrics.heading_h,
                 );
-                if self.heading_tappable && heading_rect.bottom() <= layout.list_bottom {
+                let tap_rect = Rect::new(
+                    heading_rect.x(),
+                    heading_rect.y(),
+                    heading_rect.width(),
+                    heading_rect.height() + self.metrics.row_gap,
+                );
+                if self.heading_tappable && tap_rect.bottom() <= layout.list_bottom {
                     out.declare(
-                        heading_rect,
+                        tap_rect,
                         InputMask::TAP,
                         Trigger::Message(Msg::HeadingTap(row.entry)),
                     );
@@ -568,11 +620,6 @@ impl Node<Msg> for PageView<'_> {
                 row_rect,
                 InputMask::TAP,
                 Trigger::Message(Msg::RowTap(row.entry)),
-            );
-            out.declare(
-                row_rect,
-                InputMask::LONG_PRESS,
-                Trigger::Message(Msg::RowHold(row.entry)),
             );
             y += row_h;
         }
@@ -814,6 +861,451 @@ impl View<Msg> for PickerView {
     }
 }
 
+/// The book action sheet: a compact RoundedRaff white panel (2 px black
+/// frame, rounded 18) over the page with no scrim, showing the cover,
+/// metadata, progress and action rows. The delete confirmation uses the same
+/// panel with Cancel focused by default and a clear irreversible warning.
+pub struct SheetData<'a> {
+    pub book: &'a SheetBook,
+    pub percent: i32,
+    pub pinned: bool,
+    pub confirm: bool,
+    pub cursor: usize,
+    pub cover: Option<&'a Cover>,
+    pub cover_tried: bool,
+    pub cover_height: i32,
+    pub error: Option<&'a str>,
+}
+
+pub struct SheetView<'a> {
+    data: Option<SheetData<'a>>,
+    measured: Size,
+}
+
+const SHEET_MAX_WIDTH: i32 = 460;
+const SHEET_PAD: i32 = 20;
+const SHEET_GAP: i32 = 8;
+const SHEET_HEADER_GAP: i32 = 14;
+const SHEET_COVER_RADIUS: i32 = 8;
+const DELETE_TITLE: &str = "Delete book?";
+const DELETE_WARNING_1: &str = "Removes the file from the card.";
+const DELETE_WARNING_2: &str = "Irreversible: no trash.";
+
+struct SheetLayout {
+    panel: Rect,
+    cover: Rect,
+    info: Rect,
+    progress_y: i32,
+    error: Rect,
+    actions: [Rect; sheet::MAX_ACTIONS],
+    action_count: usize,
+    confirm_title: Rect,
+    confirm_book: Rect,
+    confirm_warning: Rect,
+}
+
+impl<'a> SheetView<'a> {
+    pub fn new(data: Option<SheetData<'a>>) -> SheetView<'a> {
+        SheetView {
+            data,
+            measured: Size::ZERO,
+        }
+    }
+
+    fn layout(&self, origin: Point, data: &SheetData<'_>) -> SheetLayout {
+        let body = Font::ui();
+        let body_bold = Font::ui().bold();
+        let small = Font::ui_small();
+        let small_bold = Font::ui_small().bold();
+        let panel_w = (self.measured.width - 2 * POPUP_SIDE_MARGIN).clamp(0, SHEET_MAX_WIDTH);
+        let inner_w = (panel_w - 2 * SHEET_PAD).max(0);
+        let row_h = (body.line_height().max(1) + 2 * POPUP_SELECTION_VPAD).max(44);
+
+        if data.confirm {
+            let title_h = body_bold.line_height();
+            let warn_h = small.line_height() * 2 + 3;
+            let actions_h = row_h * 2 + SHEET_GAP;
+            let content_h = SHEET_PAD
+                + title_h
+                + 8
+                + title_h
+                + 6
+                + warn_h
+                + SHEET_HEADER_GAP
+                + actions_h
+                + SHEET_PAD;
+            let panel_h = content_h.min((self.measured.height - 16).max(0));
+            let panel = Rect::new(
+                origin.x + (self.measured.width - panel_w) / 2,
+                origin.y + (self.measured.height - panel_h) / 2,
+                panel_w,
+                panel_h,
+            );
+            let inner_x = panel.x() + SHEET_PAD;
+            let mut y = panel.y() + SHEET_PAD;
+            let confirm_title = Rect::new(inner_x, y, inner_w, title_h);
+            y += title_h + 8;
+            let confirm_book = Rect::new(inner_x, y, inner_w, title_h);
+            y += title_h + 6;
+            let confirm_warning = Rect::new(inner_x, y, inner_w, warn_h);
+            let action_y = (panel.y() + panel_h - SHEET_PAD - actions_h).max(y + warn_h + 8);
+            let mut actions = [Rect::new(0, 0, 0, 0); sheet::MAX_ACTIONS];
+            for (i, rect) in actions.iter_mut().enumerate().take(2) {
+                *rect = Rect::new(
+                    inner_x,
+                    action_y + i as i32 * (row_h + SHEET_GAP),
+                    inner_w,
+                    row_h,
+                );
+            }
+            return SheetLayout {
+                panel,
+                cover: Rect::new(0, 0, 0, 0),
+                info: Rect::new(0, 0, 0, 0),
+                progress_y: 0,
+                error: Rect::new(0, 0, 0, 0),
+                actions,
+                action_count: 2,
+                confirm_title,
+                confirm_book,
+                confirm_warning,
+            };
+        }
+
+        let (_, action_count) = sheet::actions(data.book.in_catalogue, data.pinned);
+        let cover_h = data.cover_height.max(0);
+        let cover_w = (cover_h * 3 / 4).min(inner_w);
+        let header_gap = if cover_w > 0 { SHEET_HEADER_GAP } else { 0 };
+        let info_w = (inner_w - cover_w - header_gap).max(0);
+        let mut info_h = body_bold.line_height();
+        if !data.book.author.is_empty() {
+            info_h += 2 + small.line_height();
+        }
+        let series = sheet::series_line(&data.book.series, &data.book.series_index);
+        if !series.is_empty() {
+            info_h += 2 + small.line_height();
+        }
+        info_h += 2 + small_bold.line_height();
+        let header_h = cover_h.max(info_h);
+        let error_h = if data.error.is_some() {
+            small_bold.line_height() + 4
+        } else {
+            0
+        };
+        let actions_h =
+            action_count as i32 * row_h + (action_count.saturating_sub(1)) as i32 * SHEET_GAP;
+        let content_h = SHEET_PAD + header_h + SHEET_HEADER_GAP + error_h + actions_h + SHEET_PAD;
+        let panel_h = content_h.min((self.measured.height - 16).max(0));
+        let panel = Rect::new(
+            origin.x + (self.measured.width - panel_w) / 2,
+            origin.y + (self.measured.height - panel_h) / 2,
+            panel_w,
+            panel_h,
+        );
+        let inner_x = panel.x() + SHEET_PAD;
+        let header_y = panel.y() + SHEET_PAD;
+        let cover = Rect::new(inner_x, header_y, cover_w, cover_h);
+        let info = Rect::new(inner_x + cover_w + header_gap, header_y, info_w, header_h);
+        let progress_y = info.y() + info_h - small_bold.line_height();
+        let error_y = (header_y + header_h + SHEET_HEADER_GAP)
+            .min(panel.y() + panel_h - SHEET_PAD - actions_h - error_h)
+            .max(header_y + header_h);
+        let error = Rect::new(
+            inner_x,
+            error_y,
+            inner_w,
+            if data.error.is_some() {
+                small_bold.line_height()
+            } else {
+                0
+            },
+        );
+        let action_y = panel.y() + panel_h - SHEET_PAD - actions_h;
+        let mut actions = [Rect::new(0, 0, 0, 0); sheet::MAX_ACTIONS];
+        for (i, rect) in actions.iter_mut().enumerate().take(action_count) {
+            *rect = Rect::new(
+                inner_x,
+                action_y + i as i32 * (row_h + SHEET_GAP),
+                inner_w,
+                row_h,
+            );
+        }
+        SheetLayout {
+            panel,
+            cover,
+            info,
+            progress_y,
+            error,
+            actions,
+            action_count,
+            confirm_title: Rect::new(0, 0, 0, 0),
+            confirm_book: Rect::new(0, 0, 0, 0),
+            confirm_warning: Rect::new(0, 0, 0, 0),
+        }
+    }
+
+    fn draw_centered(&self, rect: Rect, label: &str, font: Font, ink: Ink) {
+        let room = rect.width().max(0);
+        if room <= 0 || label.is_empty() {
+            return;
+        }
+        let width = font.text_width(label).min(room);
+        let x = rect.x() + (room - width) / 2;
+        let y = rect.y() + (rect.height() - font.line_height()) / 2;
+        Renderer::draw_truncated(Point::new(x, y), label, font, room, ink);
+    }
+
+    fn draw_button(&self, rect: Rect, label: &str, focused: bool, font: Font) {
+        let ink = if focused { Ink::White } else { Ink::Black };
+        if focused {
+            Renderer::fill_shape(rect, Shape::Rounded(ROW_RADIUS), Ink::Black);
+        } else {
+            Renderer::stroke_shape(rect, Shape::Rounded(ROW_RADIUS), POPUP_FRAME, Ink::Black);
+        }
+        let room = (rect.width() - 16).max(0);
+        let width = font.text_width(label).min(room);
+        let x = rect.x() + (rect.width() - width) / 2;
+        let y = rect.y() + (rect.height() - font.line_height()) / 2;
+        Renderer::draw_truncated(Point::new(x, y), label, font, room, ink);
+        xpui::describe!(
+            "button",
+            rect,
+            label,
+            "style" => if focused { "prominent" } else { "bordered" }
+        );
+    }
+
+    fn draw_cover(&self, rect: Rect, data: &SheetData<'_>) {
+        if rect.width() <= 0 || rect.height() <= 0 {
+            return;
+        }
+        xpui::describe!(
+            "image",
+            rect,
+            "Cover",
+            "state" => match (data.cover, data.cover_tried) {
+                (Some(_), _) => "ready",
+                (None, true) => "placeholder",
+                (None, false) => "loading",
+            }
+        );
+        if let Some(cover) = data.cover {
+            let x = rect.x() + (rect.width() - cover.width).max(0) / 2;
+            let y = rect.y() + (rect.height() - cover.height).max(0) / 2;
+            Renderer::draw_image(
+                Point::new(x, y),
+                &cover.data,
+                Size::new(cover.width, cover.height),
+            );
+        } else {
+            let label = if data.cover_tried {
+                "No cover"
+            } else {
+                "Loading cover"
+            };
+            let small = Font::ui_small();
+            let room = (rect.width() - 8).max(0);
+            let width = small.text_width(label).min(room);
+            let x = rect.x() + (rect.width() - width) / 2;
+            let y = rect.y() + (rect.height() - small.line_height()) / 2;
+            Renderer::draw_truncated(Point::new(x, y), label, small, room, Ink::Black);
+        }
+        Renderer::stroke_shape(
+            rect,
+            Shape::Rounded(SHEET_COVER_RADIUS),
+            POPUP_FRAME,
+            Ink::Black,
+        );
+    }
+
+    fn render_actions(&self, layout: &SheetLayout, data: &SheetData<'_>) {
+        xpui::describe!("dialog", layout.panel, data.book.title.as_str());
+        self.draw_cover(layout.cover, data);
+
+        let title_font = Font::ui().bold();
+        let small = Font::ui_small();
+        let small_bold = Font::ui_small().bold();
+        let info = layout.info;
+        let mut y = info.y();
+        if info.width() > 0 {
+            Renderer::draw_truncated(
+                Point::new(info.x(), y),
+                &data.book.title,
+                title_font,
+                info.width(),
+                Ink::Black,
+            );
+        }
+        y += title_font.line_height();
+        if !data.book.author.is_empty() {
+            y += 2;
+            if info.width() > 0 {
+                Renderer::draw_truncated(
+                    Point::new(info.x(), y),
+                    &data.book.author,
+                    small,
+                    info.width(),
+                    Ink::Black,
+                );
+            }
+            y += small.line_height();
+        }
+        let series = sheet::series_line(&data.book.series, &data.book.series_index);
+        if !series.is_empty() {
+            y += 2;
+            if info.width() > 0 {
+                Renderer::draw_truncated(
+                    Point::new(info.x(), y),
+                    &series,
+                    small,
+                    info.width(),
+                    Ink::Black,
+                );
+            }
+        }
+        let progress = sheet::progress_text(data.percent);
+        if info.width() > 0 {
+            Renderer::draw_truncated(
+                Point::new(info.x(), layout.progress_y),
+                &progress,
+                small_bold,
+                info.width(),
+                Ink::Black,
+            );
+        }
+        xpui::describe!(
+            "progress",
+            Rect::new(
+                info.x(),
+                layout.progress_y,
+                info.width(),
+                small_bold.line_height()
+            ),
+            progress.as_str()
+        );
+
+        if let Some(error) = data.error {
+            Renderer::draw_truncated(
+                Point::new(layout.error.x(), layout.error.y()),
+                error,
+                small_bold,
+                layout.error.width(),
+                Ink::Black,
+            );
+        }
+
+        let (actions, count) = sheet::actions(data.book.in_catalogue, data.pinned);
+        let body_bold = Font::ui().bold();
+        for (i, action) in actions
+            .iter()
+            .enumerate()
+            .take(count.min(layout.action_count))
+        {
+            let label = sheet::action_label(*action, sheet::read_label(data.percent));
+            self.draw_button(layout.actions[i], label, data.cursor == i, body_bold);
+        }
+    }
+
+    fn render_confirm(&self, layout: &SheetLayout, data: &SheetData<'_>) {
+        xpui::describe!("dialog", layout.panel, DELETE_TITLE);
+        let title_font = Font::ui().bold();
+        let small = Font::ui_small();
+        self.draw_centered(layout.confirm_title, DELETE_TITLE, title_font, Ink::Black);
+        self.draw_centered(
+            layout.confirm_book,
+            &data.book.title,
+            title_font,
+            Ink::Black,
+        );
+        let line_h = small.line_height();
+        let warn = layout.confirm_warning;
+        self.draw_centered(
+            Rect::new(warn.x(), warn.y(), warn.width(), line_h),
+            DELETE_WARNING_1,
+            small,
+            Ink::Black,
+        );
+        self.draw_centered(
+            Rect::new(warn.x(), warn.y() + line_h + 3, warn.width(), line_h),
+            DELETE_WARNING_2,
+            small,
+            Ink::Black,
+        );
+        let labels = ["Cancel", "Delete"];
+        let body_bold = Font::ui().bold();
+        for (i, label) in labels.iter().enumerate().take(layout.action_count) {
+            self.draw_button(layout.actions[i], label, data.cursor == i, body_bold);
+        }
+    }
+}
+
+impl Node<Msg> for SheetView<'_> {
+    fn measure(&mut self, available: Size) {
+        self.measured = Size::new(available.width.max(0), available.height.max(0));
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        let Some(data) = self.data.as_ref() else {
+            return;
+        };
+        let layout = self.layout(origin, data);
+        // Invariant: no grey/dither scrim for this modal; an opaque white
+        // rounded panel with a 2 px black frame over the page.
+        Renderer::fill_shape(layout.panel, Shape::Rounded(POPUP_RADIUS), Ink::White);
+        Renderer::stroke_shape(
+            layout.panel,
+            Shape::Rounded(POPUP_RADIUS),
+            POPUP_FRAME,
+            Ink::Black,
+        );
+        if data.confirm {
+            self.render_confirm(&layout, data);
+        } else {
+            self.render_actions(&layout, data);
+        }
+    }
+
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
+        let Some(data) = self.data.as_ref() else {
+            return;
+        };
+        let layout = self.layout(origin, data);
+        out.capture(0);
+        let full = Rect::new(
+            origin.x,
+            origin.y,
+            self.measured.width,
+            self.measured.height,
+        );
+        // Tapping outside cancels without acting; taps on the panel are
+        // swallowed unless they hit an action row.
+        out.declare(full, InputMask::TAP, Trigger::Message(Msg::SheetOutside));
+        out.declare(layout.panel, InputMask::TAP, Trigger::Message(Msg::Ignore));
+        for (i, rect) in layout
+            .actions
+            .iter()
+            .enumerate()
+            .take(layout.action_count.min(sheet::MAX_ACTIONS))
+        {
+            out.declare(*rect, InputMask::TAP, Trigger::Message(Msg::SheetTap(i)));
+        }
+    }
+}
+
+impl View<Msg> for SheetView<'_> {
+    fn body(self) -> impl View<Msg> {
+        self
+    }
+
+    fn lower(self, _: Seal) -> impl Node<Msg> {
+        self
+    }
+}
+
 /// Search icon for the bar: a ring with a handle.
 pub fn search_glyph(pen: &xpui::Pen, bounds: Rect) {
     let edge = (bounds.width() * 2 / 3).max(8);
@@ -842,24 +1334,18 @@ pub fn clear_glyph(pen: &xpui::Pen, bounds: Rect) {
     pen.line(Point::new(x1, y0), Point::new(x0, y1), 1, Ink::Black);
 }
 
-/// Refresh icon for the bar: a ring with a corner arrowhead.
+/// Refresh icon for the bar: a ring with a solid corner arrowhead.
 pub fn refresh_glyph(pen: &xpui::Pen, bounds: Rect) {
     let edge = (bounds.width().min(bounds.height()) * 2 / 3).max(8);
     let x = bounds.x() + (bounds.width() - edge) / 2;
     let y = bounds.y() + (bounds.height() - edge) / 2;
     pen.stroke(Rect::new(x, y, edge, edge), Shape::Circle, 1, Ink::Black);
-    let arm = (edge / 3).max(3);
-    let right = x + edge;
-    pen.line(
+    let arm = (edge / 3).max(4);
+    let right = x + edge - 1;
+    pen.fill_triangle(
         Point::new(right - arm, y),
         Point::new(right, y),
-        1,
-        Ink::Black,
-    );
-    pen.line(
-        Point::new(right, y),
         Point::new(right, y + arm),
-        1,
         Ink::Black,
     );
 }

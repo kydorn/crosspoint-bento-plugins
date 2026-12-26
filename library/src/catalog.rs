@@ -23,8 +23,8 @@ pub const MAX_FIELD_BYTES: usize = 255;
 pub const MAX_INDEX_BYTES: usize = 24;
 const MAX_KEY_BYTES: usize = 256;
 
-const META_MAGIC: &[u8; 4] = b"CAT1";
-const META_VERSION: u8 = 1;
+const META_MAGIC: &[u8; 4] = b"CAT2";
+const META_VERSION: u8 = 2;
 const PATH_OFF: usize = 32;
 const NAME_OFF: usize = PATH_OFF + MAX_PATH_BYTES;
 const TITLE_OFF: usize = NAME_OFF + MAX_FIELD_BYTES;
@@ -176,6 +176,133 @@ pub fn slot_path_hash(bytes: &[u8]) -> Option<u64> {
     ]))
 }
 
+/// Borrowed view into one encoded slot, avoiding the full String decode on
+/// the order-building hot path.
+#[derive(Clone, Copy)]
+pub struct SlotView<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> SlotView<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Option<SlotView<'a>> {
+        if bytes.len() < SLOT_BYTES || bytes[0] != 1 {
+            return None;
+        }
+        Some(SlotView {
+            bytes: &bytes[..SLOT_BYTES],
+        })
+    }
+
+    fn field_len(&self, at: usize, max: usize) -> usize {
+        usize::from(self.bytes[at]).min(max)
+    }
+
+    fn path_len(&self) -> usize {
+        usize::from(u16::from_le_bytes([self.bytes[6], self.bytes[7]])).min(MAX_PATH_BYTES)
+    }
+
+    fn bytes_at(&self, start: usize, len: usize) -> &'a [u8] {
+        &self.bytes[start..start + len]
+    }
+
+    fn text_at(&self, start: usize, len: usize) -> &'a str {
+        core::str::from_utf8(self.bytes_at(start, len)).unwrap_or("")
+    }
+
+    pub fn path(&self) -> &'a str {
+        self.text_at(PATH_OFF, self.path_len())
+    }
+
+    pub fn name(&self) -> &'a str {
+        self.text_at(NAME_OFF, self.field_len(1, MAX_FIELD_BYTES))
+    }
+
+    pub fn title(&self) -> &'a str {
+        self.text_at(TITLE_OFF, self.field_len(2, MAX_FIELD_BYTES))
+    }
+
+    pub fn author(&self) -> &'a str {
+        self.text_at(AUTHOR_OFF, self.field_len(3, MAX_FIELD_BYTES))
+    }
+
+    pub fn series(&self) -> &'a str {
+        self.text_at(SERIES_OFF, self.field_len(4, MAX_FIELD_BYTES))
+    }
+
+    pub fn series_index(&self) -> &'a str {
+        self.text_at(INDEX_OFF, self.field_len(5, MAX_INDEX_BYTES))
+    }
+
+    pub fn first_seen(&self) -> u32 {
+        u32::from_le_bytes([
+            self.bytes[16],
+            self.bytes[17],
+            self.bytes[18],
+            self.bytes[19],
+        ])
+    }
+
+    pub fn display_title(&self) -> &'a str {
+        let title = self.title();
+        if !title.is_empty() {
+            title
+        } else {
+            let name = self.name();
+            if !name.is_empty() { name } else { "(untitled)" }
+        }
+    }
+}
+
+pub fn slot_path_matches(bytes: &[u8], path: &str) -> bool {
+    SlotView::parse(bytes).is_some_and(|view| view.path() == path)
+}
+
+/// Search match against one borrowed slot, in the same title/author/series
+/// order as the library search. `needle` is already folded.
+pub fn slot_matches_query(book: &SlotView<'_>, needle: &[u8]) -> bool {
+    let title = text::fold(book.display_title());
+    if text::matches_query(title.as_bytes(), needle) {
+        return true;
+    }
+    let author = text::fold(book.author());
+    if text::matches_query(author.as_bytes(), needle) {
+        return true;
+    }
+    if !book.series().is_empty() {
+        let series = text::fold(book.series());
+        if text::matches_query(series.as_bytes(), needle) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Inverts the little-endian u16 order permutation into ordinal -> row
+/// ranks (`2 * n` bytes, fallibly reserved). Returns false on a short,
+/// long, out-of-range or duplicate-entry permutation, or allocation failure.
+pub fn build_rank_map(perm: &[u8], n: u16, out: &mut Vec<u16>) -> bool {
+    out.clear();
+    let count = usize::from(n);
+    if perm.len() != count * 2 {
+        return false;
+    }
+    if out.try_reserve_exact(count).is_err() {
+        return false;
+    }
+    out.resize(count, u16::MAX);
+    for row in 0..count {
+        let at = row * 2;
+        let ordinal = u16::from_le_bytes([perm[at], perm[at + 1]]);
+        let ordinal = usize::from(ordinal);
+        if ordinal >= count || out[ordinal] != u16::MAX {
+            out.clear();
+            return false;
+        }
+        out[ordinal] = row as u16;
+    }
+    true
+}
+
 // ------------------------------------------------------------------ orders --
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -294,7 +421,7 @@ pub fn author_group_key(author: &str) -> Vec<u8> {
     author_sort_key(author)
 }
 
-fn key_for_book(book: &Book, kind: u8) -> Option<Vec<u8>> {
+fn key_for_book(book: &SlotView<'_>, kind: u8) -> Option<Vec<u8>> {
     match kind {
         TAB_TITLE => {
             let folded = text::fold(book.display_title());
@@ -305,11 +432,11 @@ fn key_for_book(book: &Book, kind: u8) -> Option<Vec<u8>> {
             }
         }
         TAB_AUTHOR => {
-            let key = author_sort_key(&book.author);
+            let key = author_sort_key(book.author());
             if key.is_empty() { None } else { Some(key) }
         }
         TAB_SERIES => {
-            let name = series::trim_ascii(&book.series);
+            let name = series::trim_ascii(book.series());
             if name.is_empty() {
                 None
             } else {
@@ -345,7 +472,7 @@ const NONE_KEY: [u8; 8] = [0xFF; 8];
 const NO_VOLUME: i32 = i32::MAX;
 
 pub trait BookLookup {
-    fn book(&self, ordinal: u16) -> Option<Book>;
+    fn slot(&mut self, ordinal: u16) -> Option<&[u8]>;
 }
 
 pub trait CatalogWriter {
@@ -356,7 +483,7 @@ pub trait CatalogWriter {
 fn load_keys<L: BookLookup>(
     n: u16,
     kind: u8,
-    lookup: &L,
+    lookup: &mut L,
     keys: &mut Vec<u8>,
     hashes: &mut Vec<u64>,
 ) -> bool {
@@ -367,10 +494,16 @@ fn load_keys<L: BookLookup>(
         return false;
     }
     for ordinal in 0..n {
-        let Some(book) = lookup.book(ordinal) else {
-            return false;
+        let key = {
+            let Some(slot) = lookup.slot(ordinal) else {
+                return false;
+            };
+            let Some(book) = SlotView::parse(slot) else {
+                return false;
+            };
+            key_for_book(&book, kind)
         };
-        match key_for_book(&book, kind) {
+        match key {
             Some(key) => {
                 keys.extend_from_slice(&prefix8(&key));
                 hashes.push(nonempty_hash(fnv1a(&key)));
@@ -398,7 +531,7 @@ fn refine_slice<L: BookLookup>(
     keys: &mut [u8],
     hashes: &[u64],
     kind: u8,
-    lookup: &L,
+    lookup: &mut L,
     offset: usize,
 ) -> bool {
     let mut run_start = 0usize;
@@ -415,10 +548,15 @@ fn refine_slice<L: BookLookup>(
                 .all(|&ordinal| hashes[usize::from(ordinal)] == first_hash);
             if !same_hash {
                 for &ordinal in &order[run_start..run_end] {
-                    let Some(book) = lookup.book(ordinal) else {
-                        return false;
+                    let full = {
+                        let Some(slot) = lookup.slot(ordinal) else {
+                            return false;
+                        };
+                        let Some(book) = SlotView::parse(slot) else {
+                            return false;
+                        };
+                        key_for_book(&book, kind).unwrap_or_default()
                     };
-                    let full = key_for_book(&book, kind).unwrap_or_default();
                     let chunk = chunk8(&full, offset);
                     let at = usize::from(ordinal) * 8;
                     keys[at..at + 8].copy_from_slice(&chunk);
@@ -442,15 +580,15 @@ fn refine_order<L: BookLookup>(
     keys: &mut [u8],
     hashes: &[u64],
     kind: u8,
-    lookup: &L,
+    lookup: &mut L,
 ) -> bool {
     refine_slice(order, keys, hashes, kind, lookup, 8)
 }
 
-fn title_groups_from_prefix(order: &[u16], keys: &[u8]) -> Vec<u16> {
+fn title_groups_from_prefix(order: &[u16], keys: &[u8]) -> Option<Vec<u16>> {
     let mut groups = Vec::new();
     if groups.try_reserve_exact(order.len()).is_err() {
-        return groups;
+        return None;
     }
     let mut previous: Option<u32> = None;
     for (row, &ordinal) in order.iter().enumerate() {
@@ -460,13 +598,13 @@ fn title_groups_from_prefix(order: &[u16], keys: &[u8]) -> Vec<u16> {
             previous = Some(initial);
         }
     }
-    groups
+    Some(groups)
 }
 
-fn groups_from_hashes(order: &[u16], hashes: &[u64]) -> Vec<u16> {
+fn groups_from_hashes(order: &[u16], hashes: &[u64]) -> Option<Vec<u16>> {
     let mut groups = Vec::new();
     if groups.try_reserve_exact(order.len()).is_err() {
-        return groups;
+        return None;
     }
     let mut previous: Option<u64> = None;
     for (row, &ordinal) in order.iter().enumerate() {
@@ -476,14 +614,14 @@ fn groups_from_hashes(order: &[u16], hashes: &[u64]) -> Vec<u16> {
             previous = Some(hash);
         }
     }
-    groups
+    Some(groups)
 }
 
-fn descending_groups_from_asc(groups: &[u16], n: u16) -> Vec<u16> {
+fn descending_groups_from_asc(groups: &[u16], n: u16) -> Option<Vec<u16>> {
     let count = usize::from(n);
     let mut out = Vec::new();
     if out.try_reserve_exact(groups.len()).is_err() {
-        return out;
+        return None;
     }
     let mut group_end = count;
     let mut row = 0usize;
@@ -493,7 +631,7 @@ fn descending_groups_from_asc(groups: &[u16], n: u16) -> Vec<u16> {
         row += group_end.saturating_sub(start);
         group_end = start;
     }
-    out
+    Some(out)
 }
 
 fn tie_author(order: &mut [u16], hashes: &[u64], title_rank: &[u16]) {
@@ -515,11 +653,11 @@ fn tie_author(order: &mut [u16], hashes: &[u64], title_rank: &[u16]) {
     }
 }
 
-fn volume_of(book: &Book) -> i32 {
-    if series::trim_ascii(&book.series).is_empty() {
+fn volume_of(book: &SlotView<'_>) -> i32 {
+    if series::trim_ascii(book.series()).is_empty() {
         NO_VOLUME
     } else {
-        series::parse_series_index(series::trim_ascii(&book.series_index)).unwrap_or(NO_VOLUME)
+        series::parse_series_index(series::trim_ascii(book.series_index())).unwrap_or(NO_VOLUME)
     }
 }
 
@@ -527,8 +665,10 @@ fn tie_series<L: BookLookup>(
     order: &mut [u16],
     hashes: &[u64],
     title_rank: &[u16],
-    lookup: &L,
+    lookup: &mut L,
+    series_volumes: &mut [i32],
 ) -> bool {
+    let mut pairs: Vec<(i32, u16)> = Vec::new();
     let mut start = 0usize;
     while start < order.len() {
         let hash = hashes[usize::from(order[start])];
@@ -538,22 +678,29 @@ fn tie_series<L: BookLookup>(
         }
         if end - start > 1 {
             let len = end - start;
-            let mut volumes: Vec<(i32, u16)> = Vec::new();
-            if volumes.try_reserve_exact(len).is_err() {
+            pairs.clear();
+            if pairs.try_reserve_exact(len).is_err() {
                 return false;
             }
             for &ordinal in &order[start..end] {
-                let Some(book) = lookup.book(ordinal) else {
-                    return false;
+                let volume = {
+                    let Some(slot) = lookup.slot(ordinal) else {
+                        return false;
+                    };
+                    let Some(book) = SlotView::parse(slot) else {
+                        return false;
+                    };
+                    volume_of(&book)
                 };
-                volumes.push((volume_of(&book), ordinal));
+                series_volumes[usize::from(ordinal)] = volume;
+                pairs.push((volume, ordinal));
             }
-            volumes.sort_unstable_by(|&(va, a), &(vb, b)| {
+            pairs.sort_unstable_by(|&(va, a), &(vb, b)| {
                 va.cmp(&vb)
                     .then(title_rank[usize::from(a)].cmp(&title_rank[usize::from(b)]))
                     .then(a.cmp(&b))
             });
-            for (slot, &(_, ordinal)) in volumes.iter().enumerate() {
+            for (slot, &(_, ordinal)) in pairs.iter().enumerate() {
                 order[start + slot] = ordinal;
             }
         }
@@ -562,10 +709,10 @@ fn tie_series<L: BookLookup>(
     true
 }
 
-fn series_desc_order_and_groups<L: BookLookup>(
+fn series_desc_order_and_groups(
     asc: &[u16],
     groups: &[u16],
-    lookup: &L,
+    series_volumes: &[i32],
 ) -> Option<(Vec<u16>, Vec<u16>)> {
     let count = asc.len();
     let mut desc = Vec::new();
@@ -583,32 +730,38 @@ fn series_desc_order_and_groups<L: BookLookup>(
         } else {
             count
         };
-        desc_groups.push(desc.len() as u16);
-        let len = end.saturating_sub(start);
-        let mut vols: Vec<i32> = Vec::new();
-        if vols.try_reserve_exact(len).is_err() {
+        if start > end || end > count {
             return None;
         }
-        for &ordinal in &asc[start..end] {
-            let book = lookup.book(ordinal)?;
-            vols.push(volume_of(&book));
+        desc_groups.push(desc.len() as u16);
+        let len = end - start;
+        if len == 0 {
+            continue;
         }
-        let numbered_end = vols.iter().position(|&v| v == NO_VOLUME).unwrap_or(len);
+        if len == 1 {
+            desc.push(asc[start]);
+            continue;
+        }
+        let mut numbered_end = len;
+        for (offset, &ordinal) in asc[start..end].iter().enumerate() {
+            if *series_volumes.get(usize::from(ordinal))? == NO_VOLUME {
+                numbered_end = offset;
+                break;
+            }
+        }
         let mut run_end = numbered_end;
         while run_end > 0 {
-            let volume = vols[run_end - 1];
+            let volume = *series_volumes.get(usize::from(asc[start + run_end - 1]))?;
             let mut run_start = run_end - 1;
-            while run_start > 0 && vols[run_start - 1] == volume {
+            while run_start > 0
+                && *series_volumes.get(usize::from(asc[start + run_start - 1]))? == volume
+            {
                 run_start -= 1;
             }
-            for &ordinal in &asc[start + run_start..start + run_end] {
-                desc.push(ordinal);
-            }
+            desc.extend_from_slice(&asc[start + run_start..start + run_end]);
             run_end = run_start;
         }
-        for &ordinal in &asc[start + numbered_end..end] {
-            desc.push(ordinal);
-        }
+        desc.extend_from_slice(&asc[start + numbered_end..end]);
     }
     Some((desc, desc_groups))
 }
@@ -639,7 +792,7 @@ fn fill_order(order: &mut Vec<u16>, n: u16) -> bool {
 /// Builds and writes every permutation and group-start map for the catalogue.
 pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
     n: u16,
-    lookup: &L,
+    lookup: &mut L,
     writer: &mut W,
 ) -> bool {
     let count = usize::from(n);
@@ -650,10 +803,16 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
         return false;
     }
     for ordinal in 0..n {
-        let Some(book) = lookup.book(ordinal) else {
-            return false;
+        let seen = {
+            let Some(slot) = lookup.slot(ordinal) else {
+                return false;
+            };
+            let Some(book) = SlotView::parse(slot) else {
+                return false;
+            };
+            book.first_seen()
         };
-        first_seen.push(book.first_seen);
+        first_seen.push(seen);
     }
     let mut order: Vec<u16> = Vec::new();
     if !fill_order(&mut order, n) {
@@ -688,7 +847,9 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
     sort_by_keys(&mut order, &keys);
     // Group initials depend only on the first bytes of the folded title, so
     // refining within an equal-prefix run cannot change these start rows.
-    let title_groups = title_groups_from_prefix(&order, &keys);
+    let Some(title_groups) = title_groups_from_prefix(&order, &keys) else {
+        return false;
+    };
     if !refine_order(&mut order, &mut keys, &hashes, TAB_TITLE, lookup) {
         return false;
     }
@@ -705,7 +866,9 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
     {
         return false;
     }
-    let desc_groups = descending_groups_from_asc(&title_groups, n);
+    let Some(desc_groups) = descending_groups_from_asc(&title_groups, n) else {
+        return false;
+    };
     order.reverse();
     if !write_order_perm(writer, SortOrder::TitleDesc, &order)
         || !writer.write_groups(TAB_TITLE, true, &desc_groups)
@@ -735,14 +898,18 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
     }
     drop(keys);
     tie_author(&mut order, &hashes, &title_rank);
-    let author_groups = groups_from_hashes(&order, &hashes);
+    let Some(author_groups) = groups_from_hashes(&order, &hashes) else {
+        return false;
+    };
     drop(hashes);
     if !write_order_perm(writer, SortOrder::AuthorAsc, &order)
         || !writer.write_groups(TAB_AUTHOR, false, &author_groups)
     {
         return false;
     }
-    let desc_groups = descending_groups_from_asc(&author_groups, n);
+    let Some(desc_groups) = descending_groups_from_asc(&author_groups, n) else {
+        return false;
+    };
     order.reverse();
     if !write_order_perm(writer, SortOrder::AuthorDesc, &order)
         || !writer.write_groups(TAB_AUTHOR, true, &desc_groups)
@@ -770,8 +937,21 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
         return false;
     }
     drop(keys);
-    let series_groups = groups_from_hashes(&order, &hashes);
-    if !tie_series(&mut order, &hashes, &title_rank, lookup) {
+    let Some(series_groups) = groups_from_hashes(&order, &hashes) else {
+        return false;
+    };
+    let mut series_volumes: Vec<i32> = Vec::new();
+    if series_volumes.try_reserve_exact(count).is_err() {
+        return false;
+    }
+    series_volumes.resize(count, NO_VOLUME);
+    if !tie_series(
+        &mut order,
+        &hashes,
+        &title_rank,
+        lookup,
+        &mut series_volumes,
+    ) {
         return false;
     }
     drop(hashes);
@@ -781,12 +961,14 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
     {
         return false;
     }
-    let Some((desc, desc_groups)) = series_desc_order_and_groups(&order, &series_groups, lookup)
+    let Some((desc, desc_groups)) =
+        series_desc_order_and_groups(&order, &series_groups, &series_volumes)
     else {
         return false;
     };
     drop(order);
     drop(series_groups);
+    drop(series_volumes);
     write_order_perm(writer, SortOrder::SeriesDesc, &desc)
         && writer.write_groups(TAB_SERIES, true, &desc_groups)
 }
@@ -796,11 +978,31 @@ mod tests {
     use super::*;
     use alloc::vec;
 
-    struct Lookup(Vec<Book>);
+    struct Lookup {
+        slots: Vec<u8>,
+        count: u16,
+    }
+
+    impl Lookup {
+        fn new(books: &[Book]) -> Lookup {
+            let mut slots = vec![0u8; books.len() * SLOT_BYTES];
+            for (i, book) in books.iter().enumerate() {
+                encode_slot(book, &mut slots[i * SLOT_BYTES..(i + 1) * SLOT_BYTES]);
+            }
+            Lookup {
+                slots,
+                count: books.len() as u16,
+            }
+        }
+    }
 
     impl BookLookup for Lookup {
-        fn book(&self, ordinal: u16) -> Option<Book> {
-            self.0.get(usize::from(ordinal)).cloned()
+        fn slot(&mut self, ordinal: u16) -> Option<&[u8]> {
+            if ordinal >= self.count {
+                return None;
+            }
+            let at = usize::from(ordinal) * SLOT_BYTES;
+            self.slots.get(at..at + SLOT_BYTES)
         }
     }
 
@@ -862,6 +1064,15 @@ mod tests {
         assert_eq!(decoded.series_index, "2.5");
         assert_eq!(decoded.first_seen, 7);
         assert_eq!(slot_path_hash(&slot), Some(book.path_hash));
+        let view = SlotView::parse(&slot).unwrap();
+        assert_eq!(view.path(), "/books/a.epub");
+        assert_eq!(view.title(), "Lantern Coast");
+        assert_eq!(view.author(), "Rowan Hale");
+        assert_eq!(view.series(), "The Expanse");
+        assert_eq!(view.series_index(), "2.5");
+        assert_eq!(view.first_seen(), 7);
+        assert!(slot_path_matches(&slot, "/books/a.epub"));
+        assert!(!slot_path_matches(&slot, "/books/b.epub"));
         let meta = CatalogMeta {
             book_count: 12,
             next_first_seen: 99,
@@ -922,10 +1133,11 @@ mod tests {
             b.path_hash = path_hash(&b.path);
             b.file_size = i as u32;
         }
+        let mut lookup = Lookup::new(&books);
         let mut capture = Capture::default();
         assert!(build_orders_and_store(
             books.len() as u16,
-            &Lookup(books),
+            &mut lookup,
             &mut capture
         ));
         let get = |order| {
@@ -980,10 +1192,11 @@ mod tests {
             book("m.epub", "Mid", "Same Author", "Shared", "", 3),
             book("aa.epub", "Alpha", "Same Author", "Shared", "2", 4),
         ];
+        let mut lookup = Lookup::new(&books);
         let mut capture = Capture::default();
         assert!(build_orders_and_store(
             books.len() as u16,
-            &Lookup(books),
+            &mut lookup,
             &mut capture
         ));
         let get = |order| {
@@ -1019,8 +1232,9 @@ mod tests {
             b.path_hash = path_hash(&b.path);
             books.push(b);
         }
+        let mut lookup = Lookup::new(&books);
         let mut capture = Capture::default();
-        assert!(build_orders_and_store(4096, &Lookup(books), &mut capture));
+        assert!(build_orders_and_store(4096, &mut lookup, &mut capture));
         for (order, values) in &capture.perms {
             assert_eq!(values.len(), 4096, "{order:?}");
             let mut check = values.clone();
@@ -1040,5 +1254,33 @@ mod tests {
             .find(|(tab, desc, _)| *tab == TAB_SERIES && !*desc)
             .unwrap();
         assert_eq!(series_groups.2.len(), 27);
+    }
+
+    #[test]
+    fn rank_map_inverts_permutations_and_slot_search_matches_fields() {
+        let mut rank: Vec<u16> = Vec::new();
+        assert!(build_rank_map(&[2, 0, 0, 0, 1, 0], 3, &mut rank));
+        assert_eq!(rank, vec![1, 2, 0]);
+        assert!(!build_rank_map(&[0, 0], 2, &mut rank));
+        assert!(!build_rank_map(&[0, 0, 0, 0], 1, &mut rank));
+        assert!(!build_rank_map(&[3, 0, 0, 0], 2, &mut rank));
+        assert!(!build_rank_map(&[0, 0, 0, 0, 1, 0], 3, &mut rank));
+
+        let book = book(
+            "glass.epub",
+            "The Glass Tide",
+            "Rowan Hale",
+            "Lantern Coast",
+            "3",
+            1,
+        );
+        let mut slot = [0u8; SLOT_BYTES];
+        encode_slot(&book, &mut slot);
+        let view = SlotView::parse(&slot).unwrap();
+        for query in ["glass", "hale", "coast"] {
+            let needle = text::fold(query).into_bytes();
+            assert!(slot_matches_query(&view, &needle), "{query}");
+        }
+        assert!(!slot_matches_query(&view, b"zzz"));
     }
 }

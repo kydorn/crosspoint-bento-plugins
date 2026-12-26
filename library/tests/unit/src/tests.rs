@@ -1,7 +1,9 @@
 use alloc::vec::Vec;
 
 use crate::config::*;
+use crate::pins;
 use crate::recents;
+use crate::sheet;
 use crate::text::*;
 
 #[test]
@@ -191,7 +193,9 @@ fn recents_rows_parse_filter_dedupe_and_cap() {
         ]
     );
     assert_eq!(entries[0].title, "The Glass Tide");
+    assert_eq!(entries[0].percent, 42);
     assert_eq!(entries[1].author, "Nell Okoro");
+    assert_eq!(entries[1].percent, 0);
 
     assert!(recents::is_library_book_file("/a/b.BOOK.EPUB"));
     assert!(recents::is_library_book_file("/Comics/issue.xtch"));
@@ -234,26 +238,193 @@ fn headings_are_uppercased_for_display() {
 }
 
 #[test]
-fn recent_overlap_and_row_mapping_are_consistent() {
-    let rows = [7u16, 18, 1];
-    let overlap = recents::overlap_desc_rows(20, &rows);
-    assert_eq!(overlap, alloc::vec![1, 12, 18]);
-    assert_eq!(recents::pinned_row_count(20, 3, overlap.len()), 20);
-    let mut seen = Vec::new();
-    for entry in 3..20 {
-        let row = recents::row_for_entry(entry, 3, &overlap);
-        assert!(!overlap.contains(&(row as u16)));
-        seen.push(row);
-    }
-    seen.sort_unstable();
+fn recent_pins_show_on_recent_in_both_directions_only_unfiltered() {
+    assert!(recents::pins_visible(TAB_RECENT, true));
+    assert!(!recents::pins_visible(TAB_RECENT, false));
+    assert!(!recents::pins_visible(TAB_TITLE, true));
+    assert!(!recents::pins_visible(TAB_SERIES, true));
+}
+
+#[test]
+fn recent_progress_badges_parse_signed_percent_and_keep_only_1_to_100() {
+    let rows = b"/a.epub\tA\tT\t-1\n\
+        /b.epub\tB\tT\t0\n\
+        /c.epub\tC\tT\t1\n\
+        /d.epub\tD\tT\t42\n\
+        /e.epub\tE\tT\t100\n\
+        /f.epub\tF\tT\t101\n\
+        /g.epub\tG\tT\tinvalid\n";
+    let entries = recents::parse(rows);
+    assert_eq!(entries.len(), 7);
+    let percents: Vec<i32> = entries.iter().map(|entry| entry.percent).collect();
+    assert_eq!(percents, alloc::vec![-1, 0, 1, 42, 100, 101, 0]);
+    let badges: Vec<Option<alloc::string::String>> = entries
+        .iter()
+        .map(|entry| recents::progress_badge(entry.percent))
+        .collect();
     assert_eq!(
-        seen,
-        (0..20)
-            .filter(|row| !overlap.contains(&(*row as u16)))
-            .collect::<Vec<usize>>()
+        badges,
+        alloc::vec![
+            None,
+            None,
+            Some(alloc::string::String::from("1%")),
+            Some(alloc::string::String::from("42%")),
+            Some(alloc::string::String::from("Read")),
+            None,
+            None,
+        ]
     );
-    assert_eq!(recents::pinned_row_count(20, 4, 3), 21);
-    assert!(!recents::pins_visible(TAB_RECENT, false, true));
-    assert!(!recents::pins_visible(TAB_RECENT, true, false));
-    assert_eq!(recents::row_for_entry(5, 0, &[]), 5);
+    assert_eq!(
+        recents::progress_badge(99),
+        Some(alloc::string::String::from("99%"))
+    );
+    assert_eq!(recents::progress_badge(-1), None);
+    assert_eq!(recents::progress_badge(0), None);
+    assert_eq!(recents::progress_badge(101), None);
+}
+
+#[test]
+fn sheet_actions_metadata_and_progress_helpers() {
+    let (actions, count) = sheet::actions(true, false);
+    assert_eq!(count, 4);
+    assert_eq!(
+        actions,
+        [
+            sheet::Action::Read,
+            sheet::Action::Pin,
+            sheet::Action::Delete,
+            sheet::Action::Cancel
+        ]
+    );
+    let (actions, count) = sheet::actions(true, true);
+    assert_eq!(count, 4);
+    assert_eq!(actions[1], sheet::Action::Unpin);
+    // Non-catalogue books (outside-recent pins) never offer Delete.
+    let (actions, count) = sheet::actions(false, false);
+    assert_eq!(count, 3);
+    assert_eq!(actions[2], sheet::Action::Cancel);
+    assert_eq!(actions[3], sheet::Action::Read);
+
+    assert_eq!(
+        sheet::action_label(sheet::Action::Read, "Continue"),
+        "Continue"
+    );
+    assert_eq!(sheet::action_label(sheet::Action::Pin, "Read"), "Pin");
+    assert_eq!(sheet::action_label(sheet::Action::Unpin, "Read"), "Unpin");
+    assert_eq!(sheet::action_label(sheet::Action::Delete, "Read"), "Delete");
+    assert_eq!(sheet::action_label(sheet::Action::Cancel, "Read"), "Cancel");
+
+    assert_eq!(
+        sheet::series_line("Lantern Coast", "3.5"),
+        "Lantern Coast #3.5"
+    );
+    assert_eq!(sheet::series_line("Lantern Coast", ""), "Lantern Coast");
+    assert_eq!(sheet::series_line("", "2"), "");
+
+    assert_eq!(sheet::progress_percent(42, 10), 42);
+    assert_eq!(sheet::progress_percent(0, 10), 0);
+    assert_eq!(sheet::progress_percent(-1, 10), 10);
+    assert_eq!(sheet::progress_percent(101, 10), 10);
+    assert_eq!(sheet::progress_percent(-1, -1), -1);
+    assert_eq!(sheet::progress_percent(101, 0), 0);
+
+    assert_eq!(sheet::progress_text(-1), "Unread");
+    assert_eq!(sheet::progress_text(0), "Unread");
+    assert_eq!(sheet::progress_text(1), "1%");
+    assert_eq!(sheet::progress_text(42), "42%");
+    assert_eq!(sheet::progress_text(99), "99%");
+    assert_eq!(sheet::progress_text(100), "Read");
+
+    assert_eq!(sheet::read_label(-1), "Read");
+    assert_eq!(sheet::read_label(0), "Read");
+    assert_eq!(sheet::read_label(1), "Continue");
+    assert_eq!(sheet::read_label(99), "Continue");
+    assert_eq!(sheet::read_label(100), "Read");
+
+    assert_eq!(sheet::cover_height(1000), 160);
+    assert_eq!(sheet::cover_height(744), 136);
+    assert_eq!(sheet::cover_height(424), 104);
+}
+
+#[test]
+fn sheet_cover_decode_validates_header_and_inverts_polarity() {
+    // 4x2 cover: two rows of one packed byte, set bit = ink in the dsn format.
+    // Row 0 has the leftmost pixel dark (0x80); row 1 has the rightmost (0x10).
+    let mut raw = alloc::vec![4u8, 0, 2, 0, 0x80, 0x10, 0xAA];
+    let cover = sheet::decode_cover(core::mem::take(&mut raw), 6).unwrap();
+    assert_eq!(cover.width, 4);
+    assert_eq!(cover.height, 2);
+    // XPUI bit 0 = ink: inverted bytes, header and trailing byte dropped.
+    assert_eq!(cover.data, alloc::vec![0x7F, 0xEF]);
+
+    // Too short for the header, or for the stated rows.
+    assert_eq!(sheet::decode_cover(alloc::vec![1, 0, 2], 3), None);
+    assert_eq!(sheet::decode_cover(alloc::vec![4, 0, 4, 0, 0x80], 5), None);
+    // Zero dimensions are rejected.
+    assert_eq!(sheet::decode_cover(alloc::vec![0, 0, 4, 0], 4), None);
+    assert_eq!(sheet::decode_cover(alloc::vec![4, 0, 0, 0], 4), None);
+    // A valid wider cover (9 px -> 2 bytes per row).
+    let wide = sheet::decode_cover(alloc::vec![9, 0, 1, 0, 0xFF, 0x80, 0x00], 7).unwrap();
+    assert_eq!(wide.width, 9);
+    assert_eq!(wide.data, alloc::vec![0x00, 0x7F]);
+}
+
+#[test]
+fn pins_parse_encode_toggle_and_limit() {
+    let rows = b"/Series/between-tides.epub\n\
+        /Series/between-tides.epub\n\
+        /fonts/hidden.epub\n\
+        relative.epub\n\
+        /Series/the-glass-tide.epub\r\n";
+    let parsed = pins::parse(rows);
+    let paths: Vec<&str> = parsed.iter().map(|p| p.as_str()).collect();
+    assert_eq!(
+        paths,
+        ["/Series/between-tides.epub", "/Series/the-glass-tide.epub"]
+    );
+    assert!(pins::contains(&parsed, "/Series/between-tides.epub"));
+    assert!(!pins::contains(&parsed, "/Series/the-far-beacon.epub"));
+    let encoded = pins::encode(&parsed);
+    assert_eq!(
+        encoded,
+        b"/Series/between-tides.epub\n/Series/the-glass-tide.epub\n"
+    );
+    let round_trip = pins::parse(&encoded);
+    assert_eq!(round_trip, parsed);
+
+    let mut list: Vec<alloc::string::String> = Vec::new();
+    assert_eq!(
+        pins::toggle(&mut list, "/Series/between-tides.epub"),
+        Some(true)
+    );
+    assert_eq!(
+        pins::toggle(&mut list, "/Series/the-glass-tide.epub"),
+        Some(true)
+    );
+    // Newest pin goes first.
+    assert_eq!(
+        list.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
+        ["/Series/the-glass-tide.epub", "/Series/between-tides.epub"]
+    );
+    assert_eq!(
+        pins::toggle(&mut list, "/Series/between-tides.epub"),
+        Some(false)
+    );
+    assert_eq!(list.len(), 1);
+    assert_eq!(pins::toggle(&mut list, "/fonts/x.epub"), None);
+
+    // Filling to the cap then rejecting one more.
+    let mut many: Vec<alloc::string::String> = Vec::new();
+    for i in 0..pins::MAX_PINS {
+        let path = alloc::format!("/book-{i}.epub");
+        assert_eq!(pins::toggle(&mut many, &path), Some(true));
+    }
+    assert_eq!(many.len(), pins::MAX_PINS);
+    assert_eq!(pins::toggle(&mut many, "/overflow.epub"), None);
+    // Parsing a file with too many rows also caps at MAX_PINS.
+    let mut huge = String::new();
+    for i in 0..pins::MAX_PINS + 5 {
+        huge.push_str(&alloc::format!("/b{i}.epub\n"));
+    }
+    assert_eq!(pins::parse(huge.as_bytes()).len(), pins::MAX_PINS);
 }

@@ -1,8 +1,8 @@
 //! The Library screen: state, row/group/search logic over the plugin-owned
 //! catalogue, input and the XPUI `Screen` implementation. The firmware's
 //! LibraryListActivity is the model: same tabs, sort directions, grouping,
-//! collapse behaviour, search and subtitle conventions, minus delete and
-//! rebuild in this version.
+//! collapse behaviour, search and subtitle conventions, plus the book action
+//! sheet, plugin-owned pins and delete with confirmation.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -11,31 +11,45 @@ use xpui::{
     dismiss,
 };
 
-use crate::catalog::{Book, SortOrder};
+use crate::catalog::{Book, SlotView, SortOrder};
 use crate::config::{self, Config, TAB_AUTHOR, TAB_COUNT, TAB_RECENT, TAB_SERIES, TAB_TITLE};
 use crate::device::{self, Catalog};
+use crate::pins;
 use crate::recents::{self, RecentEntry};
+use crate::sheet::{self, Action, Cover, SheetBook};
 use crate::text;
-use crate::views::{Metrics, PageView, PickerView, Row, clear_glyph, refresh_glyph, search_glyph};
+use crate::views::{
+    Metrics, PageView, PickerView, Row, SheetData, SheetView, clear_glyph, refresh_glyph,
+    search_glyph,
+};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
     Key(Key),
     RowTap(usize),
-    RowHold(usize),
     HeadingTap(usize),
     TabTap(u8),
+    TabHold(u8),
     Gear,
     PickerToggle(usize),
     PickerDone,
     PickerNone,
+    SheetTap(usize),
+    SheetOutside,
     Search,
     Clear,
     SwipeNext,
     SwipePrev,
     Refresh,
     PrepareCatalog,
+    LoadCover,
     Ignore,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PendingReason {
+    Initial,
+    Refresh,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +83,36 @@ fn heading_text(tab: u8, book: &Book) -> String {
     }
 }
 
+#[derive(Clone, Debug)]
+struct PinBook {
+    path: String,
+    title: String,
+    author: String,
+    series: String,
+    series_index: String,
+    in_catalogue: bool,
+    percent: i32,
+    recent_percent: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SheetKind {
+    Actions,
+    Confirm,
+}
+
+struct SheetState {
+    book: SheetBook,
+    percent: i32,
+    pinned: bool,
+    kind: SheetKind,
+    cursor: usize,
+    cover: Option<Cover>,
+    cover_tried: bool,
+    cover_height: i32,
+    error: Option<String>,
+}
+
 pub struct Library {
     catalog: Option<Catalog>,
     config: Config,
@@ -80,6 +124,7 @@ pub struct Library {
     message: Vec<String>,
     header_title: String,
     metrics: Metrics,
+    content_height: i32,
     list_height: i32,
     order: SortOrder,
     /// Raw little-endian u16 permutation for the active sort order.
@@ -101,13 +146,26 @@ pub struct Library {
     picker_cursor: usize,
     picker_from_tabs: bool,
     /// Recently opened books from the firmware's store, newest read first,
-    /// shown pinned at the top of the descending Recent shelf.
+    /// shown under `RECENTLY OPENED` on the unfiltered Recent shelf in both
+    /// directions.
     pinned: Vec<RecentEntry>,
-    /// Descending Recent rows whose catalogue entries are replaced by pins.
-    overlap_rows: Vec<u16>,
+    /// Plugin-owned PINNED section entries (paths persisted in `<app>/pins`).
+    book_pins: Vec<PinBook>,
+    /// Paths deleted by the plugin, persisted in `<app>/deleted` so stale
+    /// firmware recent entries for the deleted file stay hidden.
+    deleted_paths: Vec<String>,
+    /// Open book action sheet / delete confirmation, if any.
+    sheet: Option<SheetState>,
+    /// True when the expanded list was entered from the collapsed Groups
+    /// overview, so Back returns to that overview instead of exiting.
+    entered_from_overview: bool,
+    overview_group: usize,
     /// The first frame paints the loading state, then `tick` runs the SD walk
     /// and rebuilds the catalogue if paths changed.
     catalog_pending: bool,
+    /// Copy and progress wording for a pending scan: initial load or manual
+    /// refresh (including automatic cache recovery).
+    pending_reason: PendingReason,
 }
 
 impl Library {
@@ -134,6 +192,7 @@ impl Library {
             message: Vec::new(),
             header_title: String::from("Library"),
             metrics,
+            content_height: content.height,
             list_height,
             order: SortOrder::for_tab(config.active, config.descending),
             order_perm: Vec::new(),
@@ -154,8 +213,13 @@ impl Library {
             picker_cursor: config.active.min(3) as usize,
             picker_from_tabs: false,
             pinned: Vec::new(),
-            overlap_rows: Vec::new(),
+            book_pins: Vec::new(),
+            deleted_paths: Vec::new(),
+            sheet: None,
+            entered_from_overview: false,
+            overview_group: 0,
             catalog_pending: true,
+            pending_reason: PendingReason::Initial,
         };
 
         match Catalog::open() {
@@ -164,7 +228,7 @@ impl Library {
                 library.catalog = Some(catalog);
                 if cached {
                     library.catalog_pending = false;
-                    library.activate_catalog(true);
+                    library.activate_catalog(true, PendingReason::Initial);
                 } else {
                     library.rebuild_rows();
                 }
@@ -217,7 +281,7 @@ impl Library {
         self.order.tab() != TAB_RECENT
     }
 
-    fn set_order(&mut self) -> bool {
+    fn set_order(&mut self, recovery: PendingReason) -> bool {
         self.order = SortOrder::for_tab(self.config.active, self.config.descending);
         self.order_perm.clear();
         if self.catalog_pending {
@@ -232,10 +296,7 @@ impl Library {
             self.order_perm = loaded;
             true
         } else {
-            self.set_problem(
-                "Library data unreadable",
-                "Reopen the app to rebuild the catalogue.",
-            );
+            self.recover_catalog(recovery);
             false
         }
     }
@@ -258,50 +319,61 @@ impl Library {
         self.catalog.as_ref()?.book(ordinal)
     }
 
-    fn resolve_path(&self, row_pos: usize) -> Option<String> {
-        self.load_book(row_pos).map(|book| book.path)
-    }
-
     fn finish_catalog_refresh(&mut self) {
         if !self.catalog_pending {
             return;
         }
+        let reason = self.pending_reason;
         let mut progress_popup: Option<ShownPopup<'static, ()>> = None;
-        let ok = match self.catalog.as_mut() {
-            Some(catalog) => catalog.refresh(|done, total| {
-                let mut message = String::from("Reading books ");
-                config::push_u32(&mut message, u32::from(done));
-                message.push('/');
-                config::push_u32(&mut message, u32::from(total));
-                let percent = if total == 0 {
-                    100
-                } else {
-                    u32::from(done) * 100 / u32::from(total)
-                };
-                message.push_str(" (");
-                config::push_u32(&mut message, percent);
-                message.push_str("%)");
+        let result = match self.catalog.as_mut() {
+            Some(catalog) => catalog.refresh(|phase, done, total| {
+                let mut message = String::new();
+                match phase {
+                    device::RefreshPhase::Scanning => message.push_str("Checking for changes..."),
+                    device::RefreshPhase::Reading => {
+                        message.push_str("Reading books ");
+                        config::push_u32(&mut message, u32::from(done));
+                        message.push('/');
+                        config::push_u32(&mut message, u32::from(total));
+                        let percent = if total == 0 {
+                            100
+                        } else {
+                            u32::from(done) * 100 / u32::from(total)
+                        };
+                        message.push_str(" (");
+                        config::push_u32(&mut message, percent);
+                        message.push_str("%)");
+                    }
+                    device::RefreshPhase::Saving => message.push_str("Saving catalogue..."),
+                }
                 if let Some(popup) = progress_popup.as_mut() {
                     popup.message(message);
                 } else {
                     progress_popup = Some(Popup::new(message).show());
                 }
             }),
-            None => false,
+            None => Err(()),
         };
         drop(progress_popup);
         self.catalog_pending = false;
-        if !ok {
-            self.set_problem("Library scan failed", "Could not read the SD card.");
-            return;
+        match result {
+            Err(()) => self.set_problem("Library scan failed", "Could not read the SD card."),
+            Ok(changed) => {
+                self.problem.clear();
+                self.activate_catalog(changed, reason);
+            }
         }
-        self.activate_catalog(true);
     }
 
     /// Rebuilds the screen state from the loaded catalogue (used both for a
-    /// cached startup and after a scan/refresh).
-    fn activate_catalog(&mut self, reset_position: bool) {
+    /// cached startup and after a scan/refresh). An unchanged refresh keeps
+    /// selection and page_start; a changed tree or initial activation resets.
+    fn activate_catalog(&mut self, reset_position: bool, recovery: PendingReason) {
+        self.entered_from_overview = false;
+        self.overview_group = 0;
+        self.load_deleted_paths();
         self.load_pinned();
+        self.load_book_pins();
         // Normalise active tab / collapse against the tabs this catalogue
         // allows (Series is hidden for an empty card).
         let (ids, count) = self.visible_tabs();
@@ -311,7 +383,7 @@ impl Library {
         if self.config.active == TAB_RECENT {
             self.config.collapsed = false;
         }
-        if !self.set_order() {
+        if !self.set_order(recovery) {
             return;
         }
         if !self.query.is_empty() {
@@ -321,44 +393,69 @@ impl Library {
             self.filter_failed = false;
         }
         if self.config.collapsed && self.is_group_tab() {
-            if !self.build_groups() {
+            if !self.build_groups(recovery) {
+                if self.catalog_pending {
+                    return;
+                }
                 self.config.collapsed = false;
             }
         } else {
             self.config.collapsed = false;
         }
-        if reset_position || self.config.collapsed {
+        if reset_position {
             self.selection = 0;
             self.page_start = 0;
         }
         self.rebuild_rows();
     }
 
+    fn recover_catalog(&mut self, reason: PendingReason) {
+        if let Some(catalog) = self.catalog.as_mut() {
+            catalog.invalidate_cache();
+        }
+        self.problem.clear();
+        self.pending_reason = reason;
+        self.catalog_pending = true;
+        self.sheet = None;
+        self.entered_from_overview = false;
+        self.matches.clear();
+        self.groups.clear();
+        self.filter_failed = false;
+        self.rows.clear();
+        self.position.clear();
+        self.rebuild_rows();
+    }
+
     fn start_refresh(&mut self) {
         if self.picker_open
+            || self.sheet.is_some()
             || self.catalog_pending
-            || !self.problem.is_empty()
             || self.catalog.is_none()
         {
             return;
         }
+        self.problem.clear();
+        self.pending_reason = PendingReason::Refresh;
         self.catalog_pending = true;
+        self.matches.clear();
+        self.groups.clear();
+        self.filter_failed = false;
         self.message.clear();
         self.rows.clear();
         self.position.clear();
         self.rebuild_rows();
     }
 
-    /// Reads the firmware's recent-books store once and resolves which
-    /// catalogue rows its entries replace. Any failure leaves the overlay off.
+    /// Reads the firmware's recent-books store once. Any failure leaves the
+    /// recent shelf off. Outside-store recents stay shown and open from the
+    /// store's own path; paths deleted by the plugin are filtered out using
+    /// the persisted tombstones.
     fn load_pinned(&mut self) {
         self.pinned.clear();
-        self.overlap_rows.clear();
         let Some(catalog) = self.catalog.as_ref() else {
             return;
         };
-        let book_count = catalog.book_count();
-        if book_count == 0 {
+        if catalog.book_count() == 0 {
             return;
         }
         let mut buffer: Vec<u8> = Vec::new();
@@ -376,38 +473,174 @@ impl Library {
         if entries.is_empty() {
             return;
         }
-        let mut hashes: Vec<u64> = Vec::new();
-        if hashes.try_reserve_exact(entries.len()).is_err() {
+        let mut kept: Vec<RecentEntry> = Vec::new();
+        if kept.try_reserve_exact(entries.len()).is_err() {
             return;
         }
-        for entry in &entries {
-            hashes.push(crate::catalog::path_hash(&entry.path));
+        for entry in entries {
+            if !self
+                .deleted_paths
+                .iter()
+                .any(|deleted| deleted == &entry.path)
+            {
+                kept.push(entry);
+            }
         }
-        let mut rows: Vec<u16> = Vec::new();
-        if rows.try_reserve_exact(entries.len()).is_err() {
-            return;
-        }
-        rows.resize(entries.len(), 0xFFFF);
-        if !catalog.arrival_rows_for_hashes(&hashes, &mut rows) {
-            return;
-        }
-        self.overlap_rows = recents::overlap_desc_rows(book_count, &rows);
-        self.pinned = entries;
+        self.pinned = kept;
     }
 
-    fn pinned_count(&self) -> usize {
-        if self.catalog.is_none() || !self.problem.is_empty() || self.catalog_pending {
-            return 0;
+    fn load_deleted_paths(&mut self) {
+        self.deleted_paths.clear();
+        let mut buffer: Vec<u8> = Vec::new();
+        if buffer.try_reserve_exact(pins::PINS_BUFFER).is_err() {
+            return;
         }
-        if recents::pins_visible(
-            self.order.tab(),
-            self.order.is_descending(),
-            self.query.is_empty(),
-        ) {
+        buffer.resize(pins::PINS_BUFFER, 0);
+        let got = device::load_deleted(&mut buffer);
+        if got <= 0 {
+            return;
+        }
+        let len = (got as usize).min(buffer.len());
+        let mut paths = pins::parse(&buffer[..len]);
+        drop(buffer);
+        if paths.is_empty() {
+            return;
+        }
+        // A path that is back in the catalogue (re-added book) is no longer a
+        // stale tombstone.
+        let mut pruned = false;
+        if let Some(catalog) = self.catalog.as_ref() {
+            paths.retain(|path| {
+                if catalog.find_path(path).is_some() {
+                    pruned = true;
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        self.deleted_paths = paths;
+        if pruned {
+            let _ = self.save_deleted_paths();
+        }
+    }
+
+    fn save_deleted_paths(&self) -> bool {
+        let bytes = pins::encode(&self.deleted_paths);
+        if !self.deleted_paths.is_empty() && bytes.is_empty() {
+            return false;
+        }
+        device::save_deleted(&bytes)
+    }
+
+    /// Loads the plugin-owned pin list from `<app folder>/pins` and resolves
+    /// each pinned path's metadata, catalogue membership and progress.
+    fn load_book_pins(&mut self) {
+        self.book_pins.clear();
+        let mut buffer: Vec<u8> = Vec::new();
+        if buffer.try_reserve_exact(pins::PINS_BUFFER).is_err() {
+            return;
+        }
+        buffer.resize(pins::PINS_BUFFER, 0);
+        let got = device::load_pins(&mut buffer);
+        if got <= 0 {
+            return;
+        }
+        let len = (got as usize).min(buffer.len());
+        let paths = pins::parse(&buffer[..len]);
+        drop(buffer);
+        if paths.is_empty() || self.book_pins.try_reserve_exact(paths.len()).is_err() {
+            return;
+        }
+        for path in paths {
+            let (recent_title, recent_author, recent_percent) =
+                match self.pinned.iter().find(|entry| entry.path == path) {
+                    Some(entry) => (entry.title.clone(), entry.author.clone(), entry.percent),
+                    None => (String::new(), String::new(), -1),
+                };
+            let api = device::book_progress(path.as_bytes());
+            let percent = sheet::progress_percent(api, recent_percent);
+            let found = self
+                .catalog
+                .as_ref()
+                .and_then(|catalog| catalog.find_path(&path));
+            if let Some(book) = found {
+                let title = String::from(book.display_title());
+                self.book_pins.push(PinBook {
+                    path: book.path,
+                    title,
+                    author: book.author,
+                    series: book.series,
+                    series_index: book.series_index,
+                    in_catalogue: true,
+                    percent,
+                    recent_percent,
+                });
+            } else {
+                let title = if recent_title.is_empty() {
+                    String::from(path.rsplit('/').next().unwrap_or(""))
+                } else {
+                    recent_title
+                };
+                self.book_pins.push(PinBook {
+                    path,
+                    title,
+                    author: recent_author,
+                    series: String::new(),
+                    series_index: String::new(),
+                    in_catalogue: false,
+                    percent,
+                    recent_percent,
+                });
+            }
+        }
+    }
+
+    fn save_book_pins(&self) -> bool {
+        let mut paths: Vec<String> = Vec::new();
+        if paths.try_reserve_exact(self.book_pins.len()).is_err() {
+            return false;
+        }
+        for pin in &self.book_pins {
+            let mut path = String::new();
+            if path.try_reserve_exact(pin.path.len()).is_err() {
+                return false;
+            }
+            path.push_str(&pin.path);
+            paths.push(path);
+        }
+        let bytes = pins::encode(&paths);
+        if !paths.is_empty() && bytes.is_empty() {
+            return false;
+        }
+        device::save_pins(&bytes)
+    }
+
+    fn sections_visible(&self) -> bool {
+        if self.catalog.is_none() || !self.problem.is_empty() || self.catalog_pending {
+            return false;
+        }
+        recents::pins_visible(self.order.tab(), self.query.is_empty())
+    }
+
+    fn manual_pin_count(&self) -> usize {
+        if self.sections_visible() {
+            self.book_pins.len()
+        } else {
+            0
+        }
+    }
+
+    fn recent_pin_count(&self) -> usize {
+        if self.sections_visible() {
             self.pinned.len()
         } else {
             0
         }
+    }
+
+    fn pinned_count(&self) -> usize {
+        self.manual_pin_count() + self.recent_pin_count()
     }
 
     fn book_row_count(&self) -> usize {
@@ -421,13 +654,7 @@ impl Library {
                 self.matches.len()
             };
         }
-        let pinned = self.pinned_count();
-        let overlap = if pinned > 0 {
-            self.overlap_rows.len()
-        } else {
-            0
-        };
-        recents::pinned_row_count(catalog.book_count(), pinned, overlap)
+        usize::from(catalog.book_count()) + self.pinned_count()
     }
 
     fn list_count(&self) -> usize {
@@ -447,9 +674,9 @@ impl Library {
         self.book_row_count()
     }
 
-    /// Sort-order row behind a list entry: a search match, a non-pinned
-    /// Recent row stepping past replaced rows, or the entry itself. `None`
-    /// for a pinned Recent row or out of range.
+    /// Sort-order row behind a list entry: a search match, a catalogue row
+    /// after the pinned Recent section, or the entry itself. `None` for a
+    /// pinned Recent row or out of range.
     fn row_pos_for_entry(&self, entry: usize) -> Option<usize> {
         if !self.query.is_empty() {
             return self.matches.get(entry).map(|&row| usize::from(row));
@@ -459,7 +686,7 @@ impl Library {
             if entry < pinned {
                 return None;
             }
-            return Some(recents::row_for_entry(entry, pinned, &self.overlap_rows));
+            return Some(entry - pinned);
         }
         Some(entry)
     }
@@ -521,6 +748,8 @@ impl Library {
         self.filter_failed = false;
         self.config.collapsed = false;
         self.picker_open = false;
+        self.sheet = None;
+        self.entered_from_overview = false;
         self.catalog_pending = false;
     }
 
@@ -539,7 +768,8 @@ impl Library {
                 }
             } else {
                 self.message.push(String::from("No books found"));
-                self.message.push(String::from("on the SD card"));
+                self.message
+                    .push(String::from("Add books to the card, then tap Refresh."));
             }
             return;
         }
@@ -556,10 +786,19 @@ impl Library {
         }
         if self.catalog_pending {
             self.rows.clear();
-            self.message.push(String::from("Loading library"));
-            self.message
-                .push(String::from("Checking the SD card once."));
-            self.message.push(String::from("This can take a minute."));
+            match self.pending_reason {
+                PendingReason::Initial => {
+                    self.message.push(String::from("Loading library"));
+                    self.message
+                        .push(String::from("Checking the SD card once."));
+                    self.message.push(String::from("This can take a minute."));
+                }
+                PendingReason::Refresh => {
+                    self.message.push(String::from("Refreshing library"));
+                    self.message
+                        .push(String::from("Checking for added or removed books"));
+                }
+            }
             return;
         }
         let list_count = self.list_count();
@@ -580,19 +819,21 @@ impl Library {
         let collapsed = self.config.collapsed;
         let query_empty = self.query.is_empty();
         let page_start = self.page_start;
-        let pinned_count = self.pinned_count();
+        let manual_count = self.manual_pin_count();
+        let recent_count = self.recent_pin_count();
+        let sections = manual_count + recent_count;
         let matches = &self.matches;
         let pinned = &self.pinned;
-        let overlap = &self.overlap_rows;
+        let book_pins = &self.book_pins;
         let row_pos_for = |entry: usize| -> Option<usize> {
             if !query_empty {
                 return matches.get(entry).map(|&row| usize::from(row));
             }
-            if pinned_count > 0 {
-                if entry < pinned_count {
+            if sections > 0 {
+                if entry < sections {
                     return None;
                 }
-                return Some(recents::row_for_entry(entry, pinned_count, overlap));
+                return Some(entry - sections);
             }
             Some(entry)
         };
@@ -626,6 +867,7 @@ impl Library {
                     heading: None,
                     title: label,
                     subtitle: String::new(),
+                    badge: String::new(),
                     group: true,
                 });
                 entry += 1;
@@ -642,8 +884,48 @@ impl Library {
             }
             let mut entry = page_start;
             while entry < list_count {
-                if pinned_count > 0 && entry < pinned_count {
-                    let Some(pin) = pinned.get(entry) else {
+                if entry < manual_count {
+                    let Some(pin) = book_pins.get(entry) else {
+                        entry += 1;
+                        continue;
+                    };
+                    let title = pin.title.clone();
+                    let subtitle = pin.author.clone();
+                    let badge = recents::progress_badge(pin.percent).unwrap_or_default();
+                    let heading = if entry == 0 {
+                        Some(String::from("PINNED"))
+                    } else {
+                        None
+                    };
+                    let row_h = metrics.row_height(&subtitle);
+                    let block_h = row_h
+                        + if heading.is_some() {
+                            metrics.heading_h + metrics.row_gap
+                        } else {
+                            0
+                        };
+                    let gap = if new_rows.is_empty() {
+                        0
+                    } else {
+                        metrics.row_gap
+                    };
+                    if !new_rows.is_empty() && used + gap + block_h > list_height {
+                        break;
+                    }
+                    used += gap + block_h;
+                    new_rows.push(Row {
+                        entry,
+                        heading,
+                        title,
+                        subtitle,
+                        badge,
+                        group: false,
+                    });
+                    entry += 1;
+                    continue;
+                }
+                if entry < sections {
+                    let Some(pin) = pinned.get(entry - manual_count) else {
                         entry += 1;
                         continue;
                     };
@@ -653,21 +935,34 @@ impl Library {
                         pin.title.clone()
                     };
                     let subtitle = pin.author.clone();
-                    let h = metrics.row_height(&subtitle);
+                    let badge = recents::progress_badge(pin.percent).unwrap_or_default();
+                    let heading = if entry == manual_count {
+                        Some(String::from("RECENTLY OPENED"))
+                    } else {
+                        None
+                    };
+                    let row_h = metrics.row_height(&subtitle);
+                    let block_h = row_h
+                        + if heading.is_some() {
+                            metrics.heading_h + metrics.row_gap
+                        } else {
+                            0
+                        };
                     let gap = if new_rows.is_empty() {
                         0
                     } else {
                         metrics.row_gap
                     };
-                    if !new_rows.is_empty() && used + gap + h > list_height {
+                    if !new_rows.is_empty() && used + gap + block_h > list_height {
                         break;
                     }
-                    used += gap + h;
+                    used += gap + block_h;
                     new_rows.push(Row {
                         entry,
-                        heading: None,
+                        heading,
                         title,
                         subtitle,
+                        badge,
                         group: false,
                     });
                     entry += 1;
@@ -706,7 +1001,13 @@ impl Library {
                     _ => (book.author.clone(), GroupKey::Initial(0), String::new()),
                 };
                 let starts = grouped && prev_key.as_ref() != Some(&key);
-                let heading = if starts { Some(heading) } else { None };
+                let heading = if starts {
+                    Some(heading)
+                } else if sections > 0 && entry == sections {
+                    Some(String::from("RECENTLY ADDED"))
+                } else {
+                    None
+                };
                 let row_h = metrics.row_height(&subtitle);
                 let block_h = row_h
                     + if heading.is_some() {
@@ -728,6 +1029,7 @@ impl Library {
                     heading,
                     title,
                     subtitle,
+                    badge: String::new(),
                     group: false,
                 });
                 if grouped {
@@ -800,6 +1102,7 @@ impl Library {
 
     fn page_step(&mut self, direction: isize) {
         if self.picker_open
+            || self.sheet.is_some()
             || !self.problem.is_empty()
             || self.catalog.is_none()
             || self.catalog_pending
@@ -822,8 +1125,9 @@ impl Library {
         self.reveal_selection();
     }
 
-    /// Loads the cached group-start rows for the active grouped tab.
-    fn build_groups(&mut self) -> bool {
+    /// Loads the cached group-start rows for the active grouped tab. A
+    /// corrupt/missing map invalidates the cache and schedules a rescan.
+    fn build_groups(&mut self, recovery: PendingReason) -> bool {
         if !self.query.is_empty()
             || self.catalog.is_none()
             || !self.is_group_tab()
@@ -843,13 +1147,16 @@ impl Library {
             self.groups = groups;
             true
         } else {
+            self.recover_catalog(recovery);
             false
         }
     }
 
-    /// One pass over the current sort order for the query: title fold first,
-    /// then author fold, then series-name fold. Matches keep the current sort
-    /// order, so a series query returns the whole group.
+    /// One sequential pass over the catalogue shards for the query: title
+    /// fold first, then author fold, then series-name fold. Matches are mapped
+    /// through the current order's ordinal-to-rank table and sorted by rank,
+    /// so result ordering matches the active sort exactly while reading one
+    /// shard per eight books instead of one slot per book.
     fn apply_filter(&mut self) {
         self.matches.clear();
         self.filter_failed = false;
@@ -863,60 +1170,403 @@ impl Library {
         if total == 0 {
             return;
         }
-        if self.matches.try_reserve_exact(total).is_err() {
+        let mut ranks: Vec<u16> = Vec::new();
+        if !crate::catalog::build_rank_map(&self.order_perm, catalog.book_count(), &mut ranks) {
+            self.filter_failed = true;
+            return;
+        }
+        let mut matches: Vec<u16> = Vec::new();
+        if matches.try_reserve_exact(total).is_err() {
             self.filter_failed = true;
             return;
         }
         let needle = text::fold(&self.query).into_bytes();
-        for row in 0..total {
-            let Ok(row_u16) = u16::try_from(row) else {
-                continue;
+        let ok = catalog.visit_slots(|ordinal, slot| {
+            let Some(book) = SlotView::parse(slot) else {
+                return true;
             };
-            let Some(ordinal) = self.ordinal_at(row_u16) else {
-                continue;
-            };
-            let Some(book) = catalog.book(ordinal) else {
-                continue;
-            };
-            let title_folded = text::fold(book.display_title());
-            if text::matches_query(title_folded.as_bytes(), &needle) {
-                self.matches.push(row_u16);
-                continue;
+            if !crate::catalog::slot_matches_query(&book, &needle) {
+                return true;
             }
-            let author_folded = text::fold(&book.author);
-            if text::matches_query(author_folded.as_bytes(), &needle) {
-                self.matches.push(row_u16);
-                continue;
+            if let Some(&row) = ranks.get(usize::from(ordinal)) {
+                matches.push(row);
             }
-            if !book.series.is_empty() {
-                let series_folded = text::fold(&book.series);
-                if text::matches_query(series_folded.as_bytes(), &needle) {
-                    self.matches.push(row_u16);
+            true
+        });
+        if !ok {
+            self.filter_failed = true;
+            return;
+        }
+        matches.sort_unstable();
+        self.matches = matches;
+    }
+
+    fn recent_percent_for_path(&self, path: &str) -> i32 {
+        self.pinned
+            .iter()
+            .find(|entry| entry.path == path)
+            .map(|entry| entry.percent)
+            .unwrap_or(-1)
+    }
+
+    /// The current list entry showing `path`, used to keep the selection on
+    /// the same book after pin/unpin changes the Recent sections.
+    fn entry_for_path(&self, path: &str) -> Option<usize> {
+        if !self.query.is_empty() {
+            for (index, &row) in self.matches.iter().enumerate() {
+                if self
+                    .load_book(usize::from(row))
+                    .is_some_and(|book| book.path == path)
+                {
+                    return Some(index);
                 }
             }
+            return None;
+        }
+        let manual = self.manual_pin_count();
+        let recent = self.recent_pin_count();
+        if manual > 0
+            && let Some(index) = self.book_pins.iter().position(|pin| pin.path == path)
+        {
+            return Some(index);
+        }
+        if recent > 0
+            && let Some(index) = self.pinned.iter().position(|entry| entry.path == path)
+        {
+            return Some(manual + index);
+        }
+        let catalog = self.catalog.as_ref()?;
+        let ordinal = catalog.find_ordinal(path)?;
+        let count = usize::from(catalog.book_count());
+        for row in 0..count {
+            let row = u16::try_from(row).ok()?;
+            if self.ordinal_at(row) == Some(ordinal) {
+                return Some(manual + recent + usize::from(row));
+            }
+        }
+        None
+    }
+
+    fn sheet_book_from_catalog(&self, book: Book) -> SheetBook {
+        let recent_percent = self.recent_percent_for_path(&book.path);
+        let title = String::from(book.display_title());
+        SheetBook {
+            path: book.path,
+            title,
+            author: book.author,
+            series: book.series,
+            series_index: book.series_index,
+            in_catalogue: true,
+            recent_percent,
         }
     }
 
-    fn open_book_row(&mut self, entry: usize) {
-        let pinned_count = self.pinned_count();
-        if pinned_count > 0 && entry < pinned_count {
-            let Some(pin) = self.pinned.get(entry) else {
-                return;
-            };
-            let path = pin.path.clone();
-            self.save_config();
-            let _ = device::open_book(path.as_bytes());
-            return;
+    /// Builds the sheet's book data for a list entry: catalogue metadata when
+    /// stored, otherwise recent-store or filename metadata.
+    fn book_for_entry(&self, entry: usize) -> Option<SheetBook> {
+        if !self.query.is_empty() {
+            let row = usize::from(*self.matches.get(entry)?);
+            return Some(self.sheet_book_from_catalog(self.load_book(row)?));
         }
-        let Some(row_pos) = self.row_pos_for_entry(entry) else {
+        let manual_count = self.manual_pin_count();
+        let recent_count = self.recent_pin_count();
+        if entry < manual_count {
+            let pin = self.book_pins.get(entry)?;
+            return Some(SheetBook {
+                path: pin.path.clone(),
+                title: pin.title.clone(),
+                author: pin.author.clone(),
+                series: pin.series.clone(),
+                series_index: pin.series_index.clone(),
+                in_catalogue: pin.in_catalogue,
+                recent_percent: pin.recent_percent,
+            });
+        }
+        if entry < manual_count + recent_count {
+            let pin = self.pinned.get(entry - manual_count)?;
+            let found = self
+                .catalog
+                .as_ref()
+                .and_then(|catalog| catalog.find_path(&pin.path));
+            if let Some(book) = found {
+                let mut sheet_book = self.sheet_book_from_catalog(book);
+                sheet_book.recent_percent = pin.percent;
+                return Some(sheet_book);
+            }
+            let path = pin.path.clone();
+            let title = if pin.title.is_empty() {
+                String::from(path.rsplit('/').next().unwrap_or(""))
+            } else {
+                pin.title.clone()
+            };
+            return Some(SheetBook {
+                path,
+                title,
+                author: pin.author.clone(),
+                series: String::new(),
+                series_index: String::new(),
+                in_catalogue: false,
+                recent_percent: pin.percent,
+            });
+        }
+        let row_pos = self.row_pos_for_entry(entry)?;
+        Some(self.sheet_book_from_catalog(self.load_book(row_pos)?))
+    }
+
+    fn open_sheet(&mut self, entry: usize) {
+        let Some(book) = self.book_for_entry(entry) else {
             return;
         };
-        if let Some(path) = self.resolve_path(row_pos) {
-            // open_book ends the app on success: persist the tab, mask,
-            // directions and collapse state first.
-            self.save_config();
-            let _ = device::open_book(path.as_bytes());
+        let api = device::book_progress(book.path.as_bytes());
+        let percent = sheet::progress_percent(api, book.recent_percent);
+        let pinned = self.book_pins.iter().any(|pin| pin.path == book.path);
+        let cover_height = sheet::cover_height(self.content_height);
+        self.sheet = Some(SheetState {
+            book,
+            percent,
+            pinned,
+            kind: SheetKind::Actions,
+            cursor: 0,
+            cover: None,
+            cover_tried: false,
+            cover_height,
+            error: None,
+        });
+    }
+
+    fn close_sheet(&mut self) {
+        self.sheet = None;
+    }
+
+    fn load_sheet_cover(&mut self) {
+        let Some(sheet) = self.sheet.as_mut() else {
+            return;
+        };
+        if sheet.cover_tried {
+            return;
         }
+        sheet.cover_tried = true;
+        let height = sheet.cover_height;
+        let path = sheet.book.path.clone();
+        sheet.cover = device::load_cover(&path, height);
+    }
+
+    fn move_sheet_cursor(&mut self, delta: isize) {
+        let Some(sheet) = self.sheet.as_mut() else {
+            return;
+        };
+        let count = if sheet.kind == SheetKind::Confirm {
+            2
+        } else {
+            sheet::actions(sheet.book.in_catalogue, sheet.pinned).1
+        };
+        if count == 0 {
+            return;
+        }
+        let count = count as isize;
+        sheet.cursor = (((sheet.cursor as isize + delta) % count + count) % count) as usize;
+    }
+
+    fn activate_sheet_cursor(&mut self) {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return;
+        };
+        let index = sheet.cursor;
+        self.on_sheet_action(index);
+    }
+
+    fn on_sheet_action(&mut self, index: usize) {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return;
+        };
+        let kind = sheet.kind;
+        let in_catalogue = sheet.book.in_catalogue;
+        let pinned = sheet.pinned;
+        if kind == SheetKind::Confirm {
+            if index == 0 {
+                if let Some(sheet) = self.sheet.as_mut() {
+                    sheet.kind = SheetKind::Actions;
+                    sheet.cursor = 0;
+                    sheet.error = None;
+                }
+            } else {
+                self.confirm_delete();
+            }
+            return;
+        }
+        let (actions, count) = sheet::actions(in_catalogue, pinned);
+        if index >= count {
+            return;
+        }
+        match actions[index] {
+            Action::Read => self.open_sheet_book(),
+            Action::Pin | Action::Unpin => self.toggle_sheet_pin(),
+            Action::Delete => {
+                if let Some(sheet) = self.sheet.as_mut() {
+                    sheet.kind = SheetKind::Confirm;
+                    sheet.cursor = 0;
+                    sheet.error = None;
+                }
+            }
+            Action::Cancel => self.close_sheet(),
+        }
+    }
+
+    fn on_sheet_outside(&mut self) {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return;
+        };
+        if sheet.kind == SheetKind::Confirm {
+            self.on_sheet_action(0);
+        } else {
+            self.close_sheet();
+        }
+    }
+
+    fn on_sheet_back(&mut self) {
+        self.on_sheet_outside();
+    }
+
+    fn sheet_key(&mut self, key: Key) {
+        match key {
+            Key::Up | Key::Left | Key::PageBack => self.move_sheet_cursor(-1),
+            Key::Down | Key::Right | Key::PageForward => self.move_sheet_cursor(1),
+            Key::Confirm => self.activate_sheet_cursor(),
+            Key::Back => self.on_sheet_back(),
+            _ => {}
+        }
+    }
+
+    fn open_sheet_book(&mut self) {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return;
+        };
+        let path = sheet.book.path.clone();
+        // open_book ends the app on success: persist the tab, mask,
+        // directions and collapse state first.
+        self.save_config();
+        let result = device::open_book(path.as_bytes());
+        if result != 0
+            && let Some(sheet) = self.sheet.as_mut()
+        {
+            sheet.error = Some(String::from("Could not open the book."));
+        }
+    }
+
+    fn toggle_sheet_pin(&mut self) {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return;
+        };
+        let path = sheet.book.path.clone();
+        if !recents::is_library_book_file(&path) {
+            if let Some(sheet) = self.sheet.as_mut() {
+                sheet.error = Some(String::from("This book cannot be pinned."));
+            }
+            return;
+        }
+        let pin = PinBook {
+            path: path.clone(),
+            title: sheet.book.title.clone(),
+            author: sheet.book.author.clone(),
+            series: sheet.book.series.clone(),
+            series_index: sheet.book.series_index.clone(),
+            in_catalogue: sheet.book.in_catalogue,
+            percent: sheet.percent,
+            recent_percent: sheet.book.recent_percent,
+        };
+        let existing = self.book_pins.iter().position(|kept| kept.path == path);
+        if existing.is_none() && self.book_pins.len() >= pins::MAX_PINS {
+            if let Some(sheet) = self.sheet.as_mut() {
+                sheet.error = Some(String::from("Pin list is full."));
+            }
+            return;
+        }
+        let newly_pinned = existing.is_none();
+        if let Some(at) = existing {
+            self.book_pins.remove(at);
+        } else {
+            self.book_pins.insert(0, pin.clone());
+        }
+        if !self.save_book_pins() {
+            if newly_pinned {
+                self.book_pins.retain(|kept| kept.path != path);
+            } else {
+                self.book_pins.insert(0, pin);
+            }
+            if let Some(sheet) = self.sheet.as_mut() {
+                sheet.error = Some(String::from("Could not save pins."));
+            }
+            return;
+        }
+        if let Some(sheet) = self.sheet.as_mut() {
+            sheet.pinned = newly_pinned;
+            sheet.error = None;
+        }
+        if let Some(entry) = self.entry_for_path(&path) {
+            self.selection = entry;
+            if entry < self.page_start {
+                self.page_start = entry;
+            }
+        }
+        self.reveal_selection();
+    }
+
+    fn confirm_delete(&mut self) {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return;
+        };
+        let path = sheet.book.path.clone();
+        // Delete is only ever offered for a catalogue book file path, and is
+        // re-validated here before touching the card.
+        let allowed =
+            sheet.book.in_catalogue && !path.ends_with('/') && recents::is_library_book_file(&path);
+        if !allowed {
+            if let Some(sheet) = self.sheet.as_mut() {
+                sheet.kind = SheetKind::Actions;
+                sheet.cursor = 0;
+                sheet.error = Some(String::from("This book cannot be deleted."));
+            }
+            return;
+        }
+        if device::delete_file(path.as_bytes()) != 0 {
+            if let Some(sheet) = self.sheet.as_mut() {
+                sheet.kind = SheetKind::Actions;
+                sheet.cursor = 0;
+                sheet.error = Some(String::from("Could not delete the file."));
+            }
+            return;
+        }
+        // Remember the deleted path so stale firmware recent entries for it
+        // stay hidden on this and later launches.
+        self.deleted_paths.retain(|kept| kept != &path);
+        if self.deleted_paths.len() >= pins::MAX_PINS {
+            self.deleted_paths.pop();
+        }
+        let mut owned = String::new();
+        if owned.try_reserve_exact(path.len()).is_ok() {
+            owned.push_str(&path);
+            self.deleted_paths.insert(0, owned);
+            let _ = self.save_deleted_paths();
+        }
+        if self.book_pins.iter().any(|pin| pin.path == path) {
+            self.book_pins.retain(|pin| pin.path != path);
+            let _ = self.save_book_pins();
+        }
+        self.pinned.retain(|entry| entry.path != path);
+        self.sheet = None;
+        self.entered_from_overview = false;
+        self.overview_group = 0;
+        // Self-heal the catalogue from the changed card tree.
+        self.problem.clear();
+        self.pending_reason = PendingReason::Refresh;
+        self.catalog_pending = true;
+        self.matches.clear();
+        self.groups.clear();
+        self.filter_failed = false;
+        self.message.clear();
+        self.rows.clear();
+        self.position.clear();
+        self.rebuild_rows();
     }
 
     fn select_tab(&mut self, id: u8) {
@@ -930,10 +1580,12 @@ impl Library {
             self.config.active = id;
         }
         self.config.descending &= config::ALL_TABS;
-        if !self.set_order() {
+        if !self.set_order(PendingReason::Refresh) {
             return;
         }
         self.config.collapsed = false;
+        self.entered_from_overview = false;
+        self.overview_group = 0;
         self.groups.clear();
         if !self.query.is_empty() {
             self.apply_filter();
@@ -949,6 +1601,7 @@ impl Library {
 
     fn on_tab_tap(&mut self, id: u8) {
         if self.picker_open
+            || self.sheet.is_some()
             || self.catalog_pending
             || !self.problem.is_empty()
             || self.catalog.is_none()
@@ -969,8 +1622,81 @@ impl Library {
         }
     }
 
+    /// Long-press on a Title/Author/Series tab chip: toggle its Groups
+    /// overview <-> Books list; on an inactive grouped tab, select it and
+    /// show its Groups. Recent has no overview, so long-press does nothing.
+    fn on_tab_hold(&mut self, id: u8) {
+        if self.picker_open
+            || self.sheet.is_some()
+            || self.catalog_pending
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+            || id == TAB_RECENT
+            || !self.query.is_empty()
+        {
+            return;
+        }
+        let (ids, count) = self.visible_tabs();
+        if !ids[..count].contains(&id) {
+            return;
+        }
+        let active_slot = ids[..count]
+            .iter()
+            .position(|&tab| tab == self.config.active);
+        if id != self.config.active {
+            self.show_groups_for_tab(id);
+        } else if self.config.collapsed {
+            self.uncollapse_restore();
+        } else {
+            self.collapse_to(self.selection);
+        }
+        if self.focus_tabs {
+            let (ids, count) = self.visible_tabs();
+            if let Some(slot) = ids[..count]
+                .iter()
+                .position(|&tab| tab == self.config.active)
+            {
+                self.tab_cursor = slot;
+            } else if let Some(slot) = active_slot {
+                self.tab_cursor = slot.min(count);
+            }
+        }
+    }
+
+    fn show_groups_for_tab(&mut self, id: u8) {
+        let (ids, count) = self.visible_tabs();
+        if !ids[..count].contains(&id) {
+            return;
+        }
+        self.config.active = id;
+        self.config.descending &= config::ALL_TABS;
+        if !self.set_order(PendingReason::Refresh) {
+            return;
+        }
+        self.config.collapsed = false;
+        self.groups.clear();
+        self.matches.clear();
+        self.filter_failed = false;
+        self.selection = 0;
+        self.page_start = 0;
+        self.entered_from_overview = false;
+        self.overview_group = 0;
+        self.focus_tabs = false;
+        self.saved_selection = 0;
+        self.saved_page_start = 0;
+        if !self.build_groups(PendingReason::Refresh) || self.groups.is_empty() {
+            self.save_config();
+            self.rebuild_rows();
+            return;
+        }
+        self.config.collapsed = true;
+        self.save_config();
+        self.reveal_selection();
+    }
+
     fn open_picker(&mut self) {
         if self.picker_open
+            || self.sheet.is_some()
             || self.catalog_pending
             || !self.problem.is_empty()
             || self.catalog.is_none()
@@ -994,11 +1720,13 @@ impl Library {
             self.config.active = ids[0];
         }
         let active_changed = self.config.active != previous_active;
-        if !self.set_order() {
+        if !self.set_order(PendingReason::Refresh) {
             return;
         }
         if active_changed {
             self.config.collapsed = false;
+            self.entered_from_overview = false;
+            self.overview_group = 0;
             self.groups.clear();
             if !self.query.is_empty() {
                 self.apply_filter();
@@ -1007,6 +1735,8 @@ impl Library {
             self.page_start = 0;
         } else if self.config.active == TAB_RECENT {
             self.config.collapsed = false;
+            self.entered_from_overview = false;
+            self.overview_group = 0;
         }
         self.save_config();
         self.rebuild_rows();
@@ -1031,7 +1761,7 @@ impl Library {
         }
         self.saved_selection = self.selection;
         self.saved_page_start = self.page_start;
-        if !self.build_groups() || self.groups.is_empty() {
+        if !self.build_groups(PendingReason::Refresh) || self.groups.is_empty() {
             return;
         }
         let mut group = 0usize;
@@ -1044,6 +1774,8 @@ impl Library {
         }
         self.config.collapsed = true;
         self.selection = group;
+        self.overview_group = group;
+        self.entered_from_overview = false;
         self.page_start = 0;
         self.focus_tabs = false;
         self.save_config();
@@ -1062,9 +1794,41 @@ impl Library {
         self.groups.clear();
         self.selection = entry;
         self.page_start = entry;
+        self.overview_group = group;
+        self.entered_from_overview = true;
         self.focus_tabs = false;
         self.save_config();
         self.rebuild_rows();
+    }
+
+    /// Back from a group entered from the Groups overview returns to that
+    /// overview with the same group selected, instead of exiting.
+    fn return_to_overview(&mut self) -> bool {
+        if !self.entered_from_overview
+            || !self.is_group_tab()
+            || !self.query.is_empty()
+            || !self.problem.is_empty()
+            || self.catalog.is_none()
+            || self.catalog_pending
+        {
+            return false;
+        }
+        if !self.build_groups(PendingReason::Refresh) || self.groups.is_empty() {
+            self.entered_from_overview = false;
+            return false;
+        }
+        self.entered_from_overview = false;
+        self.config.collapsed = true;
+        self.selection = if self.groups.is_empty() {
+            0
+        } else {
+            self.overview_group.min(self.groups.len() - 1)
+        };
+        self.page_start = 0;
+        self.focus_tabs = false;
+        self.save_config();
+        self.reveal_selection();
+        true
     }
 
     fn uncollapse_restore(&mut self) {
@@ -1072,6 +1836,7 @@ impl Library {
             return;
         }
         self.config.collapsed = false;
+        self.entered_from_overview = false;
         self.groups.clear();
         self.selection = self.saved_selection;
         self.page_start = self.saved_page_start;
@@ -1081,6 +1846,7 @@ impl Library {
 
     fn run_search(&mut self) {
         if self.picker_open
+            || self.sheet.is_some()
             || self.catalog_pending
             || !self.problem.is_empty()
             || self.catalog.is_none()
@@ -1098,6 +1864,8 @@ impl Library {
         self.refresh_header();
         let was_collapsed = self.config.collapsed;
         self.config.collapsed = false;
+        self.entered_from_overview = false;
+        self.overview_group = 0;
         self.groups.clear();
         if was_collapsed {
             self.save_config();
@@ -1110,7 +1878,7 @@ impl Library {
     }
 
     fn clear_search(&mut self) {
-        if self.query.is_empty() {
+        if self.query.is_empty() || self.sheet.is_some() {
             return;
         }
         self.query.clear();
@@ -1124,6 +1892,7 @@ impl Library {
 
     fn on_row_tap(&mut self, entry: usize) {
         if self.picker_open
+            || self.sheet.is_some()
             || self.catalog_pending
             || !self.problem.is_empty()
             || self.catalog.is_none()
@@ -1140,26 +1909,7 @@ impl Library {
         self.focus_tabs = false;
         self.selection = entry;
         self.update_position();
-        self.open_book_row(entry);
-    }
-
-    fn on_row_hold(&mut self, entry: usize) {
-        if self.picker_open
-            || self.catalog_pending
-            || !self.problem.is_empty()
-            || self.catalog.is_none()
-        {
-            return;
-        }
-        if self.config.collapsed {
-            self.expand_group(entry);
-        } else if self.can_collapse() {
-            if entry < self.list_count() {
-                self.collapse_to(entry);
-            }
-        } else {
-            self.on_row_tap(entry);
-        }
+        self.open_sheet(entry);
     }
 
     fn key_up(&mut self) {
@@ -1198,8 +1948,12 @@ impl Library {
                 return;
             }
             let id = ids[slot];
-            self.select_tab(id);
-            self.focus_tabs = false;
+            if held {
+                self.on_tab_hold(id);
+            } else {
+                self.select_tab(id);
+                self.focus_tabs = false;
+            }
             return;
         }
         let count = self.list_count();
@@ -1209,9 +1963,9 @@ impl Library {
         let entry = self.selection.min(count - 1);
         if self.config.collapsed {
             self.expand_group(entry);
-        } else if held {
-            self.on_row_hold(entry);
         } else {
+            // Row long-press no longer collapses/expands; Confirm opens the
+            // book action sheet like a tap.
             self.on_row_tap(entry);
         }
     }
@@ -1235,6 +1989,10 @@ impl Library {
     }
 
     fn on_key_update(&mut self, key: Key) {
+        if self.sheet.is_some() {
+            self.sheet_key(key);
+            return;
+        }
         if self.picker_open {
             self.picker_key(key);
             return;
@@ -1257,7 +2015,7 @@ impl Library {
                     self.clear_search();
                 } else if self.config.collapsed {
                     self.uncollapse_restore();
-                } else {
+                } else if !self.return_to_overview() {
                     dismiss();
                 }
             }
@@ -1283,7 +2041,13 @@ impl Screen for Library {
     }
 
     fn body(&self) -> impl View<Msg> {
-        let show_tabs = self.problem.is_empty() && self.catalog.is_some();
+        let show_tabs = self.problem.is_empty() && self.catalog.is_some() && !self.catalog_pending;
+        let show_refresh = self.catalog.is_some() && !self.catalog_pending;
+        let show_search = show_tabs
+            && self
+                .catalog
+                .as_ref()
+                .is_some_and(|catalog| catalog.book_count() > 0);
         let (tabs, tab_count) = self.visible_tabs();
         let message: Option<&[String]> = if !self.problem.is_empty() {
             Some(self.problem.as_slice())
@@ -1320,19 +2084,30 @@ impl Screen for Library {
         let clear_shown = show_tabs && !self.query.is_empty();
         let confirm_hint = if self.picker_open {
             "Toggle"
-        } else if self.focus_tabs || self.config.collapsed {
+        } else if self.sheet.is_some() || self.focus_tabs || self.config.collapsed {
             "Select"
         } else {
             "Open"
         };
         let picker = PickerView::new(self.picker_mask, self.disabled_mask(), self.picker_cursor);
+        let sheet_view = SheetView::new(self.sheet.as_ref().map(|sheet| SheetData {
+            book: &sheet.book,
+            percent: sheet.percent,
+            pinned: sheet.pinned,
+            confirm: sheet.kind == SheetKind::Confirm,
+            cursor: sheet.cursor,
+            cover: sheet.cover.as_ref(),
+            cover_tried: sheet.cover_tried,
+            cover_height: sheet.cover_height,
+            error: sheet.error.as_deref(),
+        }));
         NavigationScreen::new(page)
             .title(self.header_title.as_str())
             .back_button(true)
             .bar_rule(false)
             .toolbar([
-                BarButton::new(refresh_glyph, "Refresh", Msg::Refresh).shown(show_tabs),
-                BarButton::new(search_glyph, "Search", Msg::Search).shown(show_tabs),
+                BarButton::new(refresh_glyph, "Refresh", Msg::Refresh).shown(show_refresh),
+                BarButton::new(search_glyph, "Search", Msg::Search).shown(show_search),
                 BarButton::new(clear_glyph, "Clear", Msg::Clear).shown(clear_shown),
             ])
             .button_hints(
@@ -1342,6 +2117,7 @@ impl Screen for Library {
                 Hint::Standard,
             )
             .cover_if(self.picker_open, picker)
+            .cover_if(self.sheet.is_some(), sheet_view)
     }
 
     fn update(&mut self, message: Msg) {
@@ -1349,13 +2125,13 @@ impl Screen for Library {
             Msg::Ignore | Msg::PickerNone => {}
             Msg::Key(key) => self.on_key_update(key),
             Msg::RowTap(entry) => self.on_row_tap(entry),
-            Msg::RowHold(entry) => self.on_row_hold(entry),
             Msg::HeadingTap(entry) => {
-                if self.can_collapse() && entry < self.list_count() {
+                if self.sheet.is_none() && self.can_collapse() && entry < self.list_count() {
                     self.collapse_to(entry);
                 }
             }
             Msg::TabTap(id) => self.on_tab_tap(id),
+            Msg::TabHold(id) => self.on_tab_hold(id),
             Msg::Gear => self.open_picker(),
             Msg::PickerToggle(index) => {
                 if self.picker_open {
@@ -1368,17 +2144,26 @@ impl Screen for Library {
                     self.close_picker_apply();
                 }
             }
+            Msg::SheetTap(index) => self.on_sheet_action(index),
+            Msg::SheetOutside => self.on_sheet_outside(),
             Msg::Search => self.run_search(),
             Msg::Clear => self.clear_search(),
             Msg::SwipeNext => self.page_step(1),
             Msg::SwipePrev => self.page_step(-1),
             Msg::Refresh => self.start_refresh(),
             Msg::PrepareCatalog => self.finish_catalog_refresh(),
+            Msg::LoadCover => self.load_sheet_cover(),
         }
     }
 
     fn tick(&self) -> Option<Msg> {
-        self.catalog_pending.then_some(Msg::PrepareCatalog)
+        if self.catalog_pending {
+            return Some(Msg::PrepareCatalog);
+        }
+        if self.sheet.as_ref().is_some_and(|sheet| !sheet.cover_tried) {
+            return Some(Msg::LoadCover);
+        }
+        None
     }
 
     fn on_key(&self, key: Key) -> Option<Msg> {
@@ -1386,7 +2171,7 @@ impl Screen for Library {
     }
 
     fn on_swipe(&self, direction: SwipeDir) -> Option<Msg> {
-        if self.picker_open || self.catalog_pending {
+        if self.picker_open || self.sheet.is_some() || self.catalog_pending {
             return Some(Msg::Ignore);
         }
         match direction {
