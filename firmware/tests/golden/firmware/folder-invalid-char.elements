@@ -1,0 +1,19 @@
+text 431,150 9x34 | /
+text 386,209 54x34 | 9.8.7
+text 227,357 213x34 | 9.8.7-dev+bc9d22c
+text 336,283 104x34 | 9.8.7rc02
+text 45,525 173x34 | Check Versions
+text 40,88 76x34 | Device
+text 16,16 252x34 | Firmware Downloader
+text 40,150 72x34 | Folder
+text 20,433 397x34 | Folder has characters FAT does not
+text 40,357 81x34 | Nightly
+text 40,283 206x34 | Release candidate
+text 40,209 70x34 | Stable
+text 187,773 106x18 | Versions checked.
+text 280,16 77x34 | X4 / X3
+text 152,88 288x34 | Xteink X4 / X3 (combined)
+text 20,467 65x34 | allow.
+text 40,391 216x18 | crosspoint-20261225-bc9d22c-x4.bin
+text 40,243 134x18 | crosspoint-9.8.7-x4.bin
+text 40,317 159x18 | crosspoint-9.8.7rc02-x4.bin

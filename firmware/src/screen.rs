@@ -1,0 +1,523 @@
+//! The Firmware Downloader screens: the root settings/status list, the
+//! device picker and folder prompt, and the pushed channel screen with its
+//! download action and (for Nightly) the changelog.
+
+use alloc::rc::Rc;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use xpui::{
+    Button, ButtonStyle, Font, ForEach, Insets, LazyVStack, Modal, Modifiers, NavigationScreen,
+    Screen, Scrim, ScrollView, Text, View, join, present, vstack,
+};
+use xpui_dessen::system::{
+    DSN_ERR_CANCELLED, DSN_ERR_DENIED, DSN_ERR_INVALID, DSN_ERR_IO, DSN_ERR_TOO_BIG,
+    DSN_ERR_UNAVAILABLE,
+};
+
+use crate::config::{self, Config, DEVICES};
+use crate::device;
+use crate::online::{
+    self, CHANNEL_COUNT, CHANNEL_NIGHTLY, CHANNEL_RC, CHANNEL_STABLE, Channel, Meta,
+};
+use crate::views::{self, CONTENT_INSET, Heading, Row};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CheckStage {
+    Idle,
+    Wifi,
+    Stable,
+    Rc,
+    Nightly,
+}
+
+#[derive(Clone, Copy)]
+pub enum Msg {
+    Step,
+    OpenDevicePicker,
+    DevicePicked(usize),
+    PickerDismiss,
+    EditFolder,
+    Check,
+    OpenChannel(usize),
+    Download,
+    RunDownload,
+}
+
+pub struct Firmware {
+    config: Config,
+    channels: [Channel; CHANNEL_COUNT],
+    changelog: Rc<String>,
+    stage: CheckStage,
+    hint: String,
+    notice: String,
+    picker_open: bool,
+}
+
+impl Firmware {
+    pub fn new() -> Firmware {
+        let mut buf = [0u8; 256];
+        let n = device::load_config(&mut buf);
+        let config = if n > 0 {
+            Config::parse(&buf[..n as usize]).unwrap_or_default()
+        } else {
+            Config::default()
+        };
+        let mut screen = Firmware {
+            config,
+            channels: core::array::from_fn(|_| Channel::pending()),
+            changelog: Rc::new(String::new()),
+            stage: CheckStage::Idle,
+            hint: String::new(),
+            notice: String::new(),
+            picker_open: false,
+        };
+        screen.start_check();
+        screen
+    }
+
+    fn start_check(&mut self) {
+        self.channels = core::array::from_fn(|_| Channel::pending());
+        self.changelog = Rc::new(String::new());
+        self.stage = CheckStage::Wifi;
+        self.hint.clear();
+        self.hint.push_str("Checking versions...");
+    }
+
+    fn save_config(&mut self) -> bool {
+        let encoded = self.config.encode();
+        if device::save_config(encoded.as_bytes()) {
+            true
+        } else {
+            self.set_notice("Could not save config.json.");
+            false
+        }
+    }
+
+    fn set_notice(&mut self, message: &str) {
+        self.notice.clear();
+        self.notice.push_str(message);
+    }
+
+    fn finish_check(&mut self) {
+        let mut errors = 0usize;
+        for channel in &self.channels {
+            if !channel.available() && channel.note.starts_with("Could not check") {
+                errors += 1;
+            }
+        }
+        self.hint.clear();
+        if errors == CHANNEL_COUNT {
+            self.hint.push_str("Could not check versions.");
+        } else if errors > 0 {
+            self.hint.push_str("Some versions could not be checked.");
+        } else {
+            self.hint.push_str("Versions checked.");
+        }
+    }
+
+    fn run_step(&mut self) {
+        match self.stage {
+            CheckStage::Idle => {}
+            CheckStage::Wifi => {
+                let code = device::wifi_connect();
+                if code < 0 {
+                    let note = online::wifi_error_note(code);
+                    for channel in &mut self.channels {
+                        *channel = Channel::unavailable(&note);
+                    }
+                    self.stage = CheckStage::Idle;
+                    self.finish_check();
+                } else {
+                    self.stage = CheckStage::Stable;
+                }
+            }
+            stage => {
+                let which = match stage {
+                    CheckStage::Stable => CHANNEL_STABLE,
+                    CheckStage::Rc => CHANNEL_RC,
+                    _ => CHANNEL_NIGHTLY,
+                };
+                let url = match which {
+                    CHANNEL_STABLE => online::STABLE_META,
+                    CHANNEL_RC => online::RC_META,
+                    _ => online::NIGHTLY_META,
+                };
+                let result = {
+                    let id = self.config.device.as_str();
+                    with_meta(url, id, which)
+                };
+                match result {
+                    Ok(meta) => {
+                        self.channels[which] = meta.channel;
+                        if which == CHANNEL_NIGHTLY {
+                            self.changelog = Rc::new(meta.changelog);
+                        }
+                    }
+                    Err(note) => self.channels[which] = Channel::unavailable(&note),
+                }
+                self.stage = match which {
+                    CHANNEL_STABLE => CheckStage::Rc,
+                    CHANNEL_RC => CheckStage::Nightly,
+                    _ => CheckStage::Idle,
+                };
+                if self.stage == CheckStage::Idle {
+                    self.finish_check();
+                }
+            }
+        }
+    }
+
+    fn edit_folder(&mut self) {
+        let mut buf = [0u8; 130];
+        let n = device::ask_text(b"Download folder", &mut buf);
+        if n <= 0 {
+            return;
+        }
+        let len = (n as usize).min(buf.len());
+        let Ok(raw) = core::str::from_utf8(&buf[..len]) else {
+            self.set_notice("Folder path is not valid text.");
+            return;
+        };
+        match config::validate_dest_dir(raw) {
+            Ok(clean) => {
+                self.notice.clear();
+                if clean != self.config.dest_dir {
+                    self.config.dest_dir = clean;
+                    let _ = self.save_config();
+                }
+            }
+            Err(message) => self.set_notice(message),
+        }
+    }
+
+    fn channel_row(&self, index: usize) -> Row<'_, Msg> {
+        let channel = &self.channels[index];
+        Row::new(online::channel_title(index), Msg::OpenChannel(index))
+            .subtitle(channel.subtitle())
+            .value(channel.version.as_str())
+    }
+
+    fn open_channel(&self, index: usize) {
+        if index >= CHANNEL_COUNT {
+            return;
+        }
+        present(ChannelScreen::new(
+            index,
+            self.channels[index].clone(),
+            self.config.device.clone(),
+            self.config.dest_dir.clone(),
+            Rc::clone(&self.changelog),
+        ));
+    }
+}
+
+fn with_meta(url: &str, device_id: &str, which: usize) -> Result<Meta, String> {
+    let mut cache = [0u8; 256];
+    let Some(len) = device::cache_path(&mut cache) else {
+        return Err(String::from("Could not check: app folder unavailable."));
+    };
+    let path = &cache[..len];
+    let code = device::fetch_to_sd(url, path);
+    if code < 0 {
+        return Err(online::fetch_error_note(code));
+    }
+    let reader = device::FileReader { path };
+    online::parse_meta(&reader, device_id, which).map_err(online::json_error_note)
+}
+
+impl Screen for Firmware {
+    type Message = Msg;
+
+    fn title(&self) -> Option<&'static str> {
+        Some("Firmware Downloader")
+    }
+
+    fn tick(&self) -> Option<Msg> {
+        (self.stage != CheckStage::Idle).then_some(Msg::Step)
+    }
+
+    fn body(&self) -> impl View<Msg> {
+        let rows = vstack![views::ROW_GAP;
+            Row::new("Device", Msg::OpenDevicePicker)
+                .value(config::device_label(&self.config.device)),
+            Row::new("Folder", Msg::EditFolder).value(self.config.dest_dir.as_str()),
+            self.channel_row(CHANNEL_STABLE),
+            self.channel_row(CHANNEL_RC),
+            self.channel_row(CHANNEL_NIGHTLY),
+        ];
+        let notice = (!self.notice.is_empty()).then(|| Text::new(self.notice.as_str()).wrap());
+        let content = ScrollView::new(
+            vstack![16;
+                rows,
+                notice,
+                Button::new("Check Versions", Msg::Check).style(ButtonStyle::Bordered),
+            ]
+            .padding(CONTENT_INSET),
+        );
+        let screen = NavigationScreen::new(content)
+            .detail(config::device_short(&self.config.device))
+            .hint(self.hint.as_str());
+        if self.picker_open {
+            let current = config::device_index(&self.config.device).unwrap_or(0);
+            screen.cover(
+                Modal::picker("Device", DEVICES.iter().map(|device| device.label))
+                    .selected(current)
+                    .on_select(Msg::DevicePicked)
+                    .on_dismiss(Msg::PickerDismiss)
+                    .scrim(Scrim::Dim),
+            )
+        } else {
+            screen
+        }
+    }
+
+    fn update(&mut self, message: Msg) {
+        match message {
+            Msg::Step => self.run_step(),
+            Msg::OpenDevicePicker => self.picker_open = true,
+            Msg::DevicePicked(index) => {
+                self.picker_open = false;
+                if let Some(device) = DEVICES.get(index)
+                    && self.config.device != device.id
+                {
+                    self.config.device = String::from(device.id);
+                    self.notice.clear();
+                    let _ = self.save_config();
+                    self.start_check();
+                }
+            }
+            Msg::PickerDismiss => self.picker_open = false,
+            Msg::EditFolder => self.edit_folder(),
+            Msg::Check => {
+                if self.stage == CheckStage::Idle {
+                    self.start_check();
+                }
+            }
+            Msg::OpenChannel(index) => self.open_channel(index),
+            Msg::Download | Msg::RunDownload => {}
+        }
+    }
+}
+
+impl Default for Firmware {
+    fn default() -> Self {
+        Firmware::new()
+    }
+}
+
+pub struct ChannelScreen {
+    index: usize,
+    device_id: String,
+    dest_dir: String,
+    dest: String,
+    channel: Channel,
+    changelog: Rc<String>,
+    changelog_entries: Vec<(usize, usize)>,
+    version_text: String,
+    size_text: String,
+    dest_text: String,
+    downloading: bool,
+    pending_download: bool,
+    downloaded: bool,
+    result: String,
+}
+
+impl ChannelScreen {
+    fn new(
+        index: usize,
+        channel: Channel,
+        device_id: String,
+        dest_dir: String,
+        changelog: Rc<String>,
+    ) -> ChannelScreen {
+        let dest = if channel.available() {
+            config::dest_path(&dest_dir, &channel.filename)
+        } else {
+            String::new()
+        };
+        let version_text = if channel.version.is_empty() {
+            String::new()
+        } else {
+            join!("Version ", channel.version.as_str())
+        };
+        let size_text = match channel.size {
+            Some(size) => join!("Size ", online::format_size(size)),
+            None => String::new(),
+        };
+        let dest_text = if dest.is_empty() {
+            String::new()
+        } else {
+            join!("Save to ", dest.as_str())
+        };
+        let changelog_entries = online::changelog_spans(&changelog);
+        ChannelScreen {
+            index,
+            device_id,
+            dest_dir,
+            dest,
+            channel,
+            changelog,
+            changelog_entries,
+            version_text,
+            size_text,
+            dest_text,
+            downloading: false,
+            pending_download: false,
+            downloaded: false,
+            result: String::new(),
+        }
+    }
+
+    fn start_download(&mut self) {
+        if self.downloading || !self.channel.available() {
+            return;
+        }
+        self.downloading = true;
+        self.pending_download = true;
+        self.result = join!(
+            "Downloading ",
+            self.channel.filename.as_str(),
+            "... This can take a minute."
+        );
+    }
+
+    fn run_download(&mut self) {
+        self.pending_download = false;
+        if !device::folder_exists(&self.dest_dir) {
+            self.result = join!(
+                "Download folder ",
+                self.dest_dir.as_str(),
+                " does not exist. Create it on the SD card or change Folder."
+            );
+            self.downloading = false;
+            return;
+        }
+        let wifi = device::wifi_connect();
+        if wifi < 0 {
+            self.result = if wifi == DSN_ERR_UNAVAILABLE {
+                String::from(
+                    "Download failed: no saved Wi-Fi network. Set one up in Settings > Network.",
+                )
+            } else {
+                String::from(
+                    "Download failed: could not connect to Wi-Fi. Check Settings > Network.",
+                )
+            };
+            self.downloading = false;
+            return;
+        }
+        let url = online::download_url(self.index, &self.device_id);
+        let saved = device::fetch_to_sd(&url, self.dest.as_bytes());
+        if saved > 0 {
+            self.downloaded = true;
+            self.result = join!(
+                "Saved ",
+                self.channel.filename.as_str(),
+                " to ",
+                self.dest.as_str(),
+                " (",
+                saved,
+                " bytes). Now flash it under Settings > General > SD Card Firmware Update."
+            );
+        } else {
+            self.result = match saved {
+                DSN_ERR_CANCELLED => String::from("Download cancelled. No file was saved."),
+                DSN_ERR_DENIED => {
+                    String::from("Download failed: server refused the request. No file was saved.")
+                }
+                DSN_ERR_TOO_BIG => {
+                    String::from("Download failed: file too large for the card. No file was saved.")
+                }
+                DSN_ERR_IO => String::from(
+                    "Download failed: network or HTTP error. Check Wi-Fi and try again.",
+                ),
+                DSN_ERR_UNAVAILABLE => String::from(
+                    "Download failed: Wi-Fi or storage unavailable. Check Wi-Fi and the card.",
+                ),
+                DSN_ERR_INVALID => {
+                    String::from("Download failed: invalid request or path. No file was saved.")
+                }
+                0 => String::from("Download failed: no data was received. Try again."),
+                code => join!("Download failed (error ", code, "). No file was saved."),
+            };
+        }
+        self.downloading = false;
+    }
+}
+
+impl Screen for ChannelScreen {
+    type Message = Msg;
+
+    fn title(&self) -> Option<&'static str> {
+        Some(online::channel_title(self.index))
+    }
+
+    fn tick(&self) -> Option<Msg> {
+        self.pending_download.then_some(Msg::RunDownload)
+    }
+
+    fn body(&self) -> impl View<Msg> {
+        let filename = self
+            .channel
+            .available()
+            .then(|| Text::new(self.channel.filename.as_str()).bold().wrap());
+        let version =
+            (!self.version_text.is_empty()).then(|| Text::new(self.version_text.as_str()));
+        let size = (!self.size_text.is_empty()).then(|| Text::new(self.size_text.as_str()));
+        let dest = self
+            .channel
+            .available()
+            .then(|| Text::new(self.dest_text.as_str()).wrap());
+        let label = if self.downloading {
+            "Downloading..."
+        } else if self.downloaded {
+            "Download Again"
+        } else {
+            "Download"
+        };
+        let download = self
+            .channel
+            .available()
+            .then(|| Button::new(label, Msg::Download).style(ButtonStyle::Prominent));
+        let result = (!self.result.is_empty()).then(|| Text::new(self.result.as_str()).wrap());
+        let unavailable =
+            (!self.channel.available()).then(|| Text::new(self.channel.note.as_str()).wrap());
+        let changelog = (self.index == CHANNEL_NIGHTLY && !self.changelog.is_empty()).then(|| {
+            vstack![12;
+                Heading::new("CHANGELOG"),
+                LazyVStack::new(
+                    Font::ui_small().line_height(),
+                    ForEach::new(0..self.changelog_entries.len(), |index| {
+                        let (start, end) = self.changelog_entries[index];
+                        Text::new(&self.changelog[start..end])
+                            .font(Font::ui_small())
+                            .wrap()
+                    }),
+                ),
+            ]
+        });
+        let content = ScrollView::new(
+            vstack![16;
+                filename,
+                version,
+                size,
+                dest,
+                download,
+                result,
+                unavailable,
+                changelog,
+            ]
+            .padding(Insets::symmetric(4, 0)),
+        );
+        NavigationScreen::new(content).back_button(true)
+    }
+
+    fn update(&mut self, message: Msg) {
+        match message {
+            Msg::Download => self.start_download(),
+            Msg::RunDownload => self.run_download(),
+            _ => {}
+        }
+    }
+}

@@ -29,7 +29,7 @@ source on their `main`/`master` branch rather than relying on memory.
 | XPUI on dessen: backend, system calls, heap/stack, coverage | [xpui-dessen README](https://github.com/XPUI-Framework/xpui-backends/blob/main/dessen/README.md) · [system.md](https://github.com/XPUI-Framework/xpui-backends/blob/main/dessen/docs/reference/system.md) · [coverage.md](https://github.com/XPUI-Framework/xpui-backends/blob/main/dessen/docs/coverage.md) |
 | XPUI chrome components/theme | [xpui-chrome docs/components.md](https://github.com/XPUI-Framework/xpui-chrome/blob/main/docs/components.md) |
 | Reference XPUI apps, test setup, app guide | [dessen-apps/AGENTS.md](https://github.com/Free-Ink/dessen-apps/blob/main/AGENTS.md) · [docs/xpui-apps.md](https://github.com/Free-Ink/dessen-apps/blob/main/docs/xpui-apps.md) · [tests/xpui/README.md](https://github.com/Free-Ink/dessen-apps/blob/main/tests/xpui/README.md) |
-| Our Library plugin internals (CLX1 index, fast scan, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
+| Our Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
 
 Reference app examples in
 [dessen-apps/apps/xpui](https://github.com/Free-Ink/dessen-apps/tree/main/apps/xpui):
@@ -66,8 +66,9 @@ the root, tests and screenshots inside the plugin, one root `.github`).
    script `dessen.ld`, `--defsym=APP_MEM=...` and `APP_STACK=8192`,
    `--cfg xpui_static_host`, `--icf=all`,
    `-C llvm-args=-inline-threshold=23`. Non-PSRAM apps must fit 61,440 B;
-   PSRAM apps raise `APP_MEM` (library uses 256 KiB; readstats uses 128 KiB)
-   and declare `requires: ["psram"]`. Do not add `local.toml` to git.
+   PSRAM apps raise `APP_MEM` (library uses 384 KiB with a 192 KiB heap;
+   readstats uses 128 KiB) and declare `requires: ["psram"]`. Do not add
+   `local.toml` to git.
 4. **Code**: `#![no_std] #![no_main] #![forbid(unsafe_code)]`, modules split
    as plain logic (`index`, `text`, `config`, `recents`), device edge
    (`device`) and XPUI screens/views (`screen`, `views`). Declare
@@ -88,17 +89,20 @@ the root, tests and screenshots inside the plugin, one root `.github`).
 6. **Small and fast**: no `format!` (use `xpui::join!`), avoid 64-bit division
    and per-cell interactions (use `CellGrid`), keep images small, don't dither
    large areas, cache/reuse buffers, and handle allocation failure without
-   failing the screen (library hides Series or falls back to per-book reads).
+   failing the screen (library shows a storage/scan problem or falls back to
+   filename metadata).
    Heaps/stack must be a multiple of 256 B, at least peak + 10% and at most
    peak + 50% (measured by `dsn test --peaks`); `dsn check` enforces it.
    `dsn report --update-budget` writes the budget lines; `dsn check` fails when
    bytes grow past budget + slack.
-7. **Device access**: only through `xpui_dessen::system` (`dsn_fs_read_at`,
-   `dsn_fs_write`, `dsn_fs_app_dir`, `dsn_recents`, `dsn_text_input`,
-   `dsn_open_book`, network, clock, device info, etc.). Storage paths for card
-   data are absolute (`/.crosspoint/...`); app-local settings live in the app
-   folder from `dsn_fs_app_dir`. Ranged reads (`dsn_fs_read_at`) handle files
-   larger than RAM. Opening a book/other system screen ends the app.
+7. **Device access**: only through `xpui_dessen::system` (`dsn_fs_list`,
+   `dsn_fs_read_at`, `dsn_fs_write`, `dsn_fs_app_dir`, `dsn_recents`,
+   `dsn_text_input`, `dsn_open_book`, network, clock, device info, etc.).
+   Storage paths for card data are absolute (`/.crosspoint/...`); app-local
+   settings/cache live in the app folder from `dsn_fs_app_dir`. Ranged reads
+   (`dsn_fs_read_at`) handle files larger than RAM and are the only way to
+   probe file size (0 at/past EOF; there is no stat/mtime call). Opening a
+   book/other system screen ends the app.
 8. **Screen tests**: `tests/<app>.scenarios` with `app = <name>`, optional
    `manifest = app.json` when the app has `requires`, `standards = ...`, and
    walks covering every screen/state/key/touch/error/empty path. Use fabricated
@@ -167,20 +171,101 @@ a substitute for the human's hardware check.
   no clean/full refresh mode (`dsn_refresh` has no mode); an app cannot ask for
   a ghost-clearing refresh on unchanged firmware. Avoid persistent dithered
   fills (`Ink::Grey`): use white outlined chips/frames with bold text and solid
-  black only for focus/selection/active tabs. Large solid black cards can
-  still ghost; an app-only polish is a lighter selection indicator. Do not
-  rely on firmware changes — plugins must run on the existing Dessen runtime.
+  black only for focus/selection/active tabs. Do not rely on firmware changes
+  — plugins must run on the existing Dessen runtime.
+- **Library UI invariant — selections are solid black, never grey/dither:**
+  selected/active tabs and selected rows (including collapsed-group rows) in
+  `library/` must always use a solid `Ink::Black` RoundedRaff card/pill with
+  `Ink::White` text/icons. Never use grey or dithered backgrounds
+  (`Ink::Grey`/`Ink::LightGrey`, dot scrims, etc.) for selected tabs, selected
+  rows, or active states — they cause severe ghosting on e-ink. Unselected
+  tabs/rows stay paper/white with black text; headings and disabled/rest states
+  use white outlined chips/frames. This is a fixed product decision: do not
+  revert it in visual polish passes.
 - **Fonts:** dsn goldens render with FreeInk's real framebuffer and desktop
   fonts, which are ASCII-only; non-ASCII glyphs show as boxes in goldens while
   device fonts render them. Test accented folding/search behaviour in host
   unit tests, not by trusting golden text.
-- **ASCII/device data:** CrossPoint's library index (`/.crosspoint/library.idx`,
-  CLX1 v2/v4) is app-specific to `library/`; v4 is needed for Series. The
-  index stores each blob length in one byte (255-byte cap). Document such
-  format limits in the plugin README instead of working around them.
+- **No native library dependency:** `library/` no longer reads CrossPoint's
+  `/.crosspoint/library.idx` (CLX1 v2/v4) or relies on `buildLibraryIndex()` /
+  `library.dirty`. It scans the card and owns its catalogue/metadata itself;
+  `dsn_recents` is only for recently-opened pins (outside pins are kept).
+- **`dsn_fs_list` is one directory at a time:** returns newline-separated
+  basenames, with a trailing `/` on directories, and `DSN_ERR_TOO_BIG` if the
+  caller's buffer cannot hold the whole listing (no recursive/walk API). A
+  real 353-book card can have ~170 directories across `/books`; walking all of
+  them on every launch cost ~5 s on hardware even with a filled cache.
+- **Plugin-owned catalogue pattern (Library 0.2.x):** keep fixed 1,600 B book
+  slots in 8-slot shards (`cat-rec-<n>`, 12.8 KiB writes) plus a small
+  `catalog-meta` (count, next first-seen, sorted path-tree hash), cached u16
+  permutations (`cat-<tab>-<asc|desc>`) and group-start maps. On launch with
+  valid meta (and no rebuild marker) open the cache directly; do **not** walk
+  the card or scan shards. Rescan only on explicit **Refresh** (or when no
+  cache): walk sorted paths, compare the tree hash, reuse unchanged slots by
+  path hash (preserving metadata and `first_seen`), give new paths the next
+  `first_seen`, drop deleted paths. There is no mtime/stat API, so same-path
+  content replacement is not detected until cached files are removed.
+- **Rebuild safety:** stage new shards under temporary names (`cat-new-<n>`),
+  copy them over canonical shards, write meta last, and keep an app-folder
+  rebuild marker that is written before canonical order files are replaced
+  and deleted after meta is committed. A leftover marker invalidates the cache
+  on the next launch so a power loss mid-rebuild cannot be trusted.
+- **Fast recent pins/cache lookups:** recent pins are prepended from
+  `dsn_recents` without matching catalogue rows (a pinned book may also appear
+  under RECENTLY ADDED); do not scan catalogue shards for them on startup.
+  `cat-hashes` (sorted path hash + ordinal) remains for changed-Refresh old
+  slot reuse; when upgrading an older cache without it, it is built once.
+- **Memory budgeting for scan/cache apps:** heap peak includes the directory
+  listing buffer (48 KiB here), shard buffer (12.8 KiB), and EPUB OPF parser
+  buffers (fixed 16 KiB compressed + 32 KiB output + scratch). Too small a
+  heap made OPF extraction fail via fallible allocations and silently fall
+  back to filenames with no metadata — check `dsn test --peaks` and raise the
+  heap/`APP_MEM` rather than guessing. Firmware allows up to 4 MiB app memory
+  on PSRAM boards (`MAX_APP_MEMORY`); Library 0.3.0 uses 147,456 B heap,
+  `stack!(6400)`, `APP_MEM=327680` (320 KiB) with measured peaks ~125 KB heap /
+  ~5.3 KB stack (the 32 KiB XML inflation buffer is reused).
+  Keep heap/stack within peak+10%..+50% and update `Cargo.toml` budget with
+  `dsn report --update-budget`.
+- **EPUB metadata parsing:** read ZIP/OPF via `dsn_fs_read_at`; support stored
+  and deflated unencrypted entries with a compressed cap (16 KiB) and a fixed
+  bounded inflate output (32 KiB). Avoid
+  `miniz_oxide::decompress_to_vec_with_limit` (Vec growth doubles memory and
+  OOMs on large OPFs); use an exact-reserved output buffer and cap XML
+  attributes/EPUB3 collection candidates. Invalid/corrupt EPUBs should return
+  an error and fall back to filename metadata, never fail the screen.
+- **Loading/refresh UX in `tick`:** paint a loading state first, then return a
+  message from `tick()` to run the blocking scan/refresh; update a
+  `Popup::show()` progress message per shard to give the host refresh
+  boundaries. A filled cache must skip the loading/scan path entirely.
+- **Testing catalogue apps:** host-test pure slot/sort/group code with
+  `tests/unit` `#[path]` modules; generate tiny EPUB trees in Python for
+  fixtures (no native index). Include a stale-cache fixture to verify cached
+  startup, explicit Refresh, first-seen reuse, deleted/added paths. Changing a
+  toolbar button changes almost every golden (icon and background), so expect
+  many diffs; inspect representative PNG/diff files then `dsn test --update`.
+  `cargo clippy --all-targets` in `tests/unit` also lints the included `src`
+  modules: public `Result<_, ()>` APIs may need `allow(clippy::result_unit_err)`
+  and visibility changes can trigger dead-code warnings in the lib target.
+- **Format limits:** document caps in the plugin README instead of working
+  around them (slot path 511 B, metadata fields 255 B, series index 24 B,
+  65,535 u16 ordinals, 48 KiB directory listing buffer, OPF 16 KiB compressed /
+  32 KiB inflated).
 - **No destructive surprises:** Back on the root screen exits to Home; pickers,
   search and collapsed groups consume Back first where applicable. Long-press
   needs a touch hold/`DSN_EV_HELD`; scenario tests have no held-key event, so
   cover long-press with `@@Label` holds and emulator checks.
 - **Keep references out of git:** temporary checkouts/artifacts under `/tmp`
   are not deliverables; close/link real files in the repo.
+- **RoundedRaff in XPUI apps:** XPUI's standard `List` uses a light-grey
+  Lyra-style highlight and 16 px content inset, not RoundedRaff. Compose rows
+  with `.when_focused(look)` (same layout in both looks): 4 px extra content
+  inset (20 px margins), 20 px radius, 6 px gaps, 56 px min touch height, bold
+  title + small subtitle, focused solid black card with white text; headings
+  are uppercase small bold chips in a 2 px rounded-18 outline. See
+  `firmware/src/views.rs`; buttons and the device-picker `Modal` stay
+  host-themed.
+- **PSRAM floor:** XPUI `Modal` + `ScrollView` + wrapped text plus
+  network/JSON code measured ~85 KB of app memory in `firmware/`; non-PSRAM
+  boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app
+  cannot fit (both `library/` and `firmware/` do). `dsn report` lists the
+  supported boards.

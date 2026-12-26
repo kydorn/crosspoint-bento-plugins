@@ -1,0 +1,13 @@
+button 20,311 236x50 | Download Again
+text 20,445 344x34 | (192 bytes). Now flash it under
+text 20,261 420x34 | /firmware/crosspoint-9.8.7-x4pro.bin
+text 20,411 420x34 | /firmware/crosspoint-9.8.7-x4pro.bin
+text 45,319 186x34 | Download Again
+text 20,227 82x34 | Save to
+text 20,377 403x34 | Saved crosspoint-9.8.7-x4pro.bin to
+text 20,479 436x34 | Settings > General > SD Card Firmware
+text 20,177 101x34 | Size 6 KB
+text 58,16 70x34 | Stable
+text 20,513 90x34 | Update.
+text 20,127 146x34 | Version 9.8.7
+text 20,77 300x34 | crosspoint-9.8.7-x4pro.bin

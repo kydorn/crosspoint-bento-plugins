@@ -1,0 +1,9 @@
+button 20,277 166x50 | Download
+text 45,285 116x34 | Download
+text 20,343 387x34 | Download failed: network or HTTP
+text 20,227 357x34 | Save to /crosspoint-9.8.7-x4.bin
+text 20,177 101x34 | Size 4 KB
+text 58,16 70x34 | Stable
+text 20,127 146x34 | Version 9.8.7
+text 20,77 260x34 | crosspoint-9.8.7-x4.bin
+text 20,377 360x34 | error. Check Wi-Fi and try again.

@@ -1,0 +1,191 @@
+# Firmware Downloader: startup checks, device picker, folder edit, the three
+# channels, the Nightly changelog, downloads and their failure/cancel states.
+app = firmware
+manifest = app.json
+standards = taps actions
+sizes = 480x800
+
+# =========================================================== Startup =====
+
+walk startup fs=fixtures/storage net=fixtures/net expect="Versions checked." :
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+check button "Check Versions" is style=bordered
+check text "Xteink X4 / X3 (combined)" is shown
+check text "crosspoint-9.8.7-x4.bin" is shown
+check text "9.8.7" is shown
+check text "crosspoint-9.8.7rc02-x4.bin" is shown
+check text "9.8.7rc02" is shown
+check text "crosspoint-20261225-bc9d22c-x4.bin" is shown
+check text "9.8.7-dev+bc9d22c" is shown
+check not text "CHANGELOG" is shown
+
+walk startup-old-config fs=fixtures/app-x4pro net=fixtures/net expect="Versions checked." :
+check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check text "Xteink X4 Pro" is shown
+check text "/firmware" is shown
+check text "crosspoint-9.8.7-x4pro.bin" is shown
+check text "9.8.7" is shown
+
+walk startup-check-again fs=fixtures/storage net=fixtures/net expect="Versions checked." : @"Check Versions"
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+check text "crosspoint-9.8.7-x4.bin" is shown
+
+walk startup-exit fs=fixtures/storage net=fixtures/net : b
+
+walk root-keys-folder fs=fixtures/storage net=fixtures/net expect="/firmware" : n c type:firmware
+check text "/firmware" is shown
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+
+# ====================================================== Device picker =====
+
+walk device-picker-open fs=fixtures/storage net=fixtures/net expect="Device" : @Device
+check dialog "Device" is shown
+check text "Xteink X4 Pro" is shown
+check text "OnePage" is shown
+
+walk device-picker-select fs=fixtures/storage net=fixtures/net expect="Versions checked." : @Device @"Xteink X4 Pro"
+check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check text "Xteink X4 Pro" is shown
+check text "crosspoint-9.8.7-x4pro.bin" is shown
+check text "crosspoint-9.8.7rc02-x4pro.bin" is shown
+check dialog "Device" is missing
+
+walk device-picker-dismiss fs=fixtures/storage net=fixtures/net expect="Versions checked." : @Device b
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+check dialog "Device" is missing
+
+# ====================================================== Folder editing ====
+
+walk folder-valid fs=fixtures/storage net=fixtures/net expect="Versions checked." : @Folder type:firmware
+check text "/firmware" is shown
+check text "firmware" is missing
+
+walk folder-invalid-dotdot fs=fixtures/storage net=fixtures/net expect="Folder must not contain \"..\"." : @Folder type:../bad
+check text "/" is shown
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+
+walk folder-invalid-char fs=fixtures/storage net=fixtures/net expect="Folder has characters FAT does not" : @Folder type:bad?name
+check text "/" is shown
+
+walk folder-missing-download fs=fixtures/storage net=fixtures/net expect="Download folder /missing does not" : @Folder type:missing @Stable @"Download"
+check text "exist. Create it on the SD card or" is shown
+check text "change Folder." is shown
+check button "Download" is style=prominent
+check not button "Download Again" is shown
+
+# ========================================================== Channels ======
+
+walk stable-screen fs=fixtures/storage net=fixtures/net expect="crosspoint-9.8.7-x4.bin" : @Stable
+check bar "Stable" is pushed=yes
+check button "Stable" is role=back
+check text "crosspoint-9.8.7-x4.bin" is bold=yes
+check text "Version 9.8.7" is shown
+check text "Size 4 KB" is shown
+check text "Save to /crosspoint-9.8.7-x4.bin" is shown
+check button "Download" is style=prominent
+check not text "CHANGELOG" is shown
+check not button "Download Again" is shown
+
+walk stable-back fs=fixtures/storage net=fixtures/net expect="Firmware Downloader" : @Stable b
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+
+walk stable-back-arrow fs=fixtures/storage net=fixtures/net expect="Firmware Downloader" : @Stable @back
+check bar "Firmware Downloader" is pushed=no
+
+walk root-keys-stable fs=fixtures/storage net=fixtures/net expect="crosspoint-9.8.7-x4.bin" : n n c
+check bar "Stable" is pushed=yes
+check button "Download" is style=prominent
+
+walk rc-screen fs=fixtures/storage net=fixtures/net expect="crosspoint-9.8.7rc02-x4.bin" : @"Release candidate"
+check bar "Release candidate" is pushed=yes
+check text "crosspoint-9.8.7rc02-x4.bin" is bold=yes
+check text "Version 9.8.7rc02" is shown
+check text "Size 5 KB" is shown
+check text "Save to /crosspoint-9.8.7rc02-x4.bin" is shown
+check button "Download" is style=prominent
+check not text "CHANGELOG" is shown
+
+walk nightly-screen fs=fixtures/storage net=fixtures/net expect="crosspoint-20261225-bc9d22c-x4.bin" : @Nightly
+check bar "Nightly" is pushed=yes
+check text "crosspoint-20261225-bc9d22c-x4.bin" is bold=yes
+check text "Version 9.8.7-dev+bc9d22c" is shown
+check not text "Size" is shown
+check text "Save to /crosspoint-20261225-bc9d22c-x4.bin" is shown
+check button "Download" is style=prominent
+check text "CHANGELOG" is bold=yes font=small
+check text "feat: fabricated nightly item 0" is shown
+check text "bc9d22c6 · 2026-12-25 · Test Author 0" is shown
+check not text "nested must be ignored" is shown
+
+walk nightly-scroll fs=fixtures/storage net=fixtures/net expect="fix: fabricated nightly item 10 with a somewhat longer commit message" : @Nightly ^
+check text "fix: fabricated nightly item 10 with a somewhat longer commit message" is shown
+check text "aa00000a · 2026-12-24 · Test Author 10" is shown
+check not text "feat: fabricated nightly item 0" is shown
+
+# ========================================================= Downloads ======
+
+walk download-success fs=fixtures/storage net=fixtures/net expect="Saved crosspoint-9.8.7-x4.bin to" : @Stable @"Download"
+check bar "Stable" is pushed=yes
+check button "Download Again" is style=prominent
+check not button "Download" is shown
+check text "Saved crosspoint-9.8.7-x4.bin to" is shown
+check text "/crosspoint-9.8.7-x4.bin (128 bytes)." is shown
+check text "Now flash it under Settings > General" is shown
+check text "> SD Card Firmware Update." is shown
+
+walk download-old-config fs=fixtures/app-x4pro net=fixtures/net expect="Saved crosspoint-9.8.7-x4pro.bin to" : @Stable @"Download"
+check bar "Stable" is pushed=yes
+check button "Download Again" is style=prominent
+check text "Saved crosspoint-9.8.7-x4pro.bin to" is shown
+check text "/firmware/crosspoint-9.8.7-x4pro.bin" is shown
+check text "(192 bytes). Now flash it under" is shown
+check text "Settings > General > SD Card Firmware" is shown
+check text "Update." is shown
+
+walk download-stable-again fs=fixtures/storage net=fixtures/net expect="Saved crosspoint-9.8.7-x4.bin to" : @Stable @"Download" @"Download Again"
+check button "Download Again" is style=prominent
+check text "Saved crosspoint-9.8.7-x4.bin to" is shown
+
+walk download-failure fs=fixtures/storage net=fixtures/net-fail expect="Download failed: network or HTTP" : @Stable @"Download"
+check button "Download" is style=prominent
+check not button "Download Again" is shown
+check text "Download failed: network or HTTP" is shown
+check text "error. Check Wi-Fi and try again." is shown
+
+walk nightly-download fs=fixtures/storage net=fixtures/net expect="Saved" : @Nightly @"Download"
+check button "Download Again" is style=prominent
+check text "(160 bytes). Now flash it under" is shown
+check text "Settings > General > SD Card Firmware" is shown
+check text "Update." is shown
+
+walk stall-cancel fs=fixtures/storage net=fixtures/net expect="Firmware Downloader" : @"Release candidate" @"Download" b
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+
+# ================================================== Unavailable / errors ==
+
+walk rc-disabled-nightly-unavailable fs=fixtures/storage net=fixtures/net-unavailable expect="No release candidate is available right now." :
+check text "crosspoint-9.8.7-x4.bin" is shown
+check text "No release candidate is available right now." is shown
+check text "Nightly info unavailable right now." is shown
+
+walk rc-disabled-screen fs=fixtures/storage net=fixtures/net-unavailable expect="No release candidate is available right" : @"Release candidate"
+check bar "Release candidate" is pushed=yes
+check text "No release candidate is available right" is shown
+check text "now." is shown
+check not button "Download" is shown
+
+walk nightly-unavailable-screen fs=fixtures/storage net=fixtures/net-unavailable expect="Nightly info unavailable right now." : @Nightly
+check bar "Nightly" is pushed=yes
+check text "Nightly info unavailable right now." is shown
+check not button "Download" is shown
+
+walk check-errors fs=fixtures/storage net=fixtures/net-error expect="Could not check versions." :
+check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+check text "Could not check: invalid response." is shown
+check text "Could not check: network or HTTP error." is shown
+check not text "crosspoint-9.8.7-x4.bin" is shown
+
+walk stable-error-screen fs=fixtures/storage net=fixtures/net-error expect="Could not check: invalid response." : @Stable
+check bar "Stable" is pushed=yes
+check text "Could not check: invalid response." is shown
+check not button "Download" is shown

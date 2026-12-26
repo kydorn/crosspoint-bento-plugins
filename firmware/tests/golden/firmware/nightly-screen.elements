@@ -1,0 +1,24 @@
+button 20,261 166x50 | Download
+text 20,211 431x34 | /crosspoint-20261225-bc9d22c-x4.bin
+text 32,334 78x18 | CHANGELOG
+text 45,269 116x34 | Download
+text 58,16 81x34 | Nightly
+text 20,177 82x34 | Save to
+text 20,127 305x34 | Version 9.8.7-dev+bc9d22c
+text 20,443 230x18 | aa000001 · 2026-12-24 · Test Author 1
+text 20,497 230x18 | aa000002 · 2026-12-24 · Test Author 2
+text 20,551 230x18 | aa000003 · 2026-12-24 · Test Author 3
+text 20,605 230x18 | aa000004 · 2026-12-24 · Test Author 4
+text 20,659 230x18 | aa000005 · 2026-12-24 · Test Author 5
+text 20,713 230x18 | aa000006 · 2026-12-24 · Test Author 6
+text 20,767 230x18 | aa000007 · 2026-12-24 · Test Author 7
+text 20,389 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
+text 20,77 422x34 | crosspoint-20261225-bc9d22c-x4.bin
+text 20,371 174x18 | feat: fabricated nightly item 0
+text 20,425 417x18 | fix: fabricated nightly item 1 with a somewhat longer commit message
+text 20,479 417x18 | fix: fabricated nightly item 2 with a somewhat longer commit message
+text 20,533 417x18 | fix: fabricated nightly item 3 with a somewhat longer commit message
+text 20,587 417x18 | fix: fabricated nightly item 4 with a somewhat longer commit message
+text 20,641 417x18 | fix: fabricated nightly item 5 with a somewhat longer commit message
+text 20,695 417x18 | fix: fabricated nightly item 6 with a somewhat longer commit message
+text 20,749 417x18 | fix: fabricated nightly item 7 with a somewhat longer commit message
