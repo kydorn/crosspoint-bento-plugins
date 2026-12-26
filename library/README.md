@@ -24,10 +24,10 @@ in more than one Recent section.
 
 ## Demo
 
-[![Library 0.4.0 use-case demo](screenshots/r6-usecases-poster.png)](screenshots/r6-usecases.mp4)
+https://github.com/user-attachments/assets/37dca141-01f0-4587-8352-654f508454c8
 
-[Watch the Library 0.4.0 use-case demo](screenshots/r6-usecases.mp4) (93 s MP4,
-1080p, silent) — a real `eink-qemu` walkthrough of cached launch, the book
+[Download the Library 0.4.0 use-case demo](screenshots/r6-usecases.mp4) (93 s
+MP4, 1080p, silent) — a real `eink-qemu` walkthrough of cached launch, the book
 action sheet, Read/Continue handoff, Pin/Unpin with `PINNED` persistence, safe
 delete, tabs and long-press Groups <-> Books, Back behavior, and search to
 action sheet.
@@ -353,7 +353,7 @@ books never fail a scan.
 
 `screenshots/` stores only the latest release QA run: selected current goldens,
 X4 Pro emulator captures (`r6-*.png`) and the 0.4.0 use-case demo
-(`r6-usecases.mp4`, poster `r6-usecases-poster.png`); old-version screenshot
+(`r6-usecases.mp4`); old-version screenshot
 folders/files are not kept. The canonical state goldens are in `tests/golden/library/`
 (ASCII-only desktop test font; accented fold/search behaviour is covered by
 host unit tests).
