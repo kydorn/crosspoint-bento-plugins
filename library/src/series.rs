@@ -12,7 +12,7 @@ use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
 use crate::catalog::{MAX_FIELD_BYTES, MAX_INDEX_BYTES};
 
 const BLOCK_BYTES: usize = 16 * 1024;
-const MAX_ZIP_COMPRESSED: u32 = 16 * 1024;
+const MAX_ZIP_COMPRESSED: u32 = 32 * 1024;
 const MAX_XML_OUTPUT: usize = 32 * 1024;
 
 /// A ranged read over one file: up to `out.len()` bytes from `offset`, the
@@ -1249,6 +1249,123 @@ mod tests {
         let mut cut = base.clone();
         cut.truncate(base.len() / 2);
         assert_eq!(extract_epub_metadata(&Slice(&cut)), Err(()));
+    }
+
+    fn zip_epub(opf: &[u8], deflate: bool) -> Vec<u8> {
+        let container: &[u8] =
+            b"<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>";
+        let body: Vec<u8> = if deflate {
+            miniz_oxide::deflate::compress_to_vec(opf, 6)
+        } else {
+            opf.to_vec()
+        };
+        let method: u16 = if deflate { 8 } else { 0 };
+        let mut out = Vec::new();
+        let mut offsets = [0u32; 2];
+        let entries: [(&[u8], &[u8], u32, u32, u16); 2] = [
+            (
+                b"META-INF/container.xml",
+                container,
+                container.len() as u32,
+                container.len() as u32,
+                0,
+            ),
+            (
+                b"content.opf",
+                &body,
+                opf.len() as u32,
+                body.len() as u32,
+                method,
+            ),
+        ];
+        for (i, (name, data, plain, compressed, method)) in entries.iter().enumerate() {
+            offsets[i] = out.len() as u32;
+            out.extend_from_slice(b"PK\x03\x04");
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&method.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&compressed.to_le_bytes());
+            out.extend_from_slice(&plain.to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name);
+            out.extend_from_slice(data);
+        }
+        let cd_offset = out.len() as u32;
+        for (i, (name, _data, plain, compressed, method)) in entries.iter().enumerate() {
+            out.extend_from_slice(b"PK\x01\x02");
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&method.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&compressed.to_le_bytes());
+            out.extend_from_slice(&plain.to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&offsets[i].to_le_bytes());
+            out.extend_from_slice(name);
+        }
+        let cd_size = out.len() as u32 - cd_offset;
+        out.extend_from_slice(b"PK\x05\x06");
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    fn big_opf(extra: usize) -> Vec<u8> {
+        let mut opf = b"<package><metadata>\
+            <dc:title>Large OPF Book</dc:title>\
+            <dc:creator>Rowan Hale</dc:creator>\
+            <meta name=\"calibre:series\" content=\"Large Series\"/>\
+            <meta name=\"calibre:series_index\" content=\"2\"/>"
+            .to_vec();
+        opf.extend_from_slice(b"<!-- ");
+        let mut state = 0x1234_5678u32;
+        while opf.len() < extra {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            for shift in (0..8).step_by(2) {
+                opf.push(b'a' + ((state >> shift) & 0x0f) as u8);
+            }
+        }
+        opf.extend_from_slice(b" --></metadata></package>");
+        opf
+    }
+
+    #[test]
+    fn large_opf_entries_read_metadata_within_the_32k_output_cap() {
+        let stored_opf = big_opf(24 * 1024);
+        let stored = zip_epub(&stored_opf, false);
+        let (meta, size) = extract_epub_metadata(&Slice(&stored)).unwrap();
+        assert_eq!(size as usize, stored.len());
+        assert_eq!(meta.title, "Large OPF Book");
+        assert_eq!(meta.author, "Rowan Hale");
+        assert_eq!(meta.series, "Large Series");
+        assert_eq!(meta.series_index, "2");
+
+        let deflated_opf = big_opf(48 * 1024);
+        let compressed = miniz_oxide::deflate::compress_to_vec(&deflated_opf, 6);
+        assert!(compressed.len() > 16 * 1024 && compressed.len() <= 32 * 1024);
+        let deflated = zip_epub(&deflated_opf, true);
+        let (meta, _) = extract_epub_metadata(&Slice(&deflated)).unwrap();
+        assert_eq!(meta.title, "Large OPF Book");
+        assert_eq!(meta.series, "Large Series");
     }
 
     #[test]

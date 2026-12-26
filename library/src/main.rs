@@ -34,7 +34,7 @@ mod views;
 use xpui::{App, SelectionStyle};
 
 xpui_dessen::heap!(config::APP_HEAP_BYTES);
-xpui_dessen::stack!(6400);
+xpui_dessen::stack!(8192);
 
 fn app() -> App {
     App::new(screen::Library::new()).selection_style(SelectionStyle::none())

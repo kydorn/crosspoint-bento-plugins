@@ -910,7 +910,6 @@ impl Catalog {
                 return Err(());
             }
             let _ = self.delete_suffix(&new_suffix[..new_len]);
-            progress(RefreshPhase::Saving, shard, shard_index);
         }
         if old_shards > u32::from(shard_index) {
             for shard in shard_index..old_shards as u16 {

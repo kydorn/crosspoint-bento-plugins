@@ -2,9 +2,9 @@
 # without compressed instructions, DVM_RVC=0, the default; RV32IMC,
 # riscv32imc-unknown-none-elf here and in rust-toolchain.toml, is about a
 # quarter smaller but needs a VM built with DVM_RVC=1), linked by
-# dessen's link script. The link fails past APP_MEM; it is 320 KiB here because
+# dessen's link script. The link fails past APP_MEM; it is 352 KiB here because
 # the manifest requires PSRAM (non-PSRAM boards, whose ceiling is 61,440 B, are
-# excluded by the runtime) and the catalogue scan/sort needs its 144 KiB heap
+# excluded by the runtime) and the catalogue scan/sort needs its 160 KiB heap
 # alongside the image and reserved stack.
 #
 # Building against local checkouts of xpui, xpui-backends or dessen: put a
@@ -18,7 +18,7 @@ target = "riscv32im-unknown-none-elf"
 [target.riscv32im-unknown-none-elf]
 rustflags = [
     "-C", "link-arg=-Tdessen.ld",
-    "-C", "link-arg=--defsym=APP_MEM=327680",
+    "-C", "link-arg=--defsym=APP_MEM=360448",
     "-C", "link-arg=--defsym=APP_STACK=8192",
     # XPUI reaches its host by name, not through a vtable, so an app links
     # only the drawing it uses.

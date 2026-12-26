@@ -54,7 +54,7 @@ is a normal plugin, not a home screen launcher (`home` is absent).
 
 Requires firmware with the dessen runtime and plugins enabled, and PSRAM
 (`"requires": ["psram"]`; the release image is about 164 KB and its heap is
-144 KiB).
+160 KiB).
 
 ## Catalogue and rescan
 
@@ -66,8 +66,11 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
   (matching the firmware's library file filter).
 - **Metadata and size:** EPUB title/author/series come from the OPF document
   inside the ZIP (`dc:title`, `dc:creator`, `calibre:series[_index]`, and EPUB 3
-  `belongs-to-collection` / `collection-type=series` / `group-position`). The
-  reader uses `dsn_fs_read_at` and bounded deflate into a fixed 32 KiB buffer
+  `belongs-to-collection` / `collection-type=series` / `group-position`). When
+  the EPUB has no series, the sibling `metadata.opf` sidecar in the same book
+  folder (Calibre/BookOrbit) supplies series and volume; embedded series wins
+  when present. The reader uses `dsn_fs_read_at` and bounded deflate into a
+  fixed 32 KiB buffer
   (the XML buffer is reused between `container.xml` and the OPF); no whole book
   is loaded. Metadata fields are clamped while parsing. The host has no stat
   call, so the same extraction discovers the file length with a 16 KiB block
@@ -95,7 +98,8 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
     at 32 paths and 16 KiB; only validated library book file paths are kept.
   - `deleted`: plugin-deleted path tombstones (32 paths / 16 KiB) that hide
     stale firmware recent entries for files the plugin deleted.
-- **Cache and rescan:** the v1 cache format (`CAT1`) is unchanged. Startup
+- **Cache and rescan:** the cache format is v3 (`CAT3`; older v1/v2 caches
+  invalidate once and rebuild so sidecar and large-OPF metadata are picked up). Startup
   requires a valid `catalog-meta` and no rebuild marker, and validates the
   orders and group map it loads (exact length and complete content); Refresh
   validates every order, group map and `cat-hashes` file (length and content)
@@ -261,7 +265,7 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
 ## Layout and code
 
 ```
-src/main.rs      heap!(147,456) / stack!(6400) and the XPUI app entry
+src/main.rs      heap!(163,840) / stack!(8192) and the XPUI app entry
 src/text.rs      fold(), search matching, headings, series group keys
 src/config.rs    app-local settings: visible mask, active tab, directions, collapsed
 src/catalog.rs   fixed book slots, catalogue meta, folded-key orders, groups,
@@ -293,7 +297,8 @@ variants (`recent-full`, `recent-extra`, `recent-added-only`,
 `recent-meta-off`), persisted settings (`config-series`, `config-collapsed`,
 `config-meta-author`, `config-v2-fallback`), `pinned` (persisted `app/pins`
 plus a recent row), `stale-recent` (deleted-path tombstone over a stale
-firmware recent entry), `no-books`, `damaged-books` (corrupt EPUB fallback),
+firmware recent entry), `deep-stack` (12 books at depth 3 for cold-scan
+progress/stack headroom), `no-books`, `damaged-books` (corrupt EPUB fallback),
 `rescan` (full valid stale cache over a changed tree), `rescan-unchanged`
 (matching cache for cached startup + unchanged Refresh), `recover-cache`
 (corrupt cached permutation auto-rescan), `listing-too-big` (root listing over
@@ -323,17 +328,17 @@ cargo clippy --release --target riscv32im-unknown-none-elf -- -D warnings
 cargo clippy --release --target riscv32im-unknown-none-elf --features inspect -- -D warnings
 ```
 
-Last measured (0.4.0): release `app.bin` 168,036 B (card 168,386 B with
-manifest); code 162,488 B; constants 5,544 B; data 4 B; zeroed 147,816 B (heap
-147,472 B declared as `heap!(147,456)`); stack 6,408 B (`stack!(6400)`); asks
-322,272 B (link ceiling `APP_MEM=327680`, 320 KiB; PSRAM boards allow up to
-4 MiB). Peaks: 125,224 B heap and 5,476 B stack (both 17% over peak). `dsn
-check` reports 0 problems/warnings, 160 screen walk runs (148 golden-size
-walks / 104 golden screens) pass, and 25 host unit tests pass.
+Last measured: release `app.bin` 169,536 B (card 169,886 B with manifest);
+code 163,976 B; constants 5,556 B; data 4 B; zeroed 164,200 B (heap 163,856 B
+declared as `heap!(163,840)`); stack 8,200 B (`stack!(8192)`); asks 341,936 B
+(link ceiling `APP_MEM=360448`, 352 KiB; PSRAM boards allow up to 4 MiB).
+Peaks: 141,608 B heap and 6,668 B stack (15% and 22% over peak). `dsn check`
+reports 0 problems/warnings, 162 screen walks pass, and 27 host unit tests
+pass.
 
 The catalogue keeps memory bounded by storing fixed fields in shards and never
 loading whole files: a scan holds the 48 KiB directory-listing buffer, a 12.8
-KiB shard buffer and the EPUB parser's bounded 16 KiB compressed + 32 KiB XML
+KiB shard buffer and the EPUB parser's bounded 32 KiB compressed + 32 KiB XML
 buffers (inflate reuses the XML buffer instead of a second 32 KiB allocation;
 the integrated size probe reuses one 16 KiB block). Each sort order uses
 compact key arrays one order at a time plus the 12.8 KiB rebuild slot cache and
@@ -393,7 +398,9 @@ ghosting.
   largest screen fixture is 120 books). Oversized refresh attempts fail with
   the scan problem rather than crashing.
 - OPF metadata extraction handles ZIP stored/deflated unencrypted entries with
-  compressed size ≤16 KiB and decompressed OPF ≤32 KiB; metadata fields are
+  compressed size ≤32 KiB and reads the first 32 KiB of decompressed XML
+  (enough for title/author/series in large OPFs); sibling `metadata.opf`
+  sidecars are read up to the same 32 KiB XML cap; metadata fields are
   clamped while parsing and capped at 255 UTF-8 bytes (series index 24, path
   511). EPUB paths must fit the 511-byte card path limit.
 - No mtime/stat call: file sizes are discovered during metadata extraction and

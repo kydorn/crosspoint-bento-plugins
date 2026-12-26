@@ -23,8 +23,8 @@ pub const MAX_FIELD_BYTES: usize = 255;
 pub const MAX_INDEX_BYTES: usize = 24;
 const MAX_KEY_BYTES: usize = 256;
 
-const META_MAGIC: &[u8; 4] = b"CAT2";
-const META_VERSION: u8 = 2;
+const META_MAGIC: &[u8; 4] = b"CAT3";
+const META_VERSION: u8 = 3;
 const PATH_OFF: usize = 32;
 const NAME_OFF: usize = PATH_OFF + MAX_PATH_BYTES;
 const TITLE_OFF: usize = NAME_OFF + MAX_FIELD_BYTES;

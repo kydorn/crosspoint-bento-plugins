@@ -1,3 +1,4 @@
+deep-stack-cold deep-stack-cold waiting
 recent recent waiting
 recent-toggle recent-toggle waiting
 recent-toggle-back recent waiting
@@ -76,6 +77,7 @@ metadata-off-series metadata-off-series waiting
 metadata-off-series-desc metadata-off-series-desc waiting
 metadata-off-author metadata-off-author waiting
 metadata-off-search metadata-off-search waiting
+sidecar-series-view sidecar-series-view waiting
 v2-root v2-root waiting
 v2-title v2-title waiting
 v2-title-end v2-title-end waiting

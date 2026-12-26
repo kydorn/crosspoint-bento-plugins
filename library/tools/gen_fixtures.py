@@ -301,8 +301,8 @@ def encode_slot(path, first_seen=0, title="", author="", series="", index="",
 
 def encode_meta(book_count, next_first_seen, tree_hash_value):
     meta = bytearray(32)
-    meta[0:4] = b"CAT2"
-    meta[4] = 2
+    meta[0:4] = b"CAT3"
+    meta[4] = 3
     meta[8:10] = book_count.to_bytes(2, "little")
     meta[12:16] = next_first_seen.to_bytes(4, "little")
     meta[16:24] = tree_hash_value.to_bytes(8, "little")
@@ -523,6 +523,16 @@ def main():
     write_fixture("metadata-off", meta_off)
 
     write_sidecar_fixture()
+
+    # Depth-3 cold scan with enough books for progress-shard popup updates
+    # inside the walk recursion: guards the app stack headroom.
+    write_fixture(
+        "deep-stack",
+        [
+            Book(f"book-{i:02d}.epub", f"Deep Book {i:02d}", "Rowan Hale", "", "", "/Deep/Author/Series")
+            for i in range(1, 13)
+        ],
+    )
 
     # Recently opened books (desktop runner shelf fixture: progress 0..100 =
     # opened, in newest-read-first order; -1 = added only).

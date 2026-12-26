@@ -2,6 +2,26 @@
 
 ## 0.4.0
 
+- **Sidecar series metadata:** EPUBs without embedded series now fall back to
+  the sibling `metadata.opf` in the same book folder (Calibre/BookOrbit),
+  filling series and volume index while embedded series still wins when
+  present. The catalogue cache format is bumped to v2 (`CAT2`) so existing
+  v1 caches invalidate once and rebuild with the sidecar metadata. Adds the
+  fabricated `sidecar-series` fixture and Series walk plus a host sidecar
+  parser test.
+- **Large-OPF metadata fix:** raised the ZIP OPF compressed cap to 32 KiB
+  (decompressed XML stays bounded at 32 KiB, which covers title/author/series
+  in large metadata blocks) so books such as *Awakening* (stored 17.7 KiB OPF)
+  and *Lord of Mysteries* (18.7 KiB compressed / 317 KiB OPF) extract their
+  metadata instead of falling back to filename metadata. Heap raised to 160 KiB
+  (`APP_MEM=352 KiB`) for the larger compressed buffer; cache format bumped to
+  v3 (`CAT3`) so existing caches rebuild once. Added a host large-OPF test.
+- **Cold-scan loading progress stack fix:** progress-popup updates called from
+  inside the directory-walk recursion overflowed `stack!(6400)` for depth-3
+  card paths (measured 6,668 B peak), clearing the progress indicator and
+  hanging the scan. Raised the app stack to `stack!(8192)` (23% over the
+  measured depth-3 peak) and added the `deep-stack` 12-book depth-3 cold-scan
+  fixture/walk; verified the full 360-book cold scan completes in `eink-qemu`.
 - **Book action sheet instead of scroll-misfire opening:** tapping any normal
   book row (Recent/PINNED/recents, Title/Author/Series rows and search results)
   now opens a compact RoundedRaff sheet over the page instead of immediately
