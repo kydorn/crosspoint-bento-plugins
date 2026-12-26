@@ -23,16 +23,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
+        with:
+          app: library
 
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: library
     steps:
       - uses: actions/checkout@v4
       - run: cargo fmt --check
       - run: cargo clippy --release -- -D warnings
       - run: cargo clippy --release --features inspect -- -D warnings
       - run: cargo clippy --all-targets -- -D warnings
-        working-directory: tests/unit
+        working-directory: library/tests/unit
       - run: cargo test
-        working-directory: tests/unit
+        working-directory: library/tests/unit

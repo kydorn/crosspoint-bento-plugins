@@ -22,15 +22,17 @@ jobs:
           fetch-depth: 0 # the tags and history dsn changelog reads
       - name: The tag is the app's version
         run: |
-          version=$(jq -r .version app.json)
+          version=$(jq -r .version library/app.json)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, app.json $version" >&2; exit 1; }
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
+        with:
+          app: library
       - name: The card folder
         run: |
-          app=$(ls build/plugin)
-          (cd build/plugin && zip -qr "$GITHUB_WORKSPACE/$app-$GITHUB_REF_NAME.zip" "$app")
+          app=$(ls library/build/plugin)
+          (cd library/build/plugin && zip -qr "$GITHUB_WORKSPACE/$app-$GITHUB_REF_NAME.zip" "$app")
           echo "APP_ZIP=$app-$GITHUB_REF_NAME.zip" >> "$GITHUB_ENV"
-      - run: dsn changelog --to "$GITHUB_REF_NAME" --release-notes > "$RUNNER_TEMP/notes.md"
+      - run: dsn changelog --app library --to "$GITHUB_REF_NAME" --release-notes > "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }} # to read who wrote the commits
       - run: gh release create "$GITHUB_REF_NAME" "$APP_ZIP" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
