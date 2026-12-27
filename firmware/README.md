@@ -21,7 +21,7 @@ when the hardware cannot be identified uniquely (see below).
 
 ## Demo
 
-https://github.com/user-attachments/assets/6fa07474-5c16-4966-9504-1b6359c980ba
+https://github.com/user-attachments/assets/91b1ab45-e29b-454a-be5b-9ce34bd4bd0d
 
 [Download the Firmware Downloader 0.2.0 use-case demo](screenshots/firmware-0.2.0-usecases.mp4)
 (68 s MP4, 1080p, silent) — a real `eink-qemu` walkthrough of auto-detected
@@ -83,7 +83,8 @@ A **Back** pressed while `dsn_fetch_to_sd` is running cancels the transfer
 arrives as a normal Back when the app waits again, so it pops the channel
 screen to the root. The screen also sets `Download cancelled. No file was
 saved.` for cancels that do not arrive as Back this way. Back on the root
-screen leaves the app; Back on a channel screen (key or top-left arrow) pops
+screen leaves the app; the top-left arrow in the title bar does the same
+(matching Library), and Back on a channel screen (key or top-left arrow) pops
 it.
 
 ## Screenshots
@@ -139,8 +140,8 @@ crosspointreader.com responses:
   ScrollView, wrapped Text, custom rows and heading) measured about 46 KB of
   app memory on its own, leaving less than the Wi-Fi/network/JSON/config code,
   the nightly changelog heap and summary from the 61,440 B non-PSRAM ceiling.
-  This app therefore asks for 94,576 B (12,288 B heap, 2,560 B stack; measured
-  peaks 9,472 B / 2,312 B plus room for a full live nightly summary) and
+  This app therefore asks for 94,528 B (12,288 B heap, 2,816 B stack; measured
+  peaks 9,472 B / 2,344 B plus room for a full live nightly summary) and
   declares `requires: ["psram"]`. If a non-PSRAM build becomes a hard
   requirement, the UI would need to drop required XPUI components or custom
   drawing would be required.

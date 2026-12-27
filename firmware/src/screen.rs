@@ -275,13 +275,8 @@ impl Screen for Firmware {
             ]
             .padding(CONTENT_INSET),
         );
-        let detail = if self.config.device.is_empty() {
-            ""
-        } else {
-            config::device_short(&self.config.device)
-        };
         let screen = NavigationScreen::new(content)
-            .detail(detail)
+            .back_button(true)
             .hint(self.hint.as_str());
         if self.picker_open {
             let current = config::device_index(&self.config.device).unwrap_or(0);

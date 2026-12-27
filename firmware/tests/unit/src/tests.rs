@@ -65,7 +65,6 @@ fn device_list_has_all_site_ids_and_labels() {
     );
     for device in &DEVICES {
         assert!(!device.label.is_empty());
-        assert!(!device.short.is_empty());
         assert_eq!(
             device_index(device.id).map(|i| DEVICES[i].id),
             Some(device.id)
@@ -75,7 +74,6 @@ fn device_list_has_all_site_ids_and_labels() {
         DEVICES[device_index("x4pro").unwrap()].label,
         "Xteink X4 Pro"
     );
-    assert_eq!(device_short("x4pro"), "X4 Pro");
     assert!(device_index("x5").is_none());
     assert_eq!(Config::default().device, "x4");
     assert_eq!(Config::default().dest_dir, "/");

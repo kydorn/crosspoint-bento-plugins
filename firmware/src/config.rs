@@ -11,61 +11,50 @@ use crate::json::{JsonError, Parser, SliceRead};
 pub struct Device {
     pub id: &'static str,
     pub label: &'static str,
-    pub short: &'static str,
 }
 
 /// The device ids accepted by crosspointreader.com's `?device=` endpoints,
-/// with the labels shown in the picker and the root bar.
+/// with the labels shown in the picker.
 pub const DEVICES: [Device; 10] = [
     Device {
         id: "x4",
         label: "Xteink X4 / X3 (combined)",
-        short: "X4 / X3",
     },
     Device {
         id: "x4pro",
         label: "Xteink X4 Pro",
-        short: "X4 Pro",
     },
     Device {
         id: "x4c",
         label: "Xteink X4 Classic",
-        short: "X4 Classic",
     },
     Device {
         id: "sticky",
         label: "Sticky (reTerminal)",
-        short: "Sticky",
     },
     Device {
         id: "papermono",
         label: "M5Paper Mono",
-        short: "M5Paper",
     },
     Device {
         id: "metalio",
         label: "Metalio E-Ink 4",
-        short: "Metalio",
     },
     Device {
         id: "eego_a4",
         label: "EEGO A4",
-        short: "EEGO A4",
     },
     Device {
         id: "picco",
         label: "BOOX Picco",
-        short: "Picco",
     },
     Device {
         id: "ws397",
         label: "Waveshare 3.97 E-Paper",
-        short: "WS397",
     },
     Device {
         id: "onepage",
         label: "OnePage",
-        short: "OnePage",
     },
 ];
 
@@ -151,13 +140,6 @@ pub fn detect_device(hw: &Hardware) -> Option<&'static str> {
 
 pub fn device_index(id: &str) -> Option<usize> {
     DEVICES.iter().position(|device| device.id == id)
-}
-
-pub fn device_short(id: &str) -> &'static str {
-    DEVICES
-        .iter()
-        .find(|device| device.id == id)
-        .map_or(DEVICES[0].short, |device| device.short)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

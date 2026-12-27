@@ -2,6 +2,7 @@ startup startup waiting
 startup-old-config startup-old-config waiting
 startup-check-again startup-check-again waiting
 startup-exit startup [exit 0]
+root-back-arrow startup [exit 0]
 root-keys-folder startup-old-config waiting
 device-picker-open device-picker-open waiting
 device-picker-select startup waiting

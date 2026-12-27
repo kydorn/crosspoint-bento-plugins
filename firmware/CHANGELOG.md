@@ -14,6 +14,9 @@
   `/api/build/latest` (capped at 4 KiB) and displays it above the CHANGELOG
   heading on the Nightly screen. Heap raised to 12,288 B for a full live
   summary; budgets updated.
+- **Root back arrow:** the root title bar now shows the same top-left back
+  arrow as Library; tapping it leaves the plugin to Plugins (plain Back still
+  exits too). Raised the stack to 2,816 B for the bar's back-arrow path.
 - **Demo video:** added the 68 s 1080p `eink-qemu` use-case walkthrough to
   `README.md` (inline GitHub attachment plus
   `screenshots/firmware-0.2.0-usecases.mp4`).

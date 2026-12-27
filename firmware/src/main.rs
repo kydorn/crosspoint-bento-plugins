@@ -26,11 +26,11 @@ mod views;
 use xpui::App;
 
 // Measured on the VM (`dsn test --peaks`: every walk, key and tap): heap
-// 9,472 B and stack 2,312 B at most. The heap also has room for a full live
+// 9,472 B and stack 2,344 B at most. The heap also has room for a full live
 // Nightly summary (~600 B) beyond the short test fixture; each keeps 10-50 %
 // headroom over the measured peak, rounded up to a multiple of 256 bytes.
 xpui_dessen::heap!(12288);
-xpui_dessen::stack!(2560);
+xpui_dessen::stack!(2816);
 
 fn app() -> App {
     App::new(screen::Firmware::new())

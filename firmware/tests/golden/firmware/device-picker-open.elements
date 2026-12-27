@@ -9,7 +9,7 @@ text 275,88 165x34 | Choose device
 text 40,88 76x34 | Device
 text 62,177 76x34 | Device
 text 74,466 97x34 | EEGO A4
-text 16,16 252x34 | Firmware Downloader
+text 58,16 252x34 | Firmware Downloader
 text 40,150 72x34 | Folder
 text 74,386 176x34 | M5Paper Mono
 text 74,426 168x34 | Metalio E-Ink 4

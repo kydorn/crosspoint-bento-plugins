@@ -9,7 +9,8 @@ sizes = 480x800
 # =========================================================== Startup =====
 
 walk startup fs=fixtures/storage net=fixtures/net expect="Versions checked." :
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
+check button "Firmware Downloader" is role=back
 check button "Check Versions" is style=bordered
 check not text "Device" is shown
 check text "crosspoint-9.8.7-x4pro.bin" is shown
@@ -21,26 +22,29 @@ check text "9.8.7-dev+bc9d22c" is shown
 check not text "CHANGELOG" is shown
 
 walk startup-old-config fs=fixtures/app-x4pro net=fixtures/net expect="Versions checked." :
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 check not text "Device" is shown
 check text "/firmware" is shown
 check text "crosspoint-9.8.7-x4pro.bin" is shown
 check text "9.8.7" is shown
 
 walk startup-check-again fs=fixtures/storage net=fixtures/net expect="Versions checked." : @"Check Versions"
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 check text "crosspoint-9.8.7-x4pro.bin" is shown
 
 walk startup-exit fs=fixtures/storage net=fixtures/net : b
 
+walk root-back-arrow fs=fixtures/storage net=fixtures/net : @back
+
 walk root-keys-folder fs=fixtures/storage net=fixtures/net expect="/firmware" : c type:firmware
 check text "/firmware" is shown
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 
 # ================================================= Auto-detect / fallback ==
 
 walk auto-detect fs=empty net=fixtures/net sizes=528x792 board=buttons expect="Versions checked." :
-check bar "Firmware Downloader" is pushed=no detail="X4 / X3"
+check bar "Firmware Downloader" is pushed=yes
+check button "Firmware Downloader" is role=back
 check not text "Device" is shown
 check not text "Choose device" is shown
 check text "crosspoint-9.8.7-x4.bin" is shown
@@ -53,14 +57,14 @@ check text "Xteink X4 Pro" is shown
 check text "OnePage" is shown
 
 walk device-picker-select fs=empty net=fixtures/net expect="Versions checked." : @Device @"Xteink X4 Pro"
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 check not text "Device" is shown
 check text "crosspoint-9.8.7-x4pro.bin" is shown
 check text "crosspoint-9.8.7rc02-x4pro.bin" is shown
 check dialog "Device" is missing
 
 walk device-picker-dismiss fs=empty net=fixtures/net expect="Choose a device to check versions." : @Device b
-check bar "Firmware Downloader" is pushed=no detail=""
+check bar "Firmware Downloader" is pushed=yes
 check text "Choose device" is shown
 check text "Choose a device first." is shown
 check dialog "Device" is missing
@@ -73,7 +77,7 @@ check text "firmware" is missing
 
 walk folder-invalid-dotdot fs=fixtures/storage net=fixtures/net expect="Folder must not contain \"..\"." : @Folder type:../bad
 check text "/" is shown
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 
 walk folder-invalid-char fs=fixtures/storage net=fixtures/net expect="Folder has characters FAT does not" : @Folder type:bad?name
 check text "/" is shown
@@ -98,10 +102,10 @@ check not text "CHANGELOG" is shown
 check not button "Download Again" is shown
 
 walk stable-back fs=fixtures/storage net=fixtures/net expect="Firmware Downloader" : @Stable b
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 
 walk stable-back-arrow fs=fixtures/storage net=fixtures/net expect="Firmware Downloader" : @Stable @back
-check bar "Firmware Downloader" is pushed=no
+check bar "Firmware Downloader" is pushed=yes
 
 walk root-keys-stable fs=fixtures/storage net=fixtures/net expect="crosspoint-9.8.7-x4pro.bin" : n c
 check bar "Stable" is pushed=yes
@@ -172,7 +176,7 @@ check text "Settings > General > SD Card Firmware" is shown
 check text "Update." is shown
 
 walk stall-cancel fs=fixtures/storage net=fixtures/net expect="Firmware Downloader" : @"Release candidate" @"Download" b
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 
 # ================================================== Unavailable / errors ==
 
@@ -195,7 +199,7 @@ check text "Fabricated nightly summary." above "CHANGELOG"
 check not button "Download" is shown
 
 walk check-errors fs=fixtures/storage net=fixtures/net-error expect="Could not check versions." :
-check bar "Firmware Downloader" is pushed=no detail="X4 Pro"
+check bar "Firmware Downloader" is pushed=yes
 check text "Could not check: invalid response." is shown
 check text "Could not check: network or HTTP error." is shown
 check not text "crosspoint-9.8.7-x4pro.bin" is shown
