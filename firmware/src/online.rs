@@ -27,6 +27,8 @@ pub const CHANNEL_COUNT: usize = 3;
 /// so a hostile or broken response cannot grow the heap without bound.
 pub const MAX_CHANGELOG: usize = 120;
 const CHANGELOG_RESERVE: usize = 4608;
+const MAX_SUMMARY: usize = 4096;
+const SUMMARY_RESERVE: usize = 1024;
 
 pub fn channel_title(index: usize) -> &'static str {
     match index {
@@ -90,6 +92,7 @@ impl Channel {
 pub struct Meta {
     pub channel: Channel,
     pub changelog: String,
+    pub summary: String,
 }
 
 struct Asset {
@@ -259,6 +262,8 @@ pub fn parse_meta(src: &dyn ReadAt, device: &str, which: usize) -> Result<Meta, 
     let mut device_ok = false;
     let mut changelog = String::new();
     let _ = changelog.try_reserve(CHANGELOG_RESERVE);
+    let mut summary = String::new();
+    let _ = summary.try_reserve(SUMMARY_RESERVE);
     let mut entries = 0usize;
     parser.expect(b'{')?;
     let mut key = [0u8; 32];
@@ -293,6 +298,9 @@ pub fn parse_meta(src: &dyn ReadAt, device: &str, which: usize) -> Result<Meta, 
             b"buildDate" if which == CHANNEL_NIGHTLY => parser.string(&mut build_date)?,
             b"commitShort" if which == CHANNEL_NIGHTLY => parser.string(&mut commit_short)?,
             b"version" if which == CHANNEL_NIGHTLY => parser.string(&mut version)?,
+            b"summary" if which == CHANNEL_NIGHTLY => {
+                parser.string_capped(&mut summary, MAX_SUMMARY)?
+            }
             b"devices" if which == CHANNEL_NIGHTLY => {
                 parser.expect(b'[')?;
                 while parser.next_item()? {
@@ -392,7 +400,11 @@ pub fn parse_meta(src: &dyn ReadAt, device: &str, which: usize) -> Result<Meta, 
             }
         }
     };
-    Ok(Meta { channel, changelog })
+    Ok(Meta {
+        channel,
+        changelog,
+        summary,
+    })
 }
 
 /// Byte spans of the non-empty `"\n\n"`-separated entries in a changelog.

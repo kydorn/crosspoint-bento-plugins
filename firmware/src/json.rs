@@ -187,12 +187,23 @@ impl<'a> Parser<'a> {
 
     /// Reads a JSON string into `out` (appending), decoding escapes and
     /// UTF-8.
-    #[inline(never)]
     pub fn string(&mut self, out: &mut String) -> Result<(), JsonError> {
+        self.string_capped(out, usize::MAX)
+    }
+
+    /// Reads a JSON string into `out` (appending), keeping at most `max`
+    /// bytes of it and skipping the rest of the string.
+    #[inline(never)]
+    pub fn string_capped(&mut self, out: &mut String, max: usize) -> Result<(), JsonError> {
         self.skip_ws()?;
         if self.bump()? != Some(b'"') {
             return Err(JsonError::Syntax);
         }
+        let push = |out: &mut String, ch: char| {
+            if ch.len_utf8() <= max.saturating_sub(out.len()) {
+                out.push(ch);
+            }
+        };
         loop {
             let byte = self.bump()?.ok_or(JsonError::Syntax)?;
             match byte {
@@ -214,10 +225,10 @@ impl<'a> Parser<'a> {
                         }
                         _ => return Err(JsonError::Syntax),
                     };
-                    out.push(ch);
+                    push(out, ch);
                 }
                 byte if byte < 0x20 => return Err(JsonError::Syntax),
-                byte if byte < 0x80 => out.push(byte as char),
+                byte if byte < 0x80 => push(out, byte as char),
                 byte => {
                     let need = if byte & 0xE0 == 0xC0 {
                         1
@@ -237,7 +248,7 @@ impl<'a> Parser<'a> {
                         code = (code << 6) | u32::from(cont & 0x3F);
                     }
                     let ch = char::from_u32(code).ok_or(JsonError::Syntax)?;
-                    out.push(ch);
+                    push(out, ch);
                 }
             }
         }

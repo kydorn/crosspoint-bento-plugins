@@ -1,7 +1,8 @@
-button 20,277 166x50 | Download
-text 45,285 116x34 | Download
+button 20,311 166x50 | Download
+text 20,261 359x34 | /crosspoint-9.8.7rc02-x4pro.bin
+text 45,319 116x34 | Download
 text 58,16 206x34 | Release candidate
-text 20,227 407x34 | Save to /crosspoint-9.8.7rc02-x4.bin
-text 20,177 101x34 | Size 5 KB
+text 20,227 82x34 | Save to
+text 20,177 101x34 | Size 6 KB
 text 20,127 196x34 | Version 9.8.7rc02
-text 20,77 310x34 | crosspoint-9.8.7rc02-x4.bin
+text 20,77 350x34 | crosspoint-9.8.7rc02-x4pro.bin

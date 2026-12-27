@@ -71,11 +71,98 @@ fn device_list_has_all_site_ids_and_labels() {
             Some(device.id)
         );
     }
-    assert_eq!(device_label("x4pro"), "Xteink X4 Pro");
+    assert_eq!(
+        DEVICES[device_index("x4pro").unwrap()].label,
+        "Xteink X4 Pro"
+    );
     assert_eq!(device_short("x4pro"), "X4 Pro");
     assert!(device_index("x5").is_none());
     assert_eq!(Config::default().device, "x4");
     assert_eq!(Config::default().dest_dir, "/");
+}
+
+#[test]
+fn device_detection_maps_hardware_fingerprints_and_leaves_ambiguous_ones_unknown() {
+    let hw = |panel: (u16, u16),
+              insets: (u16, u16, u16, u16),
+              has_touch: bool,
+              has_psram: bool,
+              frontlight: Option<bool>| Hardware {
+        panel_width: panel.0,
+        panel_height: panel.1,
+        inset_top: insets.0,
+        inset_right: insets.1,
+        inset_bottom: insets.2,
+        inset_left: insets.3,
+        orientation: 0,
+        has_touch,
+        has_psram,
+        frontlight,
+    };
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 7, 3, 7), true, true, Some(true))),
+        Some("x4pro")
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 7, 3, 7), true, true, Some(false))),
+        Some("papermono")
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 7, 3, 7), false, true, None)),
+        Some("x4c")
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 3, 3, 3), true, true, Some(true))),
+        Some("picco")
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 3, 3, 3), false, true, None)),
+        Some("ws397")
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (0, 0, 0, 0), false, true, None)),
+        Some("onepage")
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 3, 3, 3), false, false, None)),
+        Some("x4")
+    );
+    assert_eq!(
+        detect_device(&hw((528, 792), (9, 3, 3, 3), false, false, None)),
+        Some("x4")
+    );
+    assert_eq!(
+        detect_device(&hw((552, 768), (24, 8, 16, 8), true, true, Some(false))),
+        Some("eego_a4")
+    );
+    assert_eq!(
+        detect_device(&hw((552, 768), (24, 8, 16, 8), true, true, None)),
+        Some("eego_a4")
+    );
+    // Sticky and Metalio E-Ink 4 expose identical facts to a dessen app.
+    assert_eq!(
+        detect_device(&hw((480, 800), (9, 3, 3, 3), true, true, None)),
+        None
+    );
+    assert_eq!(
+        detect_device(&hw((480, 800), (0, 0, 0, 0), true, true, Some(true))),
+        None
+    );
+
+    // A rotated X4 Pro reports landscape dimensions and rotated insets.
+    let rotated = Hardware {
+        panel_width: 800,
+        panel_height: 480,
+        inset_top: 7,
+        inset_right: 9,
+        inset_bottom: 7,
+        inset_left: 3,
+        orientation: 1,
+        has_touch: true,
+        has_psram: true,
+        frontlight: Some(true),
+    };
+    assert_eq!(detect_device(&rotated), Some("x4pro"));
 }
 
 #[test]
@@ -209,6 +296,17 @@ fn json_parser_decodes_escapes_unicode_and_nested_fields() {
     assert_eq!(count, 5_350_400);
     assert!(enabled);
 
+    let mut capped = String::new();
+    Parser::new(&SliceRead(b"\"abcdef\\n\""))
+        .string_capped(&mut capped, 4)
+        .unwrap();
+    assert_eq!(capped, "abcd");
+    let mut multi = String::new();
+    Parser::new(&SliceRead("\"\u{00e9}\u{00e9}\u{00e9}\"".as_bytes()))
+        .string_capped(&mut multi, 4)
+        .unwrap();
+    assert_eq!(multi, "\u{00e9}\u{00e9}");
+
     // Truncated and malformed inputs are errors, not panics.
     assert_eq!(
         Parser::new(&SliceRead(b"{\"x\":")).string(&mut String::new()),
@@ -339,6 +437,7 @@ fn nightly_parses_changelog_ignores_pending_build_and_names_file() {
     );
     assert_eq!(result.channel.version, "9.8.7-dev+bc9d22c");
     assert_eq!(result.channel.size, None);
+    assert_eq!(result.summary, "Fabricated nightly summary.");
     assert_eq!(result.changelog.matches("\n\n").count() + 1, 40);
     assert!(result.changelog.starts_with(
         "feat: fabricated nightly item 0\nbc9d22c6 \u{00B7} 2026-12-25 \u{00B7} Test Author 0\n\n"
@@ -365,7 +464,16 @@ fn nightly_parses_changelog_ignores_pending_build_and_names_file() {
     .unwrap();
     assert!(!failed.channel.available());
     assert_eq!(failed.channel.note, "Nightly info unavailable right now.");
+    assert_eq!(failed.summary, "");
     assert_eq!(failed.changelog, "m\nabcdef1 \u{00B7} 2026-12-25");
+
+    let summarized = parse_meta(
+        &SliceRead(br#"{"status":"success","buildDate":"2026-01-02T03:04:05Z","summary":"Hello nightly."}"#),
+        "x4",
+        CHANNEL_NIGHTLY,
+    )
+    .unwrap();
+    assert_eq!(summarized.summary, "Hello nightly.");
 
     let dev = parse_meta(
         &SliceRead(

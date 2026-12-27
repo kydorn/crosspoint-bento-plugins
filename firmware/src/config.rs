@@ -74,15 +74,83 @@ pub const DEFAULT_DEST_DIR: &str = "/";
 pub const MAX_DEST_DIR: usize = 128;
 pub const MAX_FILENAME: usize = 96;
 
-pub fn device_index(id: &str) -> Option<usize> {
-    DEVICES.iter().position(|device| device.id == id)
+/// The device facts dessen exposes that distinguish the site's board ids:
+/// panel size, safe-area insets and input. `frontlight` is `None` when the
+/// board has no frontlight, `Some(false)` for a single-channel light and
+/// `Some(true)` when it has both warm and cool channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hardware {
+    pub panel_width: u16,
+    pub panel_height: u16,
+    pub inset_top: u16,
+    pub inset_right: u16,
+    pub inset_bottom: u16,
+    pub inset_left: u16,
+    pub orientation: u8,
+    pub has_touch: bool,
+    pub has_psram: bool,
+    pub frontlight: Option<bool>,
 }
 
-pub fn device_label(id: &str) -> &'static str {
-    DEVICES
-        .iter()
-        .find(|device| device.id == id)
-        .map_or(DEVICES[0].label, |device| device.label)
+/// Maps the hardware facts to the site's device id. Returns `None` when the
+/// board cannot be identified uniquely (not a site device, or Sticky vs
+/// Metalio E-Ink 4, which report the same facts to a dessen app).
+pub fn detect_device(hw: &Hardware) -> Option<&'static str> {
+    // Undo the render rotation so the panel size and insets are compared in
+    // their native portrait frame.
+    let (panel, insets) = match hw.orientation {
+        1 => (
+            (hw.panel_height, hw.panel_width),
+            (hw.inset_right, hw.inset_bottom, hw.inset_left, hw.inset_top),
+        ),
+        2 => (
+            (hw.panel_width, hw.panel_height),
+            (hw.inset_bottom, hw.inset_left, hw.inset_top, hw.inset_right),
+        ),
+        3 => (
+            (hw.panel_height, hw.panel_width),
+            (hw.inset_left, hw.inset_top, hw.inset_right, hw.inset_bottom),
+        ),
+        _ => (
+            (hw.panel_width, hw.panel_height),
+            (hw.inset_top, hw.inset_right, hw.inset_bottom, hw.inset_left),
+        ),
+    };
+    if panel == (552, 768) {
+        return Some("eego_a4");
+    }
+    if panel == (528, 792) {
+        return Some("x4");
+    }
+    if panel != (480, 800) {
+        return None;
+    }
+    let no_light = hw.frontlight.is_none();
+    if hw.has_touch {
+        match insets {
+            (9, 7, 3, 7) => match hw.frontlight {
+                Some(true) => Some("x4pro"),
+                Some(false) => Some("papermono"),
+                None => None,
+            },
+            // Default insets: Sticky and Metalio both reach here with no
+            // frontlight; Picco has the I2C warm/cool frontlight.
+            (9, 3, 3, 3) if hw.frontlight.is_some() => Some("picco"),
+            _ => None,
+        }
+    } else {
+        match insets {
+            (9, 7, 3, 7) if hw.has_psram && no_light => Some("x4c"),
+            (9, 3, 3, 3) if hw.has_psram && no_light => Some("ws397"),
+            (0, 0, 0, 0) if hw.has_psram && no_light => Some("onepage"),
+            (9, 3, 3, 3) if !hw.has_psram && no_light => Some("x4"),
+            _ => None,
+        }
+    }
+}
+
+pub fn device_index(id: &str) -> Option<usize> {
+    DEVICES.iter().position(|device| device.id == id)
 }
 
 pub fn device_short(id: &str) -> &'static str {

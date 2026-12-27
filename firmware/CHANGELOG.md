@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0
+
+- **Automatic device detection:** the plugin identifies the reader model from
+  dessen device facts (panel size, safe-area insets, touch/PSRAM and
+  frontlight warm/cool channels) and applies the matching site id without the
+  Device row or picker. X4 Pro, X4 Classic, Paper Mono, Picco, EEGO A4,
+  WS397 and OnePage are detected directly (the `x4` X4/X3 id is mapped for
+  its panel profile; non-PSRAM X4/X3 boards remain excluded by the manifest).
+  Sticky vs Metalio E-Ink 4 (identical to the plugin runtime) and unknown
+  boards use a saved `config.json` device or a one-time picker fallback.
+- **Nightly summary:** parses the top-level `summary` from
+  `/api/build/latest` (capped at 4 KiB) and displays it above the CHANGELOG
+  heading on the Nightly screen. Heap raised to 12,288 B for a full live
+  summary; budgets updated.
+- **Demo video:** added the 68 s 1080p `eink-qemu` use-case walkthrough to
+  `README.md` (inline GitHub attachment plus
+  `screenshots/firmware-0.2.0-usecases.mp4`).
+
 ## 0.1.0
 
 - Native dessen + XPUI Firmware Downloader replacing the old web plugin:

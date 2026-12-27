@@ -1,9 +1,11 @@
 text 431,150 9x34 | /
-text 386,209 54x34 | 9.8.7
-text 227,357 213x34 | 9.8.7-dev+bc9d22c
-text 336,283 104x34 | 9.8.7rc02
 text 74,506 134x34 | BOOX Picco
 text 45,441 173x34 | Check Versions
+text 40,243 125x18 | Choose a device first.
+text 40,317 125x18 | Choose a device first.
+text 40,391 125x18 | Choose a device first.
+text 137,773 205x18 | Choose a device to check versions.
+text 275,88 165x34 | Choose device
 text 40,88 76x34 | Device
 text 62,177 76x34 | Device
 text 74,466 97x34 | EEGO A4
@@ -16,13 +18,7 @@ text 74,586 105x34 | OnePage
 text 40,283 206x34 | Release candidate
 text 40,209 70x34 | Stable
 text 74,346 208x34 | Sticky (reTerminal)
-text 187,773 106x18 | Versions checked.
 text 74,546 273x34 | Waveshare 3.97 E-Paper
-text 280,16 77x34 | X4 / X3
-text 152,88 288x34 | Xteink X4 / X3 (combined)
 text 74,226 288x34 | Xteink X4 / X3 (combined)
 text 74,306 187x34 | Xteink X4 Classic
 text 74,266 151x34 | Xteink X4 Pro
-text 40,391 216x18 | crosspoint-20261225-bc9d22c-x4.bin
-text 40,243 134x18 | crosspoint-9.8.7-x4.bin
-text 40,317 159x18 | crosspoint-9.8.7rc02-x4.bin

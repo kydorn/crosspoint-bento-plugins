@@ -7,7 +7,7 @@ Dessen apps/plugins for CrossPoint Reader, written in Rust on
 | Plugin | What |
 |---|---|
 | [`library/`](library/) | Library app for the Xteink X4 Pro (PSRAM): reads CrossPoint's library index, tabs, series grouping, search |
-| [`firmware/`](firmware/) | Firmware Downloader for PSRAM boards (Xteink X4 Pro and other CrossPoint readers): downloads Stable, Release candidate and Nightly firmware from crosspointreader.com to the SD card, with the Nightly changelog |
+| [`firmware/`](firmware/) | Firmware Downloader for PSRAM boards (Xteink X4 Pro and other CrossPoint readers): auto-detects the reader, downloads Stable, Release candidate and Nightly firmware from crosspointreader.com to the SD card, with the Nightly summary and changelog |
 
 Each plugin is a self-contained app folder in the `dsn new` layout, so `dsn
 check`, `dsn build` and `dsn test` work from inside it (`cd library`, `cd

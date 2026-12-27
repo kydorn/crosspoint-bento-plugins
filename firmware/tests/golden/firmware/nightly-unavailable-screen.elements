@@ -1,26 +1,26 @@
-text 32,134 78x18 | CHANGELOG
+text 32,180 78x18 | CHANGELOG
+text 20,127 321x34 | Fabricated nightly summary.
 text 58,16 81x34 | Nightly
 text 20,77 387x34 | Nightly info unavailable right now.
-text 20,243 230x18 | aa000001 · 2026-12-24 · Test Author 1
-text 20,297 230x18 | aa000002 · 2026-12-24 · Test Author 2
-text 20,351 230x18 | aa000003 · 2026-12-24 · Test Author 3
-text 20,405 230x18 | aa000004 · 2026-12-24 · Test Author 4
-text 20,459 230x18 | aa000005 · 2026-12-24 · Test Author 5
-text 20,513 230x18 | aa000006 · 2026-12-24 · Test Author 6
-text 20,567 230x18 | aa000007 · 2026-12-24 · Test Author 7
-text 20,621 230x18 | aa000008 · 2026-12-24 · Test Author 8
-text 20,675 230x18 | aa000009 · 2026-12-24 · Test Author 9
-text 20,729 237x18 | aa00000a · 2026-12-24 · Test Author 10
-text 20,189 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
-text 20,171 174x18 | feat: fabricated nightly item 0
-text 20,225 417x18 | fix: fabricated nightly item 1 with a somewhat longer commit message
-text 20,711 424x18 | fix: fabricated nightly item 10 with a somewhat longer commit message
-text 20,765 424x18 | fix: fabricated nightly item 11 with a somewhat longer commit message
-text 20,279 417x18 | fix: fabricated nightly item 2 with a somewhat longer commit message
-text 20,333 417x18 | fix: fabricated nightly item 3 with a somewhat longer commit message
-text 20,387 417x18 | fix: fabricated nightly item 4 with a somewhat longer commit message
-text 20,441 417x18 | fix: fabricated nightly item 5 with a somewhat longer commit message
-text 20,495 417x18 | fix: fabricated nightly item 6 with a somewhat longer commit message
-text 20,549 417x18 | fix: fabricated nightly item 7 with a somewhat longer commit message
-text 20,603 417x18 | fix: fabricated nightly item 8 with a somewhat longer commit message
-text 20,657 417x18 | fix: fabricated nightly item 9 with a somewhat longer commit message
+text 20,289 230x18 | aa000001 · 2026-12-24 · Test Author 1
+text 20,343 230x18 | aa000002 · 2026-12-24 · Test Author 2
+text 20,397 230x18 | aa000003 · 2026-12-24 · Test Author 3
+text 20,451 230x18 | aa000004 · 2026-12-24 · Test Author 4
+text 20,505 230x18 | aa000005 · 2026-12-24 · Test Author 5
+text 20,559 230x18 | aa000006 · 2026-12-24 · Test Author 6
+text 20,613 230x18 | aa000007 · 2026-12-24 · Test Author 7
+text 20,667 230x18 | aa000008 · 2026-12-24 · Test Author 8
+text 20,721 230x18 | aa000009 · 2026-12-24 · Test Author 9
+text 20,775 237x16 | aa00000a · 2026-12-24 · Test Author 10
+text 20,235 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
+text 20,217 174x18 | feat: fabricated nightly item 0
+text 20,271 417x18 | fix: fabricated nightly item 1 with a somewhat longer commit message
+text 20,757 424x18 | fix: fabricated nightly item 10 with a somewhat longer commit message
+text 20,325 417x18 | fix: fabricated nightly item 2 with a somewhat longer commit message
+text 20,379 417x18 | fix: fabricated nightly item 3 with a somewhat longer commit message
+text 20,433 417x18 | fix: fabricated nightly item 4 with a somewhat longer commit message
+text 20,487 417x18 | fix: fabricated nightly item 5 with a somewhat longer commit message
+text 20,541 417x18 | fix: fabricated nightly item 6 with a somewhat longer commit message
+text 20,595 417x18 | fix: fabricated nightly item 7 with a somewhat longer commit message
+text 20,649 417x18 | fix: fabricated nightly item 8 with a somewhat longer commit message
+text 20,703 417x18 | fix: fabricated nightly item 9 with a somewhat longer commit message

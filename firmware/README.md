@@ -10,13 +10,23 @@ Channels:
 - **Stable** — latest release build, e.g. `crosspoint-2.1.0-x4pro.bin`
 - **Release candidate** — latest RC build, when one is published
 - **Nightly** — latest dev build from crosspointreader.com, named
-  `crosspoint-YYYYMMDD-<commit>-<device>.bin`, with the nightly changelog
-  shown on its screen
+  `crosspoint-YYYYMMDD-<commit>-<device>.bin`, with the nightly summary and
+  changelog shown on its screen
 
 This is the native dessen + XPUI replacement for the old browser/web-plugin
 version. It keeps the same `config.json` (`device` + `dest_dir`) in its app
 folder, so an existing settings file is picked up when installed over the old
-plugin folder.
+plugin folder. The device is auto-detected; the saved `device` is only used
+when the hardware cannot be identified uniquely (see below).
+
+## Demo
+
+https://github.com/user-attachments/assets/6fa07474-5c16-4966-9504-1b6359c980ba
+
+[Download the Firmware Downloader 0.2.0 use-case demo](screenshots/firmware-0.2.0-usecases.mp4)
+(68 s MP4, 1080p, silent) — a real `eink-qemu` walkthrough of auto-detected
+launch, Stable details, the Nightly summary and changelog, direct SD download,
+clear offline errors and the unavailable RC screen.
 
 ## Install
 
@@ -38,10 +48,15 @@ Waveshare 3.97 and OnePage boards, not the non-PSRAM X3/X4.
 
 ## Use
 
-1. **Device** opens the picker with all site ids:
-   `x4` (X4 / X3 combined image, default), `x4pro`, `x4c`, `sticky`,
-   `papermono`, `metalio`, `eego_a4`, `picco`, `ws397`, `onepage`. Picking a
-   device saves `config.json` and checks the versions again automatically.
+1. **Device auto-detection:** at startup the app reads dessen's device facts —
+   panel size, safe-area insets, touch/PSRAM flags and whether the frontlight
+   has warm/cool channels. It selects the matching site id automatically
+   (`x4pro`, `x4c`, `papermono`, `picco`, `eego_a4`, `ws397`, `onepage`, plus
+   the `x4` X4/X3 id for its panel profile), so the root screen has no Device
+   row. Sticky and Metalio E-Ink 4 report identical facts to a dessen app; on
+   those — or an unrecognized board — a saved `config.json` device is used,
+   or a **Device** row opens the picker once; picking saves `config.json` and
+   checks the versions again automatically.
 2. **Folder** opens the reader's text keyboard. The folder is trimmed, given
    a leading `/` and stripped of trailing slashes; `.` / `..` segments,
    empty segments, FAT-invalid/control characters and overlong paths are
@@ -55,8 +70,9 @@ Waveshare 3.97 and OnePage boards, not the non-PSRAM X3/X4.
 4. Tap a channel to open its screen: filename, version, size (when the
    server reports one), destination path and a prominent **Download** button
    (it becomes **Download Again** after a successful download). Nightly also
-   shows the top-level `changelog` array (message, short hash, date and
-   author; scrollable, capped at the first 120 entries).
+   shows the build `summary` above the outlined CHANGELOG heading and the
+   top-level `changelog` array (message, short hash, date and author;
+   scrollable, capped at the first 120 entries, summary at 4 KiB).
 5. **Download** shows `Downloading <file>... This can take a minute.` before
    the blocking transfer, then the saved path and byte count plus the flash
    hint. Errors (no Wi-Fi, missing folder, HTTP/network failure, denied, too
@@ -77,9 +93,9 @@ crosspointreader.com responses:
 
 | | |
 |---|---|
-| ![Root screen](screenshots/01-root.png) Root: Stable 2.1.0, RC unavailable, Nightly | ![Device picker](screenshots/02-device-picker.png) Device picker (all ten site ids) |
-| ![Stable channel](screenshots/03-stable.png) Stable channel details | ![Nightly changelog](screenshots/04-nightly-changelog.png) Nightly screen with on-device changelog |
-| ![Changelog scrolled](screenshots/05-nightly-changelog-scrolled.png) Scrolled changelog entries | ![Nightly saved](screenshots/06-nightly-saved.png) Real nightly download saved to `/firmware` (5,336,224 bytes) |
+| ![Root screen](screenshots/01-root.png) Root: auto-detected X4 Pro, Stable 2.1.0, RC unavailable, Nightly | ![Device picker](screenshots/02-device-picker.png) Fallback device picker (all ten site ids) |
+| ![Stable channel](screenshots/03-stable.png) Stable channel details | ![Nightly summary and changelog](screenshots/04-nightly-changelog.png) Nightly screen with live summary above the changelog |
+| ![Summary and changelog scrolled](screenshots/05-nightly-changelog-scrolled.png) Scrolled summary and changelog entries | ![Nightly saved](screenshots/06-nightly-saved.png) Real nightly download saved to `/` (5,340,240 bytes) |
 
 ## Flash the downloaded firmware
 
@@ -99,8 +115,9 @@ crosspointreader.com responses:
   `<app folder>/cache-meta.json` and parsed through 256-byte ranged reads
   (`dsn_fs_read_at`). The ~32 KB stable response is never allocated as one
   buffer; its body is skipped in place. The parser refuses responses over
-  128 KB. The nightly changelog is kept as one wrapped text block (the first
-  120 entries) and printed under the outlined CHANGELOG heading.
+  128 KB. The nightly summary is kept as one capped string (4 KiB) and shown
+  above the CHANGELOG heading; the changelog is kept as one wrapped text block
+  (the first 120 entries) and printed under the outlined heading.
 - **RoundedRaff layout:** root rows are custom XPUI compositions matching
   CrossPoint's RoundedRaff theme: 20 px side margins (XPUI's 16 px content
   inset + 4 px), 20 px row padding, 6 px gaps, 56 px minimum touch height,
@@ -120,16 +137,18 @@ crosspointreader.com responses:
   folder and name without a double slash at `/`.
 - **PSRAM requirement:** the required XPUI screen stack (Modal picker,
   ScrollView, wrapped Text, custom rows and heading) measured about 46 KB of
-  app memory on its own, leaving less than the Wi-Fi/network/JSON/config code
-  and the nightly changelog heap from the 61,440 B non-PSRAM ceiling. This app
-  therefore asks for 85,664 B and declares `requires: ["psram"]`. If a
-  non-PSRAM build becomes a hard requirement, the UI would need to drop
-  required XPUI components or custom drawing would be required.
+  app memory on its own, leaving less than the Wi-Fi/network/JSON/config code,
+  the nightly changelog heap and summary from the 61,440 B non-PSRAM ceiling.
+  This app therefore asks for 94,576 B (12,288 B heap, 2,560 B stack; measured
+  peaks 9,472 B / 2,312 B plus room for a full live nightly summary) and
+  declares `requires: ["psram"]`. If a non-PSRAM build becomes a hard
+  requirement, the UI would need to drop required XPUI components or custom
+  drawing would be required.
 - **Tests:** screen tests live in `tests/firmware.scenarios` with fabricated
   network fixtures under `tests/fixtures/net*` (no live internet); goldens
   are in `tests/golden/firmware/`. Unit tests cover config, folder/filename
-  rules, the streaming JSON parser, release/RC/nightly parsing and the
-  nightly changelog.
+  rules, hardware fingerprint auto-detection, the streaming JSON parser,
+  release/RC/nightly parsing, the nightly summary and changelog.
 - The desktop golden fonts are ASCII-only, so the `·` separators in the
   changelog meta render as boxes in goldens; device fonts draw them.
 
@@ -158,9 +177,9 @@ cargo clippy --release --features inspect -- -D warnings
 ```
 src/main.rs       heap!/stack!, modules and the App entry
 src/json.rs       256-byte chunk streaming JSON parser over ranged ReadAt
-src/config.rs     devices, config.json, folder validation, safe names/paths
-src/online.rs     channel URLs and the stable/RC/nightly metadata parser
-src/device.rs     app paths, dsn_fetch_to_sd, Wi-Fi, fs_list, text input
+src/config.rs     devices, auto-detect fingerprints, config.json, folder/safe names
+src/online.rs     channel URLs, stable/RC/nightly metadata + summary/changelog
+src/device.rs     app paths, device facts, dsn_fetch_to_sd, Wi-Fi, fs_list, text input
 src/views.rs      RoundedRaff-style Row card and outlined Heading chip
 src/screen.rs     root VStack rows/Modal/folder prompt and pushed channel screen
 tests/unit/       host unit tests for the pure modules

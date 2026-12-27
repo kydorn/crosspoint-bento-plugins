@@ -1,21 +1,20 @@
-button 20,261 236x50 | Download Again
-text 20,463 344x34 | (160 bytes). Now flash it under
-text 20,211 431x34 | /crosspoint-20261225-bc9d22c-x4.bin
-text 20,429 431x34 | /crosspoint-20261225-bc9d22c-x4.bin
-text 32,588 78x18 | CHANGELOG
-text 45,269 186x34 | Download Again
+button 20,329 236x50 | Download Again
+text 20,245 435x34 | /crosspoint-20261225-bc9d22c-x4pro.
+text 20,497 435x34 | /crosspoint-20261225-bc9d22c-x4pro.
+text 32,702 78x18 | CHANGELOG
+text 45,337 186x34 | Download Again
+text 20,649 321x34 | Fabricated nightly summary.
 text 58,16 81x34 | Nightly
-text 20,177 82x34 | Save to
-text 20,327 67x34 | Saved
-text 20,497 436x34 | Settings > General > SD Card Firmware
-text 20,531 90x34 | Update.
-text 20,127 305x34 | Version 9.8.7-dev+bc9d22c
-text 20,697 230x18 | aa000001 · 2026-12-24 · Test Author 1
-text 20,751 230x18 | aa000002 · 2026-12-24 · Test Author 2
-text 20,643 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
-text 20,77 422x34 | crosspoint-20261225-bc9d22c-x4.bin
-text 20,361 422x34 | crosspoint-20261225-bc9d22c-x4.bin
-text 20,625 174x18 | feat: fabricated nightly item 0
-text 20,679 417x18 | fix: fabricated nightly item 1 with a somewhat longer commit message
-text 20,733 417x18 | fix: fabricated nightly item 2 with a somewhat longer commit message
-text 20,395 24x34 | to
+text 20,211 82x34 | Save to
+text 20,395 67x34 | Saved
+text 20,565 436x34 | Settings > General > SD Card Firmware
+text 20,599 90x34 | Update.
+text 20,161 305x34 | Version 9.8.7-dev+bc9d22c
+text 20,757 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
+text 20,111 36x34 | bin
+text 20,279 36x34 | bin
+text 20,531 386x34 | bin (160 bytes). Now flash it under
+text 20,463 66x34 | bin to
+text 20,77 426x34 | crosspoint-20261225-bc9d22c-x4pro.
+text 20,429 426x34 | crosspoint-20261225-bc9d22c-x4pro.
+text 20,739 174x18 | feat: fabricated nightly item 0

@@ -3,10 +3,11 @@
 //! call lives here; the pure modules stay testable on the computer.
 
 use xpui_dessen::system::{
-    DSN_ERR_TOO_BIG, dsn_fetch_to_sd, dsn_fs_app_dir, dsn_fs_list, dsn_fs_read_at, dsn_fs_write,
-    dsn_text_input, dsn_wifi_connect,
+    DSN_ERR_TOO_BIG, dsn_backlight, dsn_backlight_get, dsn_device, dsn_fetch_to_sd, dsn_fs_app_dir,
+    dsn_fs_list, dsn_fs_read_at, dsn_fs_write, dsn_text_input, dsn_wifi_connect,
 };
 
+use crate::config::Hardware;
 use crate::json::ReadAt;
 
 const CONFIG_NAME: &[u8] = b"/config.json";
@@ -100,4 +101,51 @@ pub fn folder_exists(path: &str) -> bool {
 
 pub fn ask_text(prompt: &[u8], out: &mut [u8]) -> i32 {
     dsn_text_input(prompt, out)
+}
+
+/// Whether the frontlight has a warm/cool pair: `None` when the board has no
+/// frontlight. On a single-channel light the warm setting is ignored, so
+/// reading back a changed warmth tells the two apart when the stored value is
+/// zero; the original value is restored right away.
+fn frontlight_channels() -> Option<bool> {
+    let code = dsn_backlight_get();
+    if code < 0 {
+        return None;
+    }
+    let warm = i32::from((code >> 8) as u8);
+    if warm != 0 {
+        return Some(true);
+    }
+    if dsn_backlight(-1, 100) < 0 {
+        return Some(false);
+    }
+    let dual = dsn_backlight_get() >= 256;
+    let _ = dsn_backlight(-1, warm);
+    Some(dual)
+}
+
+/// Reads the device facts used for automatic model detection.
+pub fn hardware() -> Hardware {
+    let mut info = [0u8; 24];
+    let filled = dsn_device(&mut info) as usize;
+    let field = |offset: usize| -> u16 {
+        if filled >= offset + 2 {
+            u16::from_le_bytes([info[offset], info[offset + 1]])
+        } else {
+            0
+        }
+    };
+    let flag = |offset: usize| filled > offset && info[offset] != 0;
+    Hardware {
+        panel_width: field(4),
+        panel_height: field(6),
+        inset_top: field(8),
+        inset_right: field(10),
+        inset_bottom: field(12),
+        inset_left: field(14),
+        orientation: if filled > 20 { info[20] } else { 0 },
+        has_touch: flag(18),
+        has_psram: flag(21),
+        frontlight: frontlight_channels(),
+    }
 }

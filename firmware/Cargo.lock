@@ -9,7 +9,7 @@ source = "git+https://github.com/Free-Ink/dessen?branch=master#015fbc04d2f94c95d
 
 [[package]]
 name = "firmware"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "xpui",
  "xpui-dessen",

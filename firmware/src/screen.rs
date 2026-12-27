@@ -48,6 +48,7 @@ pub struct Firmware {
     config: Config,
     channels: [Channel; CHANNEL_COUNT],
     changelog: Rc<String>,
+    summary: Rc<String>,
     stage: CheckStage,
     hint: String,
     notice: String,
@@ -58,27 +59,40 @@ impl Firmware {
     pub fn new() -> Firmware {
         let mut buf = [0u8; 256];
         let n = device::load_config(&mut buf);
-        let config = if n > 0 {
-            Config::parse(&buf[..n as usize]).unwrap_or_default()
-        } else {
-            Config::default()
-        };
+        let saved = (n > 0).then(|| Config::parse(&buf[..n as usize])).flatten();
+        let has_saved = saved.is_some();
+        let detected = config::detect_device(&device::hardware());
+        let mut config = saved.unwrap_or_default();
+        match detected {
+            Some(id) => config.device = String::from(id),
+            None if !has_saved => config.device.clear(),
+            None => {}
+        }
+        let unresolved = config.device.is_empty();
         let mut screen = Firmware {
             config,
             channels: core::array::from_fn(|_| Channel::pending()),
             changelog: Rc::new(String::new()),
+            summary: Rc::new(String::new()),
             stage: CheckStage::Idle,
             hint: String::new(),
             notice: String::new(),
             picker_open: false,
         };
-        screen.start_check();
+        if unresolved {
+            screen.channels =
+                core::array::from_fn(|_| Channel::unavailable("Choose a device first."));
+            screen.hint.push_str("Choose a device to check versions.");
+        } else {
+            screen.start_check();
+        }
         screen
     }
 
     fn start_check(&mut self) {
         self.channels = core::array::from_fn(|_| Channel::pending());
         self.changelog = Rc::new(String::new());
+        self.summary = Rc::new(String::new());
         self.stage = CheckStage::Wifi;
         self.hint.clear();
         self.hint.push_str("Checking versions...");
@@ -152,6 +166,7 @@ impl Firmware {
                         self.channels[which] = meta.channel;
                         if which == CHANNEL_NIGHTLY {
                             self.changelog = Rc::new(meta.changelog);
+                            self.summary = Rc::new(meta.summary);
                         }
                     }
                     Err(note) => self.channels[which] = Channel::unavailable(&note),
@@ -208,6 +223,7 @@ impl Firmware {
             self.config.device.clone(),
             self.config.dest_dir.clone(),
             Rc::clone(&self.changelog),
+            Rc::clone(&self.summary),
         ));
     }
 }
@@ -238,9 +254,13 @@ impl Screen for Firmware {
     }
 
     fn body(&self) -> impl View<Msg> {
+        let device = self
+            .config
+            .device
+            .is_empty()
+            .then(|| Row::new("Device", Msg::OpenDevicePicker).value("Choose device"));
         let rows = vstack![views::ROW_GAP;
-            Row::new("Device", Msg::OpenDevicePicker)
-                .value(config::device_label(&self.config.device)),
+            device,
             Row::new("Folder", Msg::EditFolder).value(self.config.dest_dir.as_str()),
             self.channel_row(CHANNEL_STABLE),
             self.channel_row(CHANNEL_RC),
@@ -255,8 +275,13 @@ impl Screen for Firmware {
             ]
             .padding(CONTENT_INSET),
         );
+        let detail = if self.config.device.is_empty() {
+            ""
+        } else {
+            config::device_short(&self.config.device)
+        };
         let screen = NavigationScreen::new(content)
-            .detail(config::device_short(&self.config.device))
+            .detail(detail)
             .hint(self.hint.as_str());
         if self.picker_open {
             let current = config::device_index(&self.config.device).unwrap_or(0);
@@ -278,19 +303,23 @@ impl Screen for Firmware {
             Msg::OpenDevicePicker => self.picker_open = true,
             Msg::DevicePicked(index) => {
                 self.picker_open = false;
-                if let Some(device) = DEVICES.get(index)
-                    && self.config.device != device.id
-                {
-                    self.config.device = String::from(device.id);
-                    self.notice.clear();
-                    let _ = self.save_config();
-                    self.start_check();
+                let was_empty = self.config.device.is_empty();
+                if let Some(device) = DEVICES.get(index) {
+                    let changed = self.config.device != device.id;
+                    if changed {
+                        self.config.device = String::from(device.id);
+                        self.notice.clear();
+                        let _ = self.save_config();
+                    }
+                    if changed || was_empty {
+                        self.start_check();
+                    }
                 }
             }
             Msg::PickerDismiss => self.picker_open = false,
             Msg::EditFolder => self.edit_folder(),
             Msg::Check => {
-                if self.stage == CheckStage::Idle {
+                if self.stage == CheckStage::Idle && !self.config.device.is_empty() {
                     self.start_check();
                 }
             }
@@ -313,6 +342,7 @@ pub struct ChannelScreen {
     dest: String,
     channel: Channel,
     changelog: Rc<String>,
+    summary: Rc<String>,
     changelog_entries: Vec<(usize, usize)>,
     version_text: String,
     size_text: String,
@@ -330,6 +360,7 @@ impl ChannelScreen {
         device_id: String,
         dest_dir: String,
         changelog: Rc<String>,
+        summary: Rc<String>,
     ) -> ChannelScreen {
         let dest = if channel.available() {
             config::dest_path(&dest_dir, &channel.filename)
@@ -358,6 +389,7 @@ impl ChannelScreen {
             dest,
             channel,
             changelog,
+            summary,
             changelog_entries,
             version_text,
             size_text,
@@ -483,19 +515,26 @@ impl Screen for ChannelScreen {
         let result = (!self.result.is_empty()).then(|| Text::new(self.result.as_str()).wrap());
         let unavailable =
             (!self.channel.available()).then(|| Text::new(self.channel.note.as_str()).wrap());
-        let changelog = (self.index == CHANNEL_NIGHTLY && !self.changelog.is_empty()).then(|| {
-            vstack![12;
-                Heading::new("CHANGELOG"),
-                LazyVStack::new(
-                    Font::ui_small().line_height(),
-                    ForEach::new(0..self.changelog_entries.len(), |index| {
-                        let (start, end) = self.changelog_entries[index];
-                        Text::new(&self.changelog[start..end])
-                            .font(Font::ui_small())
-                            .wrap()
-                    }),
-                ),
-            ]
+        let nightly = (self.index == CHANNEL_NIGHTLY
+            && (!self.summary.is_empty() || !self.changelog.is_empty()))
+        .then(|| {
+            let summary =
+                (!self.summary.is_empty()).then(|| Text::new(self.summary.as_str()).wrap());
+            let changelog = (!self.changelog.is_empty()).then(|| {
+                vstack![12;
+                    Heading::new("CHANGELOG"),
+                    LazyVStack::new(
+                        Font::ui_small().line_height(),
+                        ForEach::new(0..self.changelog_entries.len(), |index| {
+                            let (start, end) = self.changelog_entries[index];
+                            Text::new(&self.changelog[start..end])
+                                .font(Font::ui_small())
+                                .wrap()
+                        }),
+                    ),
+                ]
+            });
+            vstack![12; summary, changelog]
         });
         let content = ScrollView::new(
             vstack![16;
@@ -506,7 +545,7 @@ impl Screen for ChannelScreen {
                 download,
                 result,
                 unavailable,
-                changelog,
+                nightly,
             ]
             .padding(Insets::symmetric(4, 0)),
         );
