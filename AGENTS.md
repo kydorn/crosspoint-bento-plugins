@@ -30,6 +30,7 @@ source on their `main`/`master` branch rather than relying on memory.
 | XPUI chrome components/theme | [xpui-chrome docs/components.md](https://github.com/XPUI-Framework/xpui-chrome/blob/main/docs/components.md) |
 | Reference XPUI apps, test setup, app guide | [dessen-apps/AGENTS.md](https://github.com/Free-Ink/dessen-apps/blob/main/AGENTS.md) · [docs/xpui-apps.md](https://github.com/Free-Ink/dessen-apps/blob/main/docs/xpui-apps.md) · [tests/xpui/README.md](https://github.com/Free-Ink/dessen-apps/blob/main/tests/xpui/README.md) |
 | Our Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
+| Plugin demo videos (eink-qemu captures, shared renderer, verification, GitHub inline embed) | [`.opencode/skills/plugin-demo-video/SKILL.md`](.opencode/skills/plugin-demo-video/SKILL.md) |
 
 Reference app examples in
 [dessen-apps/apps/xpui](https://github.com/Free-Ink/dessen-apps/tree/main/apps/xpui):
@@ -119,7 +120,10 @@ the root, tests and screenshots inside the plugin, one root `.github`).
    device APIs by keeping them in `device.rs`/views.
 10. **Docs/assets**: update the plugin `README.md` (behaviour, build/test
     commands, limits) and `CHANGELOG.md`; put screenshots under
-    `<plugin>/screenshots/` and link relative paths (never `/tmp`). Add the
+    `<plugin>/screenshots/` and link relative paths (never `/tmp`). For the
+    plugin use-case demo video follow `.opencode/skills/plugin-demo-video/SKILL.md`
+    (real eink-qemu captures, shared renderer, verified MP4 in `screenshots/`
+    and an inline GitHub attachment URL in the plugin README). Add the
     plugin to the root `README.md`, and update `.github/workflows/` app path
     when adding another plugin.
 
