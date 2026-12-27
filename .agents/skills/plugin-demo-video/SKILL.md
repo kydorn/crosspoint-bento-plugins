@@ -207,7 +207,7 @@ Install the canvas dependency in the work dir (the renderer resolves it from
 mkdir -p "$WORK" && cd "$WORK" && npm install @napi-rs/canvas@^0.1.80
 ```
 
-Run from the repo root with `R=.opencode/skills/plugin-demo-video`:
+Run from the repo root with `R=.agents/skills/plugin-demo-video`:
 
 ```sh
 node $R/scripts/render-demo.js --scenes "$WORK/scenes.js" --work "$WORK" --check
