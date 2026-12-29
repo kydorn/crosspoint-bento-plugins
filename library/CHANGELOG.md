@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- **New app icon:** three books with one leaning against the middle book,
+  drawn as bold monochrome line art for e-ink (no badge or circle).
+
 ## 0.4.0
 
 - **Sidecar series metadata:** EPUBs without embedded series now fall back to
