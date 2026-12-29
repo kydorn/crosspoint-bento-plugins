@@ -1,19 +1,23 @@
-text 40,192 25x18 | #0.1
-text 40,260 25x18 | #3.5
+text 40,292 25x18 | #0.1
+text 40,224 15x18 | #2
+text 40,360 25x18 | #3.5
 text 383,774 73x18 | 22/22 books
-text 40,498 247x34 | A Map of Quiet Places
+text 40,598 247x34 | A Map of Quiet Places
 text 363,113 42x18 | Author
-text 40,226 167x34 | Between Tides
-text 40,158 171x34 | Driftwood Map
-text 40,464 74x18 | Emile Dufort
-text 40,430 221x34 | L'Eneide des Sables
+text 40,326 167x34 | Between Tides
+text 40,258 171x34 | Driftwood Map
+text 40,190 212x34 | Elan of the Embers
+text 40,564 74x18 | Emile Dufort
+text 40,530 221x34 | L'Eneide des Sables
 text 58,45 79x34 | Library
-text 40,328 51x18 | Mira Vell
-text 40,396 64x18 | Nell Okoro
-text 40,362 163x34 | Night Orchard
+text 40,428 51x18 | Mira Vell
+text 40,496 64x18 | Nell Okoro
+text 40,462 163x34 | Night Orchard
+text 20,157 106x18 | RECENTLY ADDED
 text 70,113 41x18 | Recent
-text 78,192 71x18 | Rowan Hale
-text 78,260 71x18 | Rowan Hale
-text 40,294 175x34 | Small Machines
+text 78,292 71x18 | Rowan Hale
+text 78,360 71x18 | Rowan Hale
+text 40,394 175x34 | Small Machines
+text 68,224 48x18 | Sora Lin
 text 227,113 25x18 | Title
-text 40,532 79x18 | Tomas Ibarra
+text 40,632 79x18 | Tomas Ibarra

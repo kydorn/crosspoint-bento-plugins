@@ -103,6 +103,8 @@ check row "The Cartographer's Debt" is subtitle="Tomas Ibarra"
 check text "1/23 books" is font=small
 
 walk recent-pins-scroll fs=fixtures/recent-full expect="A Map of Quiet Places" : n n n n n n n n n n n n n n n n n n n n n n
+check text "RECENTLY ADDED" is shown
+check not text "RECENTLY OPENED" is shown
 check row "A Map of Quiet Places" inside selected
 check "L'Eneide des Sables" above "A Map of Quiet Places"
 check text "23/23 books" is font=small
@@ -169,6 +171,7 @@ check row "The Remarkably Long Chronicle of Lanterns and Tides" is subtitle="Nel
 check text "1/22 books" is font=small
 
 walk recent-extra-scroll fs=fixtures/recent-extra expect="A Map of Quiet Places" : n n n n n n n n n n n n n n n n n n n n n
+check text "RECENTLY ADDED" is shown
 check row "A Map of Quiet Places" inside selected
 check "L'Eneide des Sables" above "A Map of Quiet Places"
 check text "22/22 books" is font=small
@@ -362,6 +365,8 @@ check text "1/20 books" is font=small
 
 walk series-volumes-asc fs=fixtures/full expect="The Glass Tide" : @"Visible tabs" @Series @Done @Series n n n n n n n n
 check tabs "Series" is direction=asc
+check text "LANTERN COAST" is shown
+check text "LANTERN COAST" above "The Glass Tide"
 check row "The Glass Tide" inside selected
 check row "The Glass Tide" is subtitle="#3 · Rowan Hale"
 check row "Between Tides" is subtitle="#3.5 · Rowan Hale"

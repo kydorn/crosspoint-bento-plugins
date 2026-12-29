@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- **Continued section headings:** when a section (grouped Title/Author/Series
+  group or Recent's `PINNED` / `RECENTLY OPENED` / `RECENTLY ADDED` section)
+  continues onto the next page, its heading repeats at the top of that page.
+  Goldens for the three affected paged walks updated.
+- **New app icon:** four bold books on a shelf with one leaning, drawn as a
+  crisp 64x64 1-bit monochrome silhouette for e-ink (no badge or circle).
+
 ## 0.5.0
 
 - **Consistent row subtitles + checkmark read marks:** every Library book row
@@ -51,8 +60,6 @@
   141,768 B / stack peak 6,668 B (`heap!(163,840)`, `stack!(8192)`,
   `APP_MEM=360448`). Source builds use the sibling `../crates/*` path deps
   (require repo checkout; built card folder stays self-contained).
-- **New app icon:** three books with one leaning against the middle book,
-  drawn as bold monochrome line art for e-ink (no badge or circle).
 
 ## 0.4.0
 

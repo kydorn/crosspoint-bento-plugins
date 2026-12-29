@@ -932,7 +932,7 @@ impl Library {
                     let subtitle = text::series_subtitle(&pin.series_index, &pin.author);
                     let badge = recents::progress_badge(pin.percent).unwrap_or_default();
                     let badge_mark = recents::progress_mark(pin.percent);
-                    let heading = if entry == 0 {
+                    let heading = if entry == 0 || entry == page_start {
                         Some(String::from("PINNED"))
                     } else {
                         None
@@ -985,7 +985,7 @@ impl Library {
                     let subtitle = text::series_subtitle(&pin.series_index, &pin.entry.author);
                     let badge = recents::progress_badge(pin.entry.percent).unwrap_or_default();
                     let badge_mark = recents::progress_mark(pin.entry.percent);
-                    let heading = if entry == manual_count {
+                    let heading = if entry == manual_count || entry == page_start {
                         Some(String::from("RECENTLY OPENED"))
                     } else {
                         None
@@ -1056,10 +1056,12 @@ impl Library {
                     }
                     _ => (GroupKey::Initial(0), String::new()),
                 };
-                let starts = grouped && prev_key.as_ref() != Some(&key);
+                // A section that continues onto a new page repeats its heading on top.
+                let continues = page_start > 0 && entry == page_start && prev_key.is_some();
+                let starts = grouped && (prev_key.as_ref() != Some(&key) || continues);
                 let heading = if starts {
                     Some(heading)
-                } else if sections > 0 && entry == sections {
+                } else if sections > 0 && (entry == sections || entry == page_start) {
                     Some(String::from("RECENTLY ADDED"))
                 } else {
                     None
