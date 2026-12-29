@@ -1,18 +1,18 @@
-text 40,210 15x18 | #1
-text 40,322 15x18 | #1
-text 397,773 59x18 | 1/4 books
-text 40,137 39x18 | ALDER
-text 40,176 119x34 | Alder Gate
-text 228,78 79x34 | Author
-text 68,210 53x18 | Ivo Penn
-text 68,322 61x18 | Juno Reed
-text 40,496 61x18 | Juno Reed
-text 58,16 79x34 | Library
-text 40,249 36x18 | MOSS
-text 40,288 141x34 | Moss House
-text 40,361 63x18 | NO SERIES
-text 40,462 122x34 | Open Field
-text 30,78 79x34 | Recent
-text 327,78 69x34 | Series
-text 144,78 48x34 | Title
-text 40,403 170x34 | alder-key.epub
+text 40,224 15x18 | #1
+text 40,324 15x18 | #1
+text 397,774 59x18 | 1/4 books
+text 20,157 39x18 | ALDER
+text 40,190 119x34 | Alder Gate
+text 273,113 42x18 | Author
+text 68,224 53x18 | Ivo Penn
+text 68,324 61x18 | Juno Reed
+text 40,484 61x18 | Juno Reed
+text 58,45 79x34 | Library
+text 20,257 36x18 | MOSS
+text 40,290 141x34 | Moss House
+text 20,357 63x18 | NO SERIES
+text 40,450 122x34 | Open Field
+text 57,113 41x18 | Recent
+text 379,113 35x18 | Series
+text 173,113 25x18 | Title
+text 40,395 170x34 | alder-key.epub

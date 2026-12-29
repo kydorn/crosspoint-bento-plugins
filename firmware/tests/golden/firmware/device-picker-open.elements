@@ -1,22 +1,22 @@
-text 431,150 9x34 | /
+text 431,175 9x34 | /
 text 74,506 134x34 | BOOX Picco
-text 45,441 173x34 | Check Versions
-text 40,243 125x18 | Choose a device first.
-text 40,317 125x18 | Choose a device first.
-text 40,391 125x18 | Choose a device first.
-text 137,773 205x18 | Choose a device to check versions.
-text 275,88 165x34 | Choose device
-text 40,88 76x34 | Device
+text 45,466 173x34 | Check Versions
+text 40,268 125x18 | Choose a device first.
+text 40,342 125x18 | Choose a device first.
+text 40,416 125x18 | Choose a device first.
+text 137,774 205x18 | Choose a device to check versions.
+text 275,113 165x34 | Choose device
+text 40,113 76x34 | Device
 text 62,177 76x34 | Device
 text 74,466 97x34 | EEGO A4
-text 58,16 252x34 | Firmware Downloader
-text 40,150 72x34 | Folder
+text 58,45 252x34 | Firmware Downloader
+text 40,175 72x34 | Folder
 text 74,386 176x34 | M5Paper Mono
 text 74,426 168x34 | Metalio E-Ink 4
-text 40,357 81x34 | Nightly
+text 40,382 81x34 | Nightly
 text 74,586 105x34 | OnePage
-text 40,283 206x34 | Release candidate
-text 40,209 70x34 | Stable
+text 40,308 206x34 | Release candidate
+text 40,234 70x34 | Stable
 text 74,346 208x34 | Sticky (reTerminal)
 text 74,546 273x34 | Waveshare 3.97 E-Paper
 text 74,226 288x34 | Xteink X4 / X3 (combined)

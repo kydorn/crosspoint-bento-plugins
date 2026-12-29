@@ -1,29 +1,29 @@
-text 40,656 25x18 | #0.1
-text 40,210 15x18 | #1
-text 40,396 15x18 | #1
-text 40,730 15x18 | #1
-text 40,284 15x18 | #2
-text 40,470 15x18 | #2
-text 390,773 66x18 | 1/20 books
-text 228,78 79x34 | Author
-text 40,622 171x34 | Driftwood Map
-text 40,137 114x18 | ELAN CHRONICLES
-text 40,250 212x34 | Elan of the Embers
-text 40,176 186x34 | Elan of the Tides
-text 40,323 82x18 | GLASSHOUSE
-text 40,436 227x34 | Glasshouse Evening
-text 40,362 235x34 | Glasshouse Morning
-text 40,510 239x34 | Glasshouse Sketches
-text 40,583 100x18 | LANTERN COAST
-text 58,16 79x34 | Library
-text 68,396 51x18 | Mira Vell
-text 68,470 51x18 | Mira Vell
-text 40,544 51x18 | Mira Vell
-text 30,78 79x34 | Recent
-text 78,656 71x18 | Rowan Hale
-text 68,730 71x18 | Rowan Hale
-text 327,78 69x34 | Series
-text 68,210 48x18 | Sora Lin
-text 68,284 48x18 | Sora Lin
-text 40,696 184x34 | The Salt Lantern
-text 144,78 48x34 | Title
+text 40,628 25x18 | #0.1
+text 40,224 15x18 | #1
+text 40,392 15x18 | #1
+text 40,696 15x18 | #1
+text 40,292 15x18 | #2
+text 40,460 15x18 | #2
+text 390,774 66x18 | 1/20 books
+text 273,113 42x18 | Author
+text 40,594 171x34 | Driftwood Map
+text 20,157 114x18 | ELAN CHRONICLES
+text 40,258 212x34 | Elan of the Embers
+text 40,190 186x34 | Elan of the Tides
+text 20,325 82x18 | GLASSHOUSE
+text 40,426 227x34 | Glasshouse Evening
+text 40,358 235x34 | Glasshouse Morning
+text 40,494 239x34 | Glasshouse Sketches
+text 20,561 100x18 | LANTERN COAST
+text 58,45 79x34 | Library
+text 68,392 51x18 | Mira Vell
+text 68,460 51x18 | Mira Vell
+text 40,528 51x18 | Mira Vell
+text 57,113 41x18 | Recent
+text 78,628 71x18 | Rowan Hale
+text 68,696 71x18 | Rowan Hale
+text 379,113 35x18 | Series
+text 68,224 48x18 | Sora Lin
+text 68,292 48x18 | Sora Lin
+text 40,662 184x34 | The Salt Lantern
+text 173,113 25x18 | Title

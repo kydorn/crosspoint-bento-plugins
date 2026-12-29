@@ -1,0 +1,5 @@
+# The compiler XPUI and dessen apps are built with. This crate is tested on
+# the host; no riscv target or llvm-tools is needed here.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

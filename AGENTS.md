@@ -7,13 +7,34 @@ boards such as the Xteink X4 Pro:
 [`library/`](library/) (Library app), [`firmware/`](firmware/) (Firmware
 Downloader) and [`bento-home/`](bento-home/) (Bento Home launcher).
 
-Each plugin is a self-contained app folder in the `dsn new` layout: its
-manifest (`app.json`) and icon, `dsn.toml`, `Cargo.toml`, `src/`, `tests/`
-(scenarios, goldens, fixtures, unit tests), tools, screenshots, README and
-CHANGELOG. `dsn check`, `dsn build` and `dsn test` work from inside a plugin
-folder. Keep one `.github/workflows/` at the repo root (test matrix:
-`library`, `firmware`, `bento-home`; release tags `<app>-v<version>` or legacy
-`v<version>` when unique).
+Each plugin is an app folder in the `dsn new` layout: its manifest (`app.json`)
+and icon, `dsn.toml`, `Cargo.toml`, `src/`, `tests/` (scenarios, goldens,
+fixtures, unit tests), tools, screenshots, README and CHANGELOG. Shared
+host-testable crates live at the repo root in `crates/dessen-data` (pure
+`no_std` + `alloc` formats: CAT3 Library parser/recents/pins, reading-session
+stats, JSON slice and streaming parsers, hash/fmt helpers and
+`ProgressMark`/`progress_mark`; 25 unit + 3 guard tests) and
+`crates/dessen-ui` (shared XPUI/dessen UI primitives: status strip, Bento-style
+header, segmented pill tabs, generic glyphs including the compact 12 px
+finished checkmark, text/date/duration helpers; 17 unit tests). There is no
+root Cargo workspace: each plugin and each
+shared crate is standalone with its own `Cargo.toml` and committed
+`Cargo.lock`; the shared crates also have their own `.cargo/config.toml`
+(`target = "host-tuple"`), `rust-toolchain.toml` (1.100.1, rustfmt + clippy)
+and `.gitignore`. Those config/toolchain files apply only when Cargo runs with
+the crate folder as cwd (`cd crates/dessen-data` / `cd crates/dessen-ui`; CI
+uses `working-directory: crates/${{ matrix.crate }}`). Plugin folders keep
+their own riscv `.cargo/config.toml`/`rust-toolchain.toml` and ignore
+dependency configs; do not run `cargo --manifest-path crates/...` from a
+plugin folder or the repo root (it leaks the cwd/plugin target and config).
+Source builds require the full repo checkout because plugins consume the
+shared crates as path deps (`../crates/dessen-data`, `../crates/dessen-ui`);
+built card folders under `build/plugin/<app>/` remain self-contained (the
+release workflow checks out the full repo and zips the card folder). `dsn
+check`, `dsn build` and `dsn test` work from inside a plugin folder. Keep one
+`.github/workflows/` at the repo root (test matrix: `library`, `firmware`,
+`bento-home` plus a `shared-crates` lint matrix; release tags
+`<app>-v<version>` or legacy `v<version>` when unique).
 
 ## References (read these before changing an app)
 
@@ -32,6 +53,7 @@ source on their `main`/`master` branch rather than relying on memory.
 | XPUI on dessen: backend, system calls, heap/stack, coverage | [xpui-dessen README](https://github.com/XPUI-Framework/xpui-backends/blob/main/dessen/README.md) · [system.md](https://github.com/XPUI-Framework/xpui-backends/blob/main/dessen/docs/reference/system.md) · [coverage.md](https://github.com/XPUI-Framework/xpui-backends/blob/main/dessen/docs/coverage.md) |
 | XPUI chrome components/theme | [xpui-chrome docs/components.md](https://github.com/XPUI-Framework/xpui-chrome/blob/main/docs/components.md) |
 | Reference XPUI apps, test setup, app guide | [dessen-apps/AGENTS.md](https://github.com/Free-Ink/dessen-apps/blob/main/AGENTS.md) · [docs/xpui-apps.md](https://github.com/Free-Ink/dessen-apps/blob/main/docs/xpui-apps.md) · [tests/xpui/README.md](https://github.com/Free-Ink/dessen-apps/blob/main/tests/xpui/README.md) |
+| Shared crates (pure data formats, shared UI primitives, host tests) | [`crates/dessen-data/README.md`](crates/dessen-data/README.md) · [`crates/dessen-ui/README.md`](crates/dessen-ui/README.md) |
 | Our Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
 | Our Bento Home internals (home launcher, CAT3 read-only adapter, streaming Stats, discovery, A/B settings, device QA) | [`bento-home/README.md`](bento-home/README.md) · [`bento-home/docs/PRD.md`](bento-home/docs/PRD.md) · [`bento-home/docs/TECH-SPEC.md`](bento-home/docs/TECH-SPEC.md) · [`bento-home/docs/QA-REPORT.md`](bento-home/docs/QA-REPORT.md) |
 | Plugin demo videos (eink-qemu captures, shared renderer, verification, GitHub inline embed) | [`.agents/skills/plugin-demo-video/SKILL.md`](.agents/skills/plugin-demo-video/SKILL.md) |
@@ -61,20 +83,25 @@ the root, tests and screenshots inside the plugin, one root `.github`).
    `"requires": ["touch"]` if it needs touch; add `"home": true` only for a
    home launcher (otherwise it is launched from Home → Plugins).
 2. **Cargo layout**: each plugin has its own `[workspace]` with itself and
-   `tests/unit` (see `library/Cargo.toml`), `xpui` (git `main`) and
-   `xpui-dessen` (git `main`), `inspect = ["xpui/inspect",
-   "xpui-dessen/inspect"]`, `unsafe_code = "forbid"`, release profile
-   `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`.
-   Commit `Cargo.lock`; pin Rust via `rust-toolchain.toml` (1.100.1,
+   `tests/unit` (see `library/Cargo.toml`), `xpui` (git `main`), `xpui-dessen`
+   (git `main`) and, when used, the shared crates as workspace path deps
+   `../crates/dessen-data` / `../crates/dessen-ui` (library, firmware and
+   bento-home all use both); `inspect = ["xpui/inspect",
+   "xpui-dessen/inspect", "dessen-ui/inspect"]` (forward `dessen-ui/inspect`
+   when the app depends on `dessen-ui`), `unsafe_code = "forbid"`, release
+   profile `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic =
+   "abort"`. Commit `Cargo.lock`; pin Rust via `rust-toolchain.toml` (1.100.1,
    `riscv32im-unknown-none-elf`, `llvm-tools`). `Cargo.toml` carries the
-   memory budget under `[package.metadata.dessen.budget]`.
+   memory budget under `[package.metadata.dessen.budget]`. Source builds need
+   the repo checkout for the sibling `../crates/*` path deps; built card
+   folders remain self-contained.
 3. **`.cargo/config.toml`**: target `riscv32im-unknown-none-elf`, linker
    script `dessen.ld`, `--defsym=APP_MEM=...` and `APP_STACK=8192`,
    `--cfg xpui_static_host`, `--icf=all`,
    `-C llvm-args=-inline-threshold=23`. Non-PSRAM apps must fit 61,440 B;
-   PSRAM apps raise `APP_MEM` (library uses 384 KiB with a 192 KiB heap;
-   readstats uses 128 KiB) and declare `requires: ["psram"]`. Do not add
-   `local.toml` to git.
+   PSRAM apps raise `APP_MEM` (library uses `APP_MEM=360448` (352 KiB) with
+   `heap!(163_840)` and `stack!(8192)`; readstats uses 128 KiB) and declare
+   `requires: ["psram"]`. Do not add `local.toml` to git.
 4. **Code**: `#![no_std] #![no_main] #![forbid(unsafe_code)]`, modules split
    as plain logic (`index`, `text`, `config`, `recents`), device edge
    (`device`) and XPUI screens/views (`screen`, `views`). Declare
@@ -87,11 +114,15 @@ the root, tests and screenshots inside the plugin, one root `.github`).
    standards. State lives in the screen; `body` only reads state and composes
    views (no I/O, no clock reads in `body` — put device calls in `update`,
    lifecycle hooks, `tick`, or service modules). Back on a root screen exits
-   the app; a pushed screen needs a visible top-left back arrow. For a header
-   back arrow in our custom views use `NavigationScreen::back_button(true)`
-   and keep contextual Back (dialogs/search/collapse) before exiting. Label
-   controls with `Description`/`.describe(...)` or `xpui::describe!` for
-   tests.
+   the app; a pushed screen needs a visible top-left back arrow. For shared
+   chrome use `dessen_ui::status`/`dessen_ui::header`: a native-matched top
+   status strip (24 h clock + battery, Ubuntu 8 masks/geometry) and a
+   Bento-style header (30 px 3-stroke back arrow, bold title, 1 px rule) whose
+   56 px back target is declared with `Trigger::Back`; this is the visual
+   consistency pattern in Library, Firmware and Bento Home. Screens that keep
+   XPUI's `NavigationScreen` can use `.back_button(true)`. Keep contextual
+   Back (dialogs/search/collapse) before exiting. Label controls with
+   `Description`/`.describe(...)` or `xpui::describe!` for tests.
 6. **Small and fast**: no `format!` (use `xpui::join!`), avoid 64-bit division
    and per-cell interactions (use `CellGrid`), keep images small, don't dither
    large areas, cache/reuse buffers, and handle allocation failure without
@@ -119,10 +150,13 @@ the root, tests and screenshots inside the plugin, one root `.github`).
    tolerance; inspect changed PNGs/diffs, then `dsn test --update`. Never bless
    a golden you did not open.
 9. **Unit tests**: `tests/unit` compiles plain modules by `#[path]` on the host
-   (`target = "host-tuple"` in its `.cargo/config.toml`), no renderer needed;
-   cover parsing, sorting, folding, config, scanning, recents, etc. Run
-   `cargo test` there. Keep lib `#![forbid(unsafe_code)]`; tests can avoid
-   device APIs by keeping them in `device.rs`/views.
+   (`target = "host-tuple"` in its `.cargo/config.toml`), depends on its plugin
+   workspace and the shared crates, and needs no renderer; cover parsing,
+   sorting, folding, config, scanning, recents, etc. Run `cargo test` there.
+   Shared-crate tests run with the crate folder as cwd (`cargo test --locked`
+   from `crates/dessen-data` / `crates/dessen-ui`), not via `--manifest-path`.
+   Keep lib `#![forbid(unsafe_code)]`; tests can avoid device APIs by keeping
+   them in `device.rs`/views.
 10. **Docs/assets**: update the plugin `README.md` (behaviour, build/test
     commands, limits) and `CHANGELOG.md`; put screenshots under
     `<plugin>/screenshots/` and link relative paths (never `/tmp`). For the
@@ -154,10 +188,20 @@ cargo clippy --release --features inspect -- -D warnings
 must pass. The test build (`--features inspect`) reports components via
 `dsn_describe`; shipped builds leave it off. CI uses
 `Free-Ink/dessen-cli/actions/dessen-test@main` with `app: <plugin>` and runs
-formatting/clippy/unit tests per plugin. `bento-home` also has a plugin-local
-crate (`bento-home/crates/dessen-data`): run its `cargo fmt --check`,
-`cargo clippy --all-targets -- -D warnings` and `cargo test` from that folder
-(CI does this in the lint matrix).
+formatting/clippy/unit tests per plugin, plus a `shared-crates` lint job over
+`dessen-data` and `dessen-ui` with `working-directory:
+crates/${{ matrix.crate }}` (`cargo fmt --check`, `cargo clippy --all-targets
+--locked -- -D warnings`, extra `--features inspect` for `dessen-ui`, `cargo
+test --locked`). Source builds require the full repo checkout so the sibling
+`../crates/*` path deps resolve; built card folders under
+`build/plugin/<app>/` stay self-contained. Shared-crate tests run from the
+crate folder (own host-tuple config/toolchain and committed lock), not with
+`--manifest-path` from a plugin or the repo root:
+
+```sh
+(cd crates/dessen-data && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
+(cd crates/dessen-ui && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo test --locked)
+```
 
 ### Real firmware on the X4 Pro emulator
 
@@ -191,9 +235,11 @@ a substitute for the human's hardware check.
   `Ink::White` text/icons. Never use grey or dithered backgrounds
   (`Ink::Grey`/`Ink::LightGrey`, dot scrims, etc.) for selected tabs, selected
   rows, or active states — they cause severe ghosting on e-ink. Unselected
-  tabs/rows stay paper/white with black text; headings and disabled/rest states
-  use white outlined chips/frames. This is a fixed product decision: do not
-  revert it in visual polish passes.
+  tabs/rows stay paper/white with black text; disabled/rest controls use white
+  outlined frames where applicable, while Library expanded section headings
+  are quiet hairline captions (no boxes) and collapsed group rows are plain
+  selectable rows (solid black card only when selected). This is a fixed
+  product decision: do not revert it in visual polish passes.
 - **Fonts:** dsn goldens render with FreeInk's real framebuffer and desktop
   fonts, which are ASCII-only; non-ASCII glyphs show as boxes in goldens while
   device fonts render them. Test accented folding/search behaviour in host
@@ -229,17 +275,19 @@ a substitute for the human's hardware check.
   slot reuse; when upgrading an older cache without it, it is built once.
 - **Memory budgeting for scan/cache apps:** heap peak includes the directory
   listing buffer (48 KiB here), shard buffer (12.8 KiB), and EPUB OPF parser
-  buffers (fixed 16 KiB compressed + 32 KiB output + scratch). Too small a
+  buffers (fixed 32 KiB compressed + 32 KiB output + scratch). Too small a
   heap made OPF extraction fail via fallible allocations and silently fall
   back to filenames with no metadata — check `dsn test --peaks` and raise the
   heap/`APP_MEM` rather than guessing. Firmware allows up to 4 MiB app memory
-  on PSRAM boards (`MAX_APP_MEMORY`); Library 0.3.0 uses 147,456 B heap,
-  `stack!(6400)`, `APP_MEM=327680` (320 KiB) with measured peaks ~125 KB heap /
-  ~5.3 KB stack (the 32 KiB XML inflation buffer is reused).
-  Keep heap/stack within peak+10%..+50% and update `Cargo.toml` budget with
-  `dsn report --update-budget`.
+  on PSRAM boards (`MAX_APP_MEMORY`); Library 0.5.0 uses
+  `APP_HEAP_BYTES=163_840` (~15.6% over the 141,768 B measured heap peak),
+  `stack!(8192)` (~22.9% over the 6,668 B stack peak), and `APP_MEM=360448`
+  (352 KiB, leaving 1,712 B headroom above the 348,736 B measured asks; code
+  170,232 B, within 256 B budget slack; the 32 KiB XML inflation buffer is
+  reused). Keep heap/stack within peak+10%..+50% and update `Cargo.toml` budget
+  with `dsn report --update-budget`.
 - **EPUB metadata parsing:** read ZIP/OPF via `dsn_fs_read_at`; support stored
-  and deflated unencrypted entries with a compressed cap (16 KiB) and a fixed
+  and deflated unencrypted entries with a compressed cap (32 KiB) and a fixed
   bounded inflate output (32 KiB). Avoid
   `miniz_oxide::decompress_to_vec_with_limit` (Vec growth doubles memory and
   OOMs on large OPFs); use an exact-reserved output buffer and cap XML
@@ -260,7 +308,7 @@ a substitute for the human's hardware check.
   and visibility changes can trigger dead-code warnings in the lib target.
 - **Format limits:** document caps in the plugin README instead of working
   around them (slot path 511 B, metadata fields 255 B, series index 24 B,
-  65,535 u16 ordinals, 48 KiB directory listing buffer, OPF 16 KiB compressed /
+  65,535 u16 ordinals, 48 KiB directory listing buffer, OPF 32 KiB compressed /
   32 KiB inflated).
 - **No destructive surprises:** Back on the root screen exits to Home; pickers,
   search and collapsed groups consume Back first where applicable. Long-press
@@ -268,14 +316,53 @@ a substitute for the human's hardware check.
   cover long-press with `@@Label` holds and emulator checks.
 - **Keep references out of git:** temporary checkouts/artifacts under `/tmp`
   are not deliverables; close/link real files in the repo.
+- **Shared data crate (`crates/dessen-data`):** pure `no_std` + `alloc`
+  host-testable formats: CAT3 Library parser/recents/pins with byte guard
+  fixtures, `reading_sessions` stats parser/math, JSON slice helpers and
+  `json::stream` streaming ranged-read parser, neutral hash/fmt helpers, and
+  `ProgressMark { None, Percent, Read }`/`progress_mark(percent)` (25 unit + 3
+  guard tests; `progress_badge` keeps its `"N%"`/`"Read"` strings), no
+  `unsafe` and no device calls. Bento Home, Library and Firmware consume it via
+  path deps; CAT3 v3 is frozen (a format bump changes the crate and both
+  consumers: Home rejects mismatches and falls back, Library rebuilds its own
+  cache). Library's guard test checks shared CAT3/recents/pins bytes
+  byte-for-byte.
+- **Shared UI crate (`crates/dessen-ui`):** shared XPUI/dessen primitives:
+  native-matched status strip (Ubuntu 8 masks/geometry, charging and unknown
+  battery), shared Bento-style status+back+title+rule header (56 px
+  `Trigger::Back` target), segmented pill tabs (dynamic visible count, 56 px
+  row / 40 px pill / 4 px inset, active solid black with optional
+  direction marker), generic built-in glyphs with CrossPoint/XPUI attribution
+  preserved (no plugin icons; manifest-bound icons stay in apps), including
+  the compact 12 px finished-book checkmark (`CHECKMARK_W`/`CHECKMARK_H=12`,
+  `checkmark_strokes`, `draw_checkmark`), and text/date/duration helpers (17
+  unit tests). All three plugins use its status/header chrome; Library uses
+  tabs/glyphs (including the finished checkmark), Bento uses tabs/glyphs/text.
 - **RoundedRaff in XPUI apps:** XPUI's standard `List` uses a light-grey
   Lyra-style highlight and 16 px content inset, not RoundedRaff. Compose rows
   with `.when_focused(look)` (same layout in both looks): 4 px extra content
-  inset (20 px margins), 20 px radius, 6 px gaps, 56 px min touch height, bold
-  title + small subtitle, focused solid black card with white text; headings
-  are uppercase small bold chips in a 2 px rounded-18 outline. See
-  `firmware/src/views.rs`; buttons and the device-picker `Modal` stay
-  host-themed.
+  inset (20 px margins), 20 px radius, 6 px gaps (Library rows use 4 px gaps
+  with the shared chrome), 56 px min touch height, bold title + small
+  subtitle, focused solid black card with white text. Firmware/Bento headings
+  remain uppercase small bold chips in a 2 px rounded-18 outline; Library uses
+  quiet hairline section captions (small bold uppercase label left + 1 px rule
+  to the right margin, up to 2 lines) with plain selectable collapsed group
+  rows, and wraps book/group/section titles up to two lines (ellipsis only
+  beyond line 2) via `text::wrap_two_lines`. All Library book rows share one
+  subtitle rule (`series_subtitle`): `#<volume> · <author>` when a series index
+  is known (including recent-store entries resolved from the loaded catalogue
+  by path and manually pinned catalogue entries) and author-only otherwise,
+  across every tab, search and pin section (Author rows keep subtitles under
+  author headings). Bento formats series as `Series · #N` and accepts existing
+  `· Book N` / `· #N` markers without duplication. Finished read marks draw the
+  shared compact 12 px checkmark instead of `Read` text in Library row badges
+  and the action-sheet progress and in Bento shelf rows, hero, Stats
+  current-book strip and Preview; percentages stay `N%` and inspect/
+  accessibility descriptions still report `Read`. Library's bare shared 32 px
+  gear sits in the title bar (solid black rounded-square focus card) and at
+  most three 56 px toolbar icons show at once; Bento's shelf tabs are
+  New/Recent/Pinned. See `library/src/views.rs`, `firmware/src/views.rs` and
+  `crates/dessen-ui`; buttons and the device-picker `Modal` stay host-themed.
 - **PSRAM floor:** XPUI `Modal` + `ScrollView` + wrapped text plus
   network/JSON code measured ~85 KB of app memory in `firmware/`; non-PSRAM
   boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app

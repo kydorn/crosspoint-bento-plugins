@@ -1,13 +1,16 @@
-text 58,16 78x34 | "glass"
-text 397,773 59x18 | 1/4 books
-text 310,78 79x34 | Author
-text 40,360 227x34 | Glasshouse Evening
-text 40,286 235x34 | Glasshouse Morning
-text 40,212 239x34 | Glasshouse Sketches
-text 40,246 51x18 | Mira Vell
-text 40,320 51x18 | Mira Vell
-text 40,394 51x18 | Mira Vell
-text 41,78 79x34 | Recent
-text 40,172 71x18 | Rowan Hale
-text 40,138 162x34 | The Glass Tide
-text 194,78 48x34 | Title
+text 58,45 78x34 | "glass"
+text 40,328 15x18 | #1
+text 40,396 15x18 | #2
+text 40,192 15x18 | #3
+text 397,774 59x18 | 1/4 books
+text 363,113 42x18 | Author
+text 40,362 227x34 | Glasshouse Evening
+text 40,294 235x34 | Glasshouse Morning
+text 40,226 239x34 | Glasshouse Sketches
+text 40,260 51x18 | Mira Vell
+text 68,328 51x18 | Mira Vell
+text 68,396 51x18 | Mira Vell
+text 70,113 41x18 | Recent
+text 68,192 71x18 | Rowan Hale
+text 40,158 162x34 | The Glass Tide
+text 227,113 25x18 | Title

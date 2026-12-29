@@ -7,9 +7,10 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use dessen_data::library::push_u32;
 use dessen_data::library::{
-    self, MAX_HASH_BYTES, PATHS_BUFFER, RECENTS_BUFFER, SHARD_BYTES, SLOT_BYTES, SlotView,
-    decode_meta,
+    self, MAX_HASH_BYTES, PATHS_BUFFER, ProgressMark, RECENTS_BUFFER, SHARD_BYTES, SLOT_BYTES,
+    SlotView, decode_meta,
 };
 
 const HASH_CHUNK: usize = 2048;
@@ -46,6 +47,8 @@ pub struct ShelfRow {
     pub series: String,
     /// "" or "N%" / "Read" for Recent/Pinned; "" for Recently Added.
     pub badge: String,
+    /// Compact progress kind corresponding to `badge` (Read draws a check).
+    pub mark: ProgressMark,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,23 +88,6 @@ fn alloc_bytes(len: usize) -> Option<Vec<u8>> {
     }
     out.resize(len, 0);
     Some(out)
-}
-
-fn push_u32(out: &mut String, mut value: u32) {
-    if value == 0 {
-        out.push('0');
-        return;
-    }
-    let mut digits = [0u8; 10];
-    let mut len = 0usize;
-    while value > 0 {
-        digits[len] = b'0' + (value % 10) as u8;
-        value /= 10;
-        len += 1;
-    }
-    for i in (0..len).rev() {
-        out.push(char::from(digits[i]));
-    }
 }
 
 fn record_rel(shard: u16) -> Option<String> {
@@ -236,6 +222,10 @@ fn load_recents_into(io: &mut impl CacheIo, small: &mut [u8]) -> Vec<library::Re
 
 fn badge_for(percent: i32) -> String {
     library::progress_badge(percent).unwrap_or_default()
+}
+
+fn mark_for(percent: i32) -> ProgressMark {
+    library::progress_mark(percent)
 }
 
 fn deleted_contains(deleted: &[String], path: &str) -> bool {
@@ -419,7 +409,7 @@ pub fn load_home_data(io: &mut impl CacheIo, library_present: bool) -> HomeData 
             .and_then(|need| need.ordinal)
     };
 
-    // Hero series from the catalogue (formatted ` · Book N`; empty for
+    // Hero series from the catalogue (formatted ` · #N`; empty for
     // standalone/absent, never a dangling separator).
     if cache_ok
         && book_count > 0
@@ -500,6 +490,7 @@ pub fn load_home_data(io: &mut impl CacheIo, library_present: bool) -> HomeData 
                 author,
                 series,
                 badge: badge_for(percent),
+                mark: mark_for(percent),
             };
             if !try_push_row(&mut pinned, row) {
                 break;
@@ -558,6 +549,7 @@ pub fn load_home_data(io: &mut impl CacheIo, library_present: bool) -> HomeData 
                 author,
                 series,
                 badge: badge_for(percent),
+                mark: mark_for(percent),
             };
             if !try_push_row(&mut recent_rows, row) {
                 break;
@@ -847,6 +839,7 @@ fn load_added_rows(
                     author,
                     series,
                     badge: String::new(),
+                    mark: ProgressMark::None,
                 },
             ) {
                 break 'stream;
@@ -1058,6 +1051,7 @@ mod tests {
         assert_eq!(data.shelves.recent[0].title, "B Recent");
         assert_eq!(data.shelves.recent[0].series, "Series B");
         assert_eq!(data.shelves.recent[0].badge, "55%");
+        assert_eq!(data.shelves.recent[0].mark, ProgressMark::Percent);
         // Pinned: deleted C skipped, a/b rows resolved with series; badge.
         let pinned: Vec<&str> = data
             .shelves
@@ -1069,6 +1063,7 @@ mod tests {
         assert_eq!(data.shelves.pinned[0].series, "Series A");
         assert_eq!(data.shelves.pinned[1].series, "Series B");
         assert_eq!(data.shelves.pinned[1].badge, "55%");
+        assert_eq!(data.shelves.pinned[1].mark, ProgressMark::Percent);
         assert!(io.reads.get("cat-rec-0").unwrap() >= &1);
     }
 
@@ -1118,11 +1113,14 @@ mod tests {
         io.book("/books/ghost.epub", true);
         let data = load_home_data(&mut io, true);
         assert!(!data.degraded);
-        assert_eq!(
-            data.current.as_ref().unwrap().series,
-            "Tidefall Saga · Book 2"
-        );
+        assert_eq!(data.current.as_ref().unwrap().series, "Tidefall Saga · #2");
 
+        assert!(
+            data.shelves
+                .added
+                .iter()
+                .all(|r| r.mark == ProgressMark::None)
+        );
         let added: Vec<(&str, &str)> = data
             .shelves
             .added
@@ -1132,7 +1130,7 @@ mod tests {
         assert_eq!(
             added,
             [
-                ("B Book", "Tidefall Saga · Book 2"),
+                ("B Book", "Tidefall Saga · #2"),
                 ("A Book", ""),                         // Standalone is omitted
                 ("Raw Book", "Tidefall Saga · Book 2"), // already marked; no duplicate
             ]
@@ -1147,10 +1145,10 @@ mod tests {
         assert_eq!(
             recent,
             [
-                ("B Recent", "Tidefall Saga · Book 2", "55%"),
+                ("B Recent", "Tidefall Saga · #2", "55%"),
                 (
                     "D Recent",
-                    "The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12",
+                    "The Extraordinarily Long Chronicle of Harbor Lights and Beyond · #12",
                     ""
                 ),
                 ("Ghost Recent", "", "78%"),

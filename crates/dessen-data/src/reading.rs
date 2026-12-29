@@ -122,6 +122,7 @@ impl Tally {
     /// Parses one complete line (without its newline). Returns true when it
     /// was a valid session that counted. Malformed/torn/future lines are
     /// skipped.
+    #[inline(never)]
     pub fn feed_line(&mut self, line: &[u8]) -> bool {
         let mut doc = String::new();
         let mut start: Option<i64> = None;

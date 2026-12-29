@@ -1,22 +1,27 @@
-text 58,16 102x34 | "lantern"
-text 397,773 59x18 | 1/9 books
-text 40,212 121x34 | 7 Lanterns
-text 310,78 79x34 | Author
-text 40,656 171x34 | Driftwood Map
-text 40,582 244x34 | Lantern Coast Stories
-text 40,172 64x18 | Nell Okoro
-text 40,246 64x18 | Nell Okoro
-text 41,78 79x34 | Recent
-text 40,320 71x18 | Rowan Hale
-text 40,394 71x18 | Rowan Hale
-text 40,468 71x18 | Rowan Hale
-text 40,542 71x18 | Rowan Hale
-text 40,616 71x18 | Rowan Hale
-text 40,690 71x18 | Rowan Hale
-text 40,508 174x34 | The Far Beacon
-text 40,434 162x34 | The Glass Tide
-text 40,138 380x34 | The Remarkably Long Chronicle o
-text 40,360 184x34 | The Salt Lantern
-text 40,286 122x34 | Tidewright
-text 194,78 48x34 | Title
-text 420,138 18x34 | …
+text 58,45 102x34 | "lantern"
+text 40,702 25x18 | #0.1
+text 40,430 15x18 | #1
+text 40,362 15x18 | #2
+text 40,498 15x18 | #3
+text 40,566 15x18 | #4
+text 397,774 59x18 | 1/9 books
+text 40,260 121x34 | 7 Lanterns
+text 363,113 42x18 | Author
+text 40,668 171x34 | Driftwood Map
+text 40,600 244x34 | Lantern Coast Stories
+text 40,192 216x34 | Lanterns and Tides
+text 40,226 64x18 | Nell Okoro
+text 40,294 64x18 | Nell Okoro
+text 70,113 41x18 | Recent
+text 68,362 71x18 | Rowan Hale
+text 68,430 71x18 | Rowan Hale
+text 68,498 71x18 | Rowan Hale
+text 68,566 71x18 | Rowan Hale
+text 40,634 71x18 | Rowan Hale
+text 78,702 71x18 | Rowan Hale
+text 40,532 174x34 | The Far Beacon
+text 40,464 162x34 | The Glass Tide
+text 40,158 388x34 | The Remarkably Long Chronicle of
+text 40,396 184x34 | The Salt Lantern
+text 40,328 122x34 | Tidewright
+text 227,113 25x18 | Title

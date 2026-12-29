@@ -14,9 +14,23 @@ version = "0.2.0"
 source = "git+https://github.com/Free-Ink/dessen?branch=master#015fbc04d2f94c95dbe57682c9057fba2f7336f9"
 
 [[package]]
+name = "dessen-data"
+version = "0.1.0"
+
+[[package]]
+name = "dessen-ui"
+version = "0.1.0"
+dependencies = [
+ "dessen-data",
+ "xpui",
+]
+
+[[package]]
 name = "library"
 version = "0.5.0"
 dependencies = [
+ "dessen-data",
+ "dessen-ui",
  "miniz_oxide",
  "xpui",
  "xpui-dessen",
@@ -26,6 +40,7 @@ dependencies = [
 name = "library-unit"
 version = "0.1.0"
 dependencies = [
+ "dessen-data",
  "miniz_oxide",
 ]
 

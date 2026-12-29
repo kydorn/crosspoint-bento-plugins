@@ -83,20 +83,20 @@ A **Back** pressed while `dsn_fetch_to_sd` is running cancels the transfer
 arrives as a normal Back when the app waits again, so it pops the channel
 screen to the root. The screen also sets `Download cancelled. No file was
 saved.` for cancels that do not arrive as Back this way. Back on the root
-screen leaves the app; the top-left arrow in the title bar does the same
-(matching Library), and Back on a channel screen (key or top-left arrow) pops
-it.
+screen leaves the app; the shared header's back arrow does the same (matching
+Library), and Back on a channel screen (key or header back arrow) pops it.
 
 ## Screenshots
 
-Captured on the Xteink X4 Pro emulator with the RoundedRaff theme and live
-crosspointreader.com responses:
+Captured on the Xteink X4 Pro emulator with the RoundedRaff theme, live
+crosspointreader.com responses and the shared status/header chrome (captures
+refreshed for this chrome):
 
 | | |
 |---|---|
-| ![Root screen](screenshots/01-root.png) Root: auto-detected X4 Pro, Stable 2.1.0, RC unavailable, Nightly | ![Device picker](screenshots/02-device-picker.png) Fallback device picker (all ten site ids) |
+| ![Root screen](screenshots/01-root.png) Root (shared status/header): auto-detected X4 Pro, Stable 2.1.0, RC unavailable, Nightly | ![Device picker](screenshots/02-device-picker.png) Fallback device picker (all ten site ids) |
 | ![Stable channel](screenshots/03-stable.png) Stable channel details | ![Nightly summary and changelog](screenshots/04-nightly-changelog.png) Nightly screen with live summary above the changelog |
-| ![Summary and changelog scrolled](screenshots/05-nightly-changelog-scrolled.png) Scrolled summary and changelog entries | ![Nightly saved](screenshots/06-nightly-saved.png) Real nightly download saved to `/` (5,340,240 bytes) |
+| ![Summary and changelog scrolled](screenshots/05-nightly-changelog-scrolled.png) Scrolled summary and changelog entries | ![Nightly saved](screenshots/06-nightly-saved.png) Real nightly download saved to `/` |
 
 ## Flash the downloaded firmware
 
@@ -113,19 +113,26 @@ crosspointreader.com responses:
   `/api/build/firmware` with `?device=<id>` on the same site. No account or
   token is needed.
 - **Memory streaming:** each metadata response is fetched to
-  `<app folder>/cache-meta.json` and parsed through 256-byte ranged reads
-  (`dsn_fs_read_at`). The ~32 KB stable response is never allocated as one
-  buffer; its body is skipped in place. The parser refuses responses over
-  128 KB. The nightly summary is kept as one capped string (4 KiB) and shown
-  above the CHANGELOG heading; the changelog is kept as one wrapped text block
-  (the first 120 entries) and printed under the outlined heading.
-- **RoundedRaff layout:** root rows are custom XPUI compositions matching
-  CrossPoint's RoundedRaff theme: 20 px side margins (XPUI's 16 px content
-  inset + 4 px), 20 px row padding, 6 px gaps, 56 px minimum touch height,
-  bold titles/small subtitles and a solid black rounded-20 card with white
-  text for the focused/selected row (white/no-fill otherwise). The Nightly
-  changelog heading is an uppercase small bold outlined chip (`Shape::Rounded(18)`,
-  2 px black frame) and the changelog body uses the small face. Buttons and
+  `<app folder>/cache-meta.json` and parsed through the shared
+  `dessen_data::json::stream` parser in 256-byte ranged reads (`dsn_fs_read_at`
+  via `ReadAt`; the old `src/json.rs` module was removed). The ~32 KB stable
+  response is never allocated as one buffer; its body is skipped in place. The
+  parser refuses responses over 128 KB. The nightly summary is kept as one
+  capped string (4 KiB) and shown above the CHANGELOG heading; the changelog is
+  kept as one wrapped text block (the first 120 entries) and printed under the
+  outlined heading.
+- **Shared chrome and RoundedRaff layout:** the root and pushed channel screens
+  use `dessen-ui`'s native-matched top status strip (24-hour clock + battery
+  geometry/charging/unknown handling) and Bento-style header (30 px 3-stroke
+  back arrow in a 56 px `Trigger::Back` target, bold title, 1 px rule; no stock
+  XPUI bar). Root rows are custom XPUI compositions matching CrossPoint's
+  RoundedRaff theme: 20 px side margins, 20 px row padding, 6 px gaps, 56 px
+  minimum touch height, bold titles/small subtitles and a solid black rounded-20
+  card with white text for the focused/selected row (white/no-fill otherwise).
+  The Nightly changelog heading is an uppercase small bold outlined chip
+  (`Shape::Rounded(18)`, 2 px black frame) and the changelog body uses the
+  small face. A dedicated `HintLine` + `HostHints` layout reserves the host
+  button-hint band below the screen's hint text (hint layout fix). Buttons and
   the device picker remain the host's themed capsules/dialog.
 - **No byte progress:** `dsn_fetch_to_sd` blocks and exposes no per-byte
   callback, so the screen shows a blocking `Downloading...` state instead of
@@ -137,26 +144,32 @@ crosspointreader.com responses:
   name falls back to `crosspoint-<device>.bin`. Destination paths join the
   folder and name without a double slash at `/`.
 - **PSRAM requirement:** the required XPUI screen stack (Modal picker,
-  ScrollView, wrapped Text, custom rows and heading) measured about 46 KB of
-  app memory on its own, leaving less than the Wi-Fi/network/JSON/config code,
-  the nightly changelog heap and summary from the 61,440 B non-PSRAM ceiling.
-  This app therefore asks for 94,528 B (12,288 B heap, 2,816 B stack; measured
-  peaks 9,472 B / 2,344 B plus room for a full live nightly summary) and
+  ScrollView, wrapped Text, custom rows/heading and shared chrome) measured
+  about 46 KB of app memory on its own, leaving less than the Wi-Fi/network/
+  JSON/config code, the nightly changelog heap and summary from the 61,440 B
+  non-PSRAM ceiling. This app therefore asks for 96,176 B measured (budget
+  96,160 B + 256 B slack; code 75,272 B measured / 75,256 B budget, with
+  `heap!(12,288)` and `stack!(2,816)`, `APP_MEM=131072`; measured peaks
+  9,952 B heap / 2,040 B stack plus room for a full live nightly summary) and
   declares `requires: ["psram"]`. If a non-PSRAM build becomes a hard
   requirement, the UI would need to drop required XPUI components or custom
   drawing would be required.
 - **Tests:** screen tests live in `tests/firmware.scenarios` with fabricated
-  network fixtures under `tests/fixtures/net*` (no live internet); goldens
-  are in `tests/golden/firmware/`. Unit tests cover config, folder/filename
-  rules, hardware fingerprint auto-detection, the streaming JSON parser,
-  release/RC/nightly parsing, the nightly summary and changelog.
+  network fixtures under `tests/fixtures/net*` (no live internet): 32 walks
+  over 23 480x800 goldens in `tests/golden/firmware/` (goldens refreshed for
+  the shared status/header chrome). The 11 host unit tests cover config,
+  folder/filename rules, hardware fingerprint auto-detection, the shared
+  streaming JSON parser (`dessen_data::json::stream`), release/RC/nightly
+  parsing, the nightly summary and changelog.
 - The desktop golden fonts are ASCII-only, so the `·` separators in the
   changelog meta render as boxes in goldens; device fonts draw them.
 
 ## Build, test and check
 
 With [`dsn`](https://github.com/Free-Ink/dessen-cli) and the toolchain
-installed, from this folder:
+installed, from this folder (source builds/tests require the repo checkout for
+the sibling `../crates/dessen-data` and `../crates/dessen-ui` path deps; the
+built `build/plugin/firmware/` card folder is self-contained):
 
 ```sh
 dsn check                         # manifest, icon, walks, memory budget
@@ -169,22 +182,28 @@ dsn report --update-budget        # write [package.metadata.dessen.budget]
 cargo fmt --check
 cargo clippy --release -- -D warnings
 cargo clippy --release --features inspect -- -D warnings
-(cd tests/unit && cargo clippy --all-targets -- -D warnings)
-(cd tests/unit && cargo test)
+(cd tests/unit && cargo clippy --all-targets --locked -- -D warnings)
+(cd tests/unit && cargo test --locked)
+# Shared-crate tests run with each crate folder as cwd (own host-tuple config
+# and toolchain; do not use --manifest-path crates/... from this folder):
+(cd ../crates/dessen-data && cargo test --locked)
+(cd ../crates/dessen-ui && cargo test --locked)
 ```
 
 ## Layout
 
 ```
 src/main.rs       heap!/stack!, modules and the App entry
-src/json.rs       256-byte chunk streaming JSON parser over ranged ReadAt
 src/config.rs     devices, auto-detect fingerprints, config.json, folder/safe names
 src/online.rs     channel URLs, stable/RC/nightly metadata + summary/changelog
-src/device.rs     app paths, device facts, dsn_fetch_to_sd, Wi-Fi, fs_list, text input
-src/views.rs      RoundedRaff-style Row card and outlined Heading chip
+                  (uses shared dessen_data::json::stream)
+src/device.rs     app paths, device facts/clock/status, dsn_fetch_to_sd, Wi-Fi,
+                  fs_list, text input
+src/views.rs      shared HeaderChrome status/header, RoundedRaff Row card,
+                  Heading chip, HintLine and HostHints
 src/screen.rs     root VStack rows/Modal/folder prompt and pushed channel screen
-tests/unit/       host unit tests for the pure modules
-tests/firmware.scenarios  screen walks (keys and taps, error and cancel states)
+tests/unit/       host unit tests (11) for pure config/online + shared parser
+tests/firmware.scenarios  32 screen walks (keys and taps, error and cancel states)
 tests/fixtures/   fabricated fs and network fixtures
-tests/golden/firmware/   480x800 goldens
+tests/golden/firmware/   23 480x800 goldens
 ```

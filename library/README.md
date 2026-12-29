@@ -12,15 +12,27 @@ renamed. It does not read or need CrossPoint's native
 changes.
 
 The UI follows the firmware Library's tabs, grouping, collapse, picker, search
-and pinned Recent books in CrossPoint's RoundedRaff look. Tapping any normal
-book row opens a compact book action sheet (cover, stored metadata, reading
-progress, Read/Continue, Pin/Unpin, Delete with confirmation, Cancel) instead
-of immediately opening the book, so a failed swipe no longer launches a book.
-Long-pressing a Title/Author/Series tab chip toggles its Groups overview <->
-Books list; heading chips stay directly tappable. Recent has three sections:
+and pinned Recent books in CrossPoint's RoundedRaff look, with the shared
+`dessen-ui` chrome: top status strip (24-hour clock + native battery), Bento-
+style header (back arrow, bold `Library` title, rule, at most three 56 px
+toolbar targets: Refresh/Search/Gear at rest, Search/Clear/Gear while
+searching, Refresh/Gear with no books, Refresh only on scan error), segmented
+pill tabs using the full content width (visible 1..=4, 40 px pill in a 56 px
+row, 4 px inset, active solid black with sort-direction marker), quiet
+hairline section captions (small bold uppercase label left + 1 px rule to the
+right margin, up to 2 lines), plain selectable collapsed group rows and
+2-line titles. The bare shared 32 px Settings gear sits in the title bar (no
+circle; keyboard focus draws a solid black rounded-square card). Tapping any
+normal book row opens a compact book action sheet (cover, stored metadata,
+reading progress, Read/Continue, Pin/Unpin, Delete with confirmation, Cancel)
+instead of immediately opening the book, so a failed swipe no longer launches
+a book. Long-pressing a Title/Author/Series tab toggles its Groups overview
+<-> Books list; hairline section captions stay directly tappable and
+collapsed group rows are plain selectable rows. Recent has three sections:
 the plugin-owned `PINNED` list, firmware `RECENTLY OPENED` and `RECENTLY
-ADDED`. Pinned rows show progress badges (`42%`, `Read`) and books may appear
-in more than one Recent section.
+ADDED`. Pinned rows show right-aligned progress marks (`42%` text or a compact
+12 px vector checkmark for finished books; inspect descriptions still report
+`Read`), and books may appear in more than one Recent section.
 
 ## Demo
 
@@ -53,8 +65,8 @@ Library** (it can also be launched by a home launcher or `dsn_open_app`). The ap
 is a normal plugin, not a home screen launcher (`home` is absent).
 
 Requires firmware with the dessen runtime and plugins enabled, and PSRAM
-(`"requires": ["psram"]`; the release image is about 164 KB and its heap is
-160 KiB).
+(`"requires": ["psram"]`; the release build asks 348,736 B with code 170,232 B,
+a 160 KiB heap and an 8 KiB stack; `APP_MEM=360448` leaves 1,712 B headroom).
 
 ## Catalogue and rescan
 
@@ -125,8 +137,9 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
 - **Loading and refresh:** the first launch paints `Loading library` /
   `Checking the SD card once.` / `This can take a minute.`; a manual Refresh
   paints `Refreshing library` / `Checking for added or removed books`. Pending
-  states hide the tabs and toolbar (the back arrow stays), then `tick` runs the
-  blocking scan with phase popups: `Checking for changes...`, `Reading books
+  states hide the tabs and title-bar toolbar/gear (the back arrow stays), then
+  `tick` runs the blocking scan with phase popups: `Checking for changes...`,
+  `Reading books
   <done>/<total> (<percent>%)` updated after each 8-book shard, and `Saving
   catalogue...` during order/group writing and shard copy. A filled cache skips
   the loading screen entirely. An unchanged Refresh keeps the selected row and
@@ -144,7 +157,7 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
   sequentially (one shard per eight books), folds title then author then series,
   maps matches through a fallible ordinal-to-rank table and sorts by the active
   order, so result ordering is unchanged with far fewer SD reads.
-- **Recents, PINNED section and badges:** the firmware's recent store
+- **Recents, PINNED section and progress marks:** the firmware's recent store
   (`dsn_recents`, newest read first) is read once at launch/refresh, filtered to
   book files, deduplicated and capped at ten. The plugin's own pin list
   (`<app>/pins`, toggled by the sheet's Pin/Unpin action) is shown at the top
@@ -155,58 +168,92 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
   OPENED` and `RECENTLY ADDED`); totals are `pins + recent + book_count`. A
   recent or pinned book outside the catalogue adds a row and opens from its
   stored path; its sheet metadata falls back to recent-store title/author and
-  omits series/Delete. Pinned rows show a right-aligned progress badge: `1%`..
-  `99%` for read progress, `Read` for 100, none for 0/negative/invalid. Search
-  stays catalogue-only with no pins or section headings. Any recent-store
-  failure simply leaves that section off. Pins persist across rescans/restarts
-  until unpinned or deleted; deleting a file adds a `deleted` tombstone so a
-  stale firmware recent entry for it is hidden now and on later launches (the
-  tombstone is dropped if the path returns to the catalogue). Search
-  match-context subtitles are deliberately not added.
+  omits series/Delete. A recent-store entry shown under `RECENTLY OPENED`
+  resolves its series index from the loaded catalogue by path when present
+  (pinned catalogue entries use their stored series index; otherwise the
+  subtitle is author-only). Recent PINNED rows show a right-aligned progress
+  mark: `1%`..`99%` text for read progress, a compact 12 px vector checkmark
+  for finished (100), none for 0/negative/invalid; inspect descriptions still
+  report `Read`. Search stays catalogue-only with no pins or section headings.
+  Any recent-store failure simply leaves that section off. Pins persist across
+  rescans/restarts until unpinned or deleted; deleting a file adds a `deleted`
+  tombstone so a stale firmware recent entry for it is hidden now and on later
+  launches (the tombstone is dropped if the path returns to the catalogue).
+  Search match-context subtitles are deliberately not added.
 - **Series:** series is always available for a non-empty card; metadata-less
   or damaged books simply appear in `No series`.
 
 ## Using it
 
-- **Tabs:** Recent, Title, Author, Series (fixed order). Tap an inactive tab to
-  select it; tap the active tab to reverse its sort. Recent starts descending
-  (newest scan first); the others ascending. An arrow next to the active tab
-  shows direction. Long-press a Title/Author/Series tab chip to toggle Groups
+- **Tabs:** Recent, Title, Author, Series (fixed order). One shared segmented
+  pill strip spans the full content width and shows only the visible tabs
+  (1..=4 equal segments inside a 40 px 2 px-outlined outer pill with a 4 px
+  inset, full 56 px touch row; inactive segments paper/black, active segment
+  solid black with white text; no gear slot). Tap an inactive tab to select
+  it; tap the active tab to reverse its sort. Recent starts descending (newest
+  scan first); the others ascending. A 10 px triangle next to the active tab
+  label shows direction. Long-press a Title/Author/Series tab to toggle Groups
   (heading overview, collapsed) <-> Books (expanded list); long-press an
-  inactive grouped tab to select it and show its Groups. Long-press Recent is a
-  no-op. Heading chips remain directly tappable as the visible fallback.
-- **Back arrow:** the header shows a back arrow beside the bold `Library` title.
-  Tapping it or pressing Back exits to Home from the normal list/tab strip;
-  contextual Back closes the action sheet/delete confirmation, clears search,
-  returns from a group entered from the Groups overview to that overview, or
-  expands/restores collapsed groups and closes/applies the picker first. Up
-  from the first row still moves keyboard focus to the tab strip.
+  inactive grouped tab to select it and show its Groups. Long-press Recent is
+  a no-op. Hairline section captions remain directly tappable as the visible
+  fallback; collapsed group rows are plain selectable rows.
+- **Header and toolbar:** the shared header shows a top status strip and a
+  Bento-style row with a 3-stroke back arrow, bold title (the quoted query
+  while searching), 1 px rule and at most three 56 px toolbar targets:
+  **rest** Refresh / Search / Gear; **searching** Search / Clear / Gear
+  (Refresh is hidden while the query is non-empty); **no books** Refresh /
+  Gear; **scan error** Refresh only. The title bar holds the bare shared 32 px
+  Settings gear (no circle; a 56 px touch target; keyboard focus draws a solid
+  black rounded-square card with a white gear). The vector icons are a
+  circular-arrow Refresh, a ring+handle Search and an X Clear. Tapping the
+  back arrow (56 px `Trigger::Back` target) or pressing Back exits to Home
+  from the normal list/tab strip; contextual Back closes the action sheet/
+  delete confirmation, clears search, returns from a group entered from the
+  Groups overview to that overview, or expands/restores collapsed groups and
+  closes/applies the picker first. Up from the first row still moves keyboard
+  focus to the tab strip (the gear is the last focus slot after the visible
+  tabs).
 - **Grouping and sections:** Title headings are folded initials (`#` for
   numbers/other); Author headings are surname-first (`Melville, Herman`,
-  `Unknown author` last); Series headings are folded series names. Recent pins
-  use the `RECENTLY OPENED` and `RECENTLY ADDED` section headings, with progress
-  badges right-aligned in pinned rows and title/subtitle width reserved for
-  them. Row subtitles are title/author (Recent/Title), title only (Author), and
-  `#<volume> · <author>` (Series). Collapsed headings and unselected headings
-  are outlined chips; the selected row/group is an inverted black card.
-- **Grouping overview:** in Title/Author/Series, tap a heading chip or
-  long-press the active tab to collapse to group headings (Groups overview);
-  tap/long-press the active tab again to return to Books. Tap/Confirm a group
-  heading to expand that group with its first book selected; Back from a group
-  you entered from the overview returns to the Groups overview with that group
-  selected instead of exiting. Back in the overview restores the previous
-  selection and viewport; otherwise normal Back exits. Group starts are read
-  from the cached group map, not rescanned. Row long-press no longer collapses
-  or expands anything.
+  `Unknown author` last); Series headings are folded series names. Expanded
+  section headings are quiet hairline captions: a small bold uppercase label
+  at the left content margin wrapped to at most two lines, with a 1 px solid
+  rule from just past the last line to the right content margin (no box or
+  outline). Collapsed group rows are plain selectable rows (bold text; solid
+  black RoundedRaff card with white text when selected), not outlined chips.
+  Book titles, collapsed group rows and section labels wrap onto up to two
+  lines; an ellipsis appears only when the text still overflows line 2.
+  Recent pins use the `RECENTLY OPENED` and `RECENTLY ADDED` hairline section
+  headings, with progress marks (percent text or a compact 12 px finished
+  checkmark) right-aligned in pinned rows and title/subtitle width reserved for
+  them. All book rows use one subtitle rule via `series_subtitle`:
+  `#<volume> · <author>` when a series index is known and author-only otherwise,
+  across Recent (including PINNED, resolved `RECENTLY OPENED` entries and
+  `RECENTLY ADDED`), Title, Author, Series and search. Recent-store entries in
+  `RECENTLY OPENED` resolve their series index from the loaded catalogue by
+  path when present; pinned catalogue entries use their stored index; the
+  Author tab shows subtitles even under author headings. The selected row/group
+  is an inverted black card.
+- **Grouping overview:** in Title/Author/Series, tap a hairline section
+  heading or long-press the active tab to collapse to group headings (Groups
+  overview); tap/long-press the active tab again to return to Books.
+  Tap/Confirm a group row to expand that group with its first book selected;
+  Back from a group you entered from the overview returns to the Groups
+  overview with that group selected instead of exiting. Back in the overview
+  restores the previous selection and viewport; otherwise normal Back exits.
+  Group starts are read from the cached group map, not rescanned. Row
+  long-press no longer collapses or expands anything.
 - **Book action sheet:** tapping any normal book row (Recent/PINNED/recents,
   Title/Author/Series rows, search results) opens a compact RoundedRaff white
   panel (2 px black frame, no grey scrim) over the page; collapsed group rows
-  and heading chips stay direct. It shows the cover, bold title, author, stored
-  series and volume (`Series #N` when present), and reading progress
-  (`Unread` / `N%` / `Read`), plus action rows: Read/Continue (focused default),
-  Pin/Unpin, Delete (catalogue books only) and Cancel. Back, tapping outside or
-  Cancel closes without acting; Up/Down moves between actions and Confirm
-  activates. Opening a book saves settings and calls `dsn_open_book`.
+  and hairline section headings stay direct. It shows the cover, bold title,
+  author, stored series and volume (`Series #N` when present), and reading
+  progress (`Unread` / `N%` / a compact 12 px vector checkmark for finished
+  books; the inspect description still reports `Read`), plus action rows:
+  Read/Continue (focused default), Pin/Unpin, Delete (catalogue books only) and
+  Cancel. Back, tapping outside or Cancel closes without acting; Up/Down moves
+  between actions and Confirm activates. Opening a book saves settings and
+  calls `dsn_open_book`.
   - **Cover and progress APIs:** covers come from `dsn_book_cover(path, height,
     pixels)` (returns `{u16 w, u16 h}` + packed MSB-first rows with a set bit
     for ink, inverted to XPUI's clear-bit-is-ink buffers before drawing; the
@@ -232,30 +279,43 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
     deliberately not offered: firmware exposes no write/reset progress API
     (`dsn_book_progress` is read-only) and the plugin does not fake a
     plugin-local status. The action rows leave room for future actions.
-- **Gear picker:** Visible tabs with real checkboxes; at least one enabled tab
-  stays visible, unavailable Series (empty card) is disabled, Done/Back/outside
-  applies and saves.
-- **Search:** bar magnifier opens the firmware keyboard (`dsn_text_input`,
-  prompt `Search`). One sequential pass over the catalogue shards matches
-  folded title, author, then series (series matches return the whole group);
-  results are sorted by the active order. Query replaces the bar title and
-  shows Clear; Back clears first. Search hides the Recent pins/section headings
-  and adds no match-context subtitles.
+- **Gear picker:** The title-bar gear opens the Visible tabs picker. Visible
+  tabs have real checkboxes; at least one enabled tab stays visible,
+  unavailable Series (empty card) is disabled, Done/Back/outside applies and
+  saves. Keyboard focus reaches the gear as the last slot after the visible
+  tabs.
+- **Search:** the title-bar Search icon (ring+handle) opens the firmware
+  keyboard (`dsn_text_input`, prompt `Search`). One sequential pass over the
+  catalogue shards matches folded title, author, then series (series matches
+  return the whole group); results are sorted by the active order. A non-empty
+  query replaces the header title with the quoted query, hides Refresh and
+  shows Search/Clear/Gear (Clear is the X icon); Back clears first. Search
+  hides the Recent pins/section headings and adds no match-context subtitles.
 - **Touch and keys:** rows, headings, tabs, gear, checkboxes, Done; swipe
   up/down pages by a screenful. Arrows/Page keys move selection; Up from first
   row moves to the tab strip; Confirm opens the action sheet (or expands a
   collapsed group); the sheet/confirmation use Up/Down + Confirm with Back
   cancelling. `Input::long_pressed` on a focused grouped tab toggles
-  Groups <-> Books (touch long-press uses the same tab rects). The picker uses
-  Up/Down + Confirm to toggle and Back/Done to apply. Heading chips pad text
-  20 px and their tap area includes the 6 px gap; tab slots keep the full 50 px
-  tap target with a 2 px pill inset and 10 px direction indicator reserve so
-  four tabs fit 480 px (pill vertically inset 3 px above the 1 px divider); the
-  gear focus outline is a rounded pill.
+  Groups <-> Books (touch long-press uses the same shared tab hit rects). The
+  picker uses Up/Down + Confirm to toggle and Back/Done to apply. Headings
+  have no box or 20 px chip padding; expanded section captions are small bold
+  uppercase labels wrapped to ≤2 lines with a 1 px rule to the right margin,
+  and collapsed group rows are plain rows selected with the solid black card.
+  Rows keep ≥56 px touch height inside 20 px page margins with 4 px row gaps;
+  titles wrap to ≤2 lines with an ellipsis only past line 2. Shared segmented
+  tabs use the full content width (no gear slot): the 56 px row's 40 px outer
+  pill (4 px inset) divides equally across visible tabs, keeps full 56 px hit
+  rects, centers the active label with a 10 px direction triangle, and uses
+  white (active) or black (inactive) inset focus rings. The gear is a 56 px
+  title-bar target with a bare 32 px shared icon; keyboard focus draws a 40 px
+  solid black rounded-square card with a white gear. Header toolbar icons are
+  56×56 targets, at most three at once (Refresh/Search/Gear at rest,
+  Search/Clear/Gear while searching, Refresh/Gear with no books, Refresh only
+  on error).
 - **Empty/problem states:** an empty card shows `No books found` / `Add books
-  to the card, then tap Refresh.` with Search hidden and Refresh available; a
-  scan failure shows `Library scan failed` / `Could not read the SD card.` with
-  Refresh available to retry.
+  to the card, then tap Refresh.` with Search hidden and Refresh/Gear in the
+  title bar; a scan failure shows `Library scan failed` / `Could not read the
+  SD card.` with Refresh only to retry.
 - **Persistence:** tab mask, active tab, sort directions and collapse state are
   saved in the app folder (`/plugins/library/settings` on the reader) before
   opening a book via `dsn_open_book` and whenever they change; the pin list
@@ -266,30 +326,49 @@ Requires firmware with the dessen runtime and plugins enabled, and PSRAM
 
 ```
 src/main.rs      heap!(163,840) / stack!(8192) and the XPUI app entry
-src/text.rs      fold(), search matching, headings, series group keys
+src/text.rs      fold(), search matching, headings, series group keys and
+                 wrap_two_lines (up to two measured lines, ellipsis beyond line 2)
 src/config.rs    app-local settings: visible mask, active tab, directions, collapsed
-src/catalog.rs   fixed book slots, catalogue meta, folded-key orders, groups,
-                 descending/volume ordering, SlotView search (pure; host tested)
+src/catalog.rs   re-exports shared dessen-data CAT3 slots/meta/hash and owns
+                 folded-key orders, groups, descending/volume ordering, SlotView
+                 search (pure; host tested)
 src/series.rs    ranged ZIP/OPF metadata extraction (title, author, series,
                  calibre + EPUB 3 collections; integrated size probe; inflate reuse)
-src/recents.rs   recent-store rows parsing/filtering and progress badges
-src/pins.rs      plugin pin/tombstone path-list parsing, encoding and toggle (pure)
-src/sheet.rs     book-sheet helpers: actions, progress/series wording, responsive
-                 cover height and dsn cover decoding/polarity (pure)
+src/recents.rs   recent-store rows parsing/filtering and progress marks (badge
+                 strings preserved; shared dessen-data parser, ProgressMark and
+                 byte guard)
+src/pins.rs      plugin pin/tombstone path-list parsing, encoding and toggle
+                 (shared dessen-data parsers and byte guard; pure)
+src/sheet.rs     book-sheet helpers: actions, progress/series wording (finished
+                 checkmark drawn in views, `Read` description preserved),
+                 responsive cover height and dsn cover decoding/polarity (pure)
 src/device.rs    SD walk, catalogue shards/meta/orders, cache validation/rescan
                  phases, settings, pins/deleted files, dsn_recents, book
                  progress/cover, delete, keyboard and open-book calls
 src/screen.rs    Library screen state, rows/groups/search, Recent sections,
                  sheet/delete flow, overview-entry Back state, pending/refresh/
                  recovery states, input
-src/views.rs     PageView (RoundedRaff tabs/rows/headings/badges/messages),
-                 PickerView, SheetView (book actions / delete confirmation)
+src/views.rs     PageView (shared status/header/segmented tabs + title-bar
+                 toolbar/gear + RoundedRaff rows/2-line wrap/hairline captions/
+                 badges/messages), PickerView, SheetView (book actions / delete
+                 confirmation)
 tools/gen_fixtures.py  generated tiny EPUB fixtures, valid old caches, shelves, pins
-tests/library.scenarios  154 walks / 160 walk runs (148 golden-size walks)
-tests/golden/library/    104 golden screens at 480x800
+tests/library.scenarios  156 walks / 162 walk runs (150 golden-size walks)
+tests/golden/library/    106 golden screens at 480x800
 tests/fixtures/          generated fixtures (see below)
-tests/unit/              host unit tests (25; includes 4,096-book order test)
+tests/unit/              host unit tests (29; includes 2-line wrap, CAT3/recents
+                         guard and 4,096-book order test)
 ```
+
+The plugin consumes two repo-root shared crates as path deps:
+`../crates/dessen-data` (CAT3/recents/pins parsers, `ProgressMark`/`progress_mark`
+with `progress_badge` strings preserved, `push_u32`, byte-guard fixtures) and
+`../crates/dessen-ui` (status strip, shared header, segmented pill tabs with
+direction marker, gear/glyph helpers including the compact 12 px finished
+checkmark `CHECKMARK_W`/`CHECKMARK_H`/`draw_checkmark`; the plugin's `inspect`
+feature forwards `dessen-ui/inspect`). Source builds need the full repo checkout
+with those sibling crates; a built card folder under `build/plugin/library/` is
+self-contained.
 
 Fixtures are plain SD-card EPUB trees: `full` (20 books), `v2` (6 books),
 `v2-series` (20 books), `metadata-off` (EPUBs with empty metadata), recent
@@ -310,7 +389,9 @@ with `python3 tools/gen_fixtures.py`.
 Requirements: `dsn` 0.3.0 (dessen 0.2.0) from
 [Free-Ink/dessen-cli](https://github.com/Free-Ink/dessen-cli), `rustup` with the
 pinned `rust-toolchain.toml` (Rust 1.100.1, `riscv32im-unknown-none-elf`,
-`llvm-tools`) and `python3` only to regenerate fixtures.
+`llvm-tools`), the full repo checkout for the sibling `../crates/dessen-data`
+and `../crates/dessen-ui` path deps, and `python3` only to regenerate fixtures.
+The built card folder `build/plugin/library/` stays self-contained.
 
 ```sh
 python3 tools/gen_fixtures.py     # optional; fixtures are checked in
@@ -318,23 +399,27 @@ dsn check                         # manifest, link settings, memory budget
 dsn test                          # all walks (checks, standards, goldens)
 dsn test --peaks                  # heap/stack peaks on the release build
 dsn test --update                 # only after inspecting changed goldens/diffs
-(cd tests/unit && cargo test)     # 25 host unit tests
-(cd tests/unit && cargo clippy --all-targets -- -D warnings)
+(cd tests/unit && cargo test --locked)  # 29 host unit tests
+(cd tests/unit && cargo clippy --all-targets --locked -- -D warnings)
 dsn build                         # build/plugin/library/
 dsn report                        # bytes, memory, boards, largest functions
 dsn report --update-budget        # write measured budget to Cargo.toml
 cargo fmt --check
 cargo clippy --release --target riscv32im-unknown-none-elf -- -D warnings
 cargo clippy --release --target riscv32im-unknown-none-elf --features inspect -- -D warnings
+# Shared-crate tests run with each crate folder as cwd (own host-tuple config
+# and toolchain; do not use --manifest-path crates/... from this folder):
+(cd ../crates/dessen-data && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
+(cd ../crates/dessen-ui && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo test --locked)
 ```
 
-Last measured: release `app.bin` 169,536 B (card 169,886 B with manifest);
-code 163,976 B; constants 5,556 B; data 4 B; zeroed 164,200 B (heap 163,856 B
-declared as `heap!(163,840)`); stack 8,200 B (`stack!(8192)`); asks 341,936 B
-(link ceiling `APP_MEM=360448`, 352 KiB; PSRAM boards allow up to 4 MiB).
-Peaks: 141,608 B heap and 6,668 B stack (15% and 22% over peak). `dsn check`
-reports 0 problems/warnings, 162 screen walks pass, and 27 host unit tests
-pass.
+Last measured: asks 348,736 B, code 170,232 B (`Cargo.toml` budget slack
+256 B); declared `heap!(163,840)` (`APP_HEAP_BYTES=163840`, ~15.6% over the
+measured 141,768 B heap peak), `stack!(8192)` (~22.9% over the 6,668 B stack
+peak) and link ceiling `APP_MEM=360448` (352 KiB, leaving 1,712 B headroom
+above asks; PSRAM boards allow up to 4 MiB). `dsn check` reports 0
+problems/warnings, 162 screen walks pass (156 scenario walks / 162 walk runs,
+106 golden screens at 480x800), and 29 host unit tests pass.
 
 The catalogue keeps memory bounded by storing fixed fields in shards and never
 loading whole files: a scan holds the 48 KiB directory-listing buffer, a 12.8
@@ -342,21 +427,22 @@ KiB shard buffer and the EPUB parser's bounded 32 KiB compressed + 32 KiB XML
 buffers (inflate reuses the XML buffer instead of a second 32 KiB allocation;
 the integrated size probe reuses one 16 KiB block). Each sort order uses
 compact key arrays one order at a time plus the 12.8 KiB rebuild slot cache and
-4 B/book cached series volumes. The largest test card scan peaks at 125,224 B
-heap (measured by `dsn test --peaks`); the open sheet keeps only its metadata
-strings and one responsive cover buffer (~2.3 KB at 136 px) and releases them
-when closed. If an allocation or directory listing
+4 B/book cached series volumes. The measured heap peak across all walks is
+141,768 B (measured by `dsn test --peaks`); the open sheet keeps only its
+metadata strings and one responsive cover buffer (~2.3 KB at 136 px) and
+releases them when closed. If an allocation or directory listing
 fails, the screen shows a scan/storage problem instead of crashing; damaged
 books never fail a scan.
 
 ## Screenshots and device notes
 
 `screenshots/` stores only the latest release QA run: selected current goldens,
-X4 Pro emulator captures (`r6-*.png`) and the 0.4.0 use-case demo
-(`r6-usecases.mp4`); old-version screenshot
-folders/files are not kept. The canonical state goldens are in `tests/golden/library/`
-(ASCII-only desktop test font; accented fold/search behaviour is covered by
-host unit tests).
+X4 Pro emulator captures (`r6-*.png`, being refreshed for the shared chrome,
+hairline captions, 2-line titles, title-bar toolbar, `#N · Author` row subtitles
+and checkmark read marks) and the 0.4.0 use-case demo (`r6-usecases.mp4`);
+old-version screenshot folders/files are not kept. The canonical state goldens
+are in `tests/golden/library/` (ASCII-only desktop test font; accented
+fold/search behaviour is covered by host unit tests).
 
 The 0.4.0 build is exercised in `eink-qemu` on the real CrossPoint develop
 firmware (cached/full fixture cards with recents/progress and covers): the
@@ -391,9 +477,9 @@ ghosting.
 - Directory listings use a 48 KiB buffer: a folder whose newline-separated
   entries exceed it cannot be listed (root fails the scan; a nested folder is
   skipped). Book count is capped at 65,535 by `u16` ordinals; practically the
-  144 KiB heap limits very large cards: a changed-cache Refresh holds a 10
+  160 KiB heap limits very large cards: a changed-cache Refresh holds a 10
   B/book old-hash index during the scan (~2,000 books is a safe ceiling at the
-  measured 125,224 B peak) and order rebuilds scale at roughly 24–26 B/book
+  measured 141,768 B peak) and order rebuilds scale at roughly 24–26 B/book
   plus the 12.8 KiB slot cache (host unit tests build 4,096-book orders; the
   largest screen fixture is 120 books). Oversized refresh attempts fail with
   the scan problem rather than crashing.
@@ -417,10 +503,11 @@ ghosting.
   sheet paints (placeholder until then) and can be slow on a book's first
   decode; only the open sheet's cover is held in memory.
 - Ghosting: Dessen exposes no clean/full refresh mode to apps; the app uses
-  solid black active/selected cards and outlined heading chips to reduce it,
-  and new modals avoid grey/dithered scrims.
-- PSRAM is required because the code image (162 KB) exceeds the 61,440 B
-  non-PSRAM ceiling and the scan/sort heap is 144 KiB.
+  solid black active/selected cards and quiet hairline section captions (no
+  outlined heading chips or dithered fills) to reduce it, and new modals avoid
+  grey/dithered scrims.
+- PSRAM is required because the measured code image (170,232 B) exceeds the
+  61,440 B non-PSRAM ceiling and the scan/sort heap is 160 KiB.
 
 ## License
 

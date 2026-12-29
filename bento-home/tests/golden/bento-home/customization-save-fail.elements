@@ -6,10 +6,10 @@ text 74,186 152x34 | Current book
 text 84,32 119x34 | Customize
 text 396,49 32x18 | Done
 text 106,113 52x18 | Modules
+text 74,352 145x18 | New, Recent and Pinned
 text 74,220 160x18 | Now reading tile and cover
 text 216,467 47x18 | Preview
 text 74,252 212x34 | Reading stats strip
-text 74,352 211x18 | Recently Added, Recent and Pinned
 text 319,113 58x18 | Shortcuts
 text 74,393 110x34 | Shortcuts
 text 74,286 164x18 | Streak, today and this week

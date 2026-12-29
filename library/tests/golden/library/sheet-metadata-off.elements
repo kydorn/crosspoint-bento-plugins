@@ -1,20 +1,20 @@
-text 40,137 8x18 | #
-text 397,773 59x18 | 2/4 books
-text 40,179 139x34 | 7-days.epub
-text 40,237 8x18 | A
-text 310,78 79x34 | Author
-text 40,337 8x18 | B
-text 40,437 8x18 | C
+text 20,157 8x18 | #
+text 397,774 59x18 | 2/4 books
+text 40,195 139x34 | 7-days.epub
+text 20,249 8x18 | A
+text 363,113 42x18 | Author
+text 20,341 8x18 | B
+text 20,433 8x18 | C
 text 202,551 75x34 | Cancel
 text 202,489 75x34 | Delete
-text 58,16 79x34 | Library
+text 58,45 79x34 | Library
 text 64,264 54x18 | No cover
 text 222,427 36x34 | Pin
 text 211,365 57x34 | Read
-text 46,78 79x34 | Recent
-text 189,78 48x34 | Title
+text 75,113 41x18 | Recent
+text 222,113 25x18 | Title
 text 156,241 45x18 | Unread
 text 156,205 139x34 | amber.epub
-text 40,279 139x34 | amber.epub
+text 40,287 139x34 | amber.epub
 text 40,379 123x34 | birch.epub
-text 40,479 129x34 | cedar.epub
+text 40,471 129x34 | cedar.epub

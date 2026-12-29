@@ -7,9 +7,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use xpui::{
-    Button, ButtonStyle, Font, ForEach, Insets, LazyVStack, Modal, Modifiers, NavigationScreen,
-    Screen, Scrim, ScrollView, Text, View, join, present, vstack,
+    Button, ButtonStyle, Font, ForEach, LazyVStack, Modal, Modifiers, Screen, Scrim, ScrollView,
+    Text, View, join, present, vstack, zstack,
 };
+
+use dessen_ui::status::Status;
 use xpui_dessen::system::{
     DSN_ERR_CANCELLED, DSN_ERR_DENIED, DSN_ERR_INVALID, DSN_ERR_IO, DSN_ERR_TOO_BIG,
     DSN_ERR_UNAVAILABLE,
@@ -20,7 +22,7 @@ use crate::device;
 use crate::online::{
     self, CHANNEL_COUNT, CHANNEL_NIGHTLY, CHANNEL_RC, CHANNEL_STABLE, Channel, Meta,
 };
-use crate::views::{self, CONTENT_INSET, Heading, Row};
+use crate::views::{self, CONTENT_INSET, HeaderChrome, Heading, HintLine, HostHints, Row};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CheckStage {
@@ -53,6 +55,8 @@ pub struct Firmware {
     hint: String,
     notice: String,
     picker_open: bool,
+    status: Status,
+    inset_top: i32,
 }
 
 impl Firmware {
@@ -69,6 +73,9 @@ impl Firmware {
             None => {}
         }
         let unresolved = config.device.is_empty();
+        let clock = device::load_clock();
+        let status = device::load_status(clock);
+        let inset_top = device::inset_top();
         let mut screen = Firmware {
             config,
             channels: core::array::from_fn(|_| Channel::pending()),
@@ -78,6 +85,8 @@ impl Firmware {
             hint: String::new(),
             notice: String::new(),
             picker_open: false,
+            status,
+            inset_top,
         };
         if unresolved {
             screen.channels =
@@ -224,6 +233,7 @@ impl Firmware {
             self.config.dest_dir.clone(),
             Rc::clone(&self.changelog),
             Rc::clone(&self.summary),
+            (self.status, self.inset_top),
         ));
     }
 }
@@ -274,22 +284,23 @@ impl Screen for Firmware {
                 Button::new("Check Versions", Msg::Check).style(ButtonStyle::Bordered),
             ]
             .padding(CONTENT_INSET),
-        );
-        let screen = NavigationScreen::new(content)
-            .back_button(true)
-            .hint(self.hint.as_str());
-        if self.picker_open {
-            let current = config::device_index(&self.config.device).unwrap_or(0);
-            screen.cover(
-                Modal::picker("Device", DEVICES.iter().map(|device| device.label))
-                    .selected(current)
-                    .on_select(Msg::DevicePicked)
-                    .on_dismiss(Msg::PickerDismiss)
-                    .scrim(Scrim::Dim),
-            )
-        } else {
-            screen
-        }
+        )
+        .flexible();
+        let screen = vstack![0;
+            HeaderChrome::new(self.status, self.inset_top, "Firmware Downloader"),
+            content,
+            HintLine::new(self.hint.as_str()),
+            HostHints,
+        ];
+        let current = config::device_index(&self.config.device).unwrap_or(0);
+        let picker = self.picker_open.then(|| {
+            Modal::picker("Device", DEVICES.iter().map(|device| device.label))
+                .selected(current)
+                .on_select(Msg::DevicePicked)
+                .on_dismiss(Msg::PickerDismiss)
+                .scrim(Scrim::Dim)
+        });
+        zstack![screen, picker]
     }
 
     fn update(&mut self, message: Msg) {
@@ -346,6 +357,8 @@ pub struct ChannelScreen {
     pending_download: bool,
     downloaded: bool,
     result: String,
+    status: Status,
+    inset_top: i32,
 }
 
 impl ChannelScreen {
@@ -356,7 +369,9 @@ impl ChannelScreen {
         dest_dir: String,
         changelog: Rc<String>,
         summary: Rc<String>,
+        chrome: (Status, i32),
     ) -> ChannelScreen {
+        let (status, inset_top) = chrome;
         let dest = if channel.available() {
             config::dest_path(&dest_dir, &channel.filename)
         } else {
@@ -393,6 +408,8 @@ impl ChannelScreen {
             pending_download: false,
             downloaded: false,
             result: String::new(),
+            status,
+            inset_top,
         }
     }
 
@@ -542,9 +559,15 @@ impl Screen for ChannelScreen {
                 unavailable,
                 nightly,
             ]
-            .padding(Insets::symmetric(4, 0)),
-        );
-        NavigationScreen::new(content).back_button(true)
+            .padding(CONTENT_INSET),
+        )
+        .flexible();
+        vstack![0;
+            HeaderChrome::new(self.status, self.inset_top, online::channel_title(self.index)),
+            content,
+            HintLine::new(""),
+            HostHints,
+        ]
     }
 
     fn update(&mut self, message: Msg) {

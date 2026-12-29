@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
-CRATE_FIXTURES = ROOT / "crates" / "dessen-data" / "tests" / "fixtures"
+CRATE_FIXTURES = ROOT.parent / "crates" / "dessen-data" / "tests" / "fixtures"
 
 DSN1_MAGIC = 0x314E5344
 NOW = 1764000000  # dsn screen-test clock: 2025-11-24 16:00 UTC (Monday)

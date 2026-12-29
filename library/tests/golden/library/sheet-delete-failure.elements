@@ -1,19 +1,19 @@
-text 397,773 59x18 | 2/3 books
-text 40,286 129x34 | Alpha Book
-text 310,78 79x34 | Author
-text 40,320 70x18 | Author One
-text 40,172 70x18 | Author Two
+text 397,774 59x18 | 2/3 books
+text 40,294 129x34 | Alpha Book
+text 363,113 42x18 | Author
+text 40,328 70x18 | Author One
+text 40,192 70x18 | Author Two
 text 156,230 70x18 | Author Two
-text 40,246 70x18 | Author Two
+text 40,260 70x18 | Author Two
 text 156,194 117x34 | Beta Book
-text 40,212 117x34 | Beta Book
+text 40,226 117x34 | Beta Book
 text 202,562 75x34 | Cancel
 text 40,344 145x18 | Could not delete the file.
 text 202,500 75x34 | Delete
-text 40,138 152x34 | Gamma Book
-text 58,16 79x34 | Library
+text 40,158 152x34 | Gamma Book
+text 58,45 79x34 | Library
 text 222,438 36x34 | Pin
 text 211,376 57x34 | Read
-text 41,78 79x34 | Recent
-text 194,78 48x34 | Title
+text 70,113 41x18 | Recent
+text 227,113 25x18 | Title
 text 156,250 45x18 | Unread

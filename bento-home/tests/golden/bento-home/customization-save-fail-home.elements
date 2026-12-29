@@ -1,9 +1,9 @@
+text 199,270 15x18 | #1
+text 234,386 15x18 | #2
+text 173,328 15x18 | #3
 text 74,108 14x34 | 4
 text 201,108 77x34 | 45 min
 text 348,108 77x34 | 45 min
-text 199,270 41x18 | Book 1
-text 234,386 41x18 | Book 2
-text 173,328 41x18 | Book 3
 text 274,67 122x18 | Couldn't save layout
 text 35,535 73x18 | File Explorer
 text 260,463 72x18 | File Transfer
@@ -16,11 +16,11 @@ text 51,463 42x18 | Library
 text 54,270 51x18 | Mira Vell
 text 54,328 51x18 | Mira Vell
 text 20,67 73x18 | Mon 24 Nov
+text 82,193 27x18 | New
 text 363,193 42x18 | Pinned
 text 162,535 44x18 | Plugins
 text 367,463 82x18 | Reading Stats
 text 219,193 41x18 | Recent
-text 49,193 93x18 | Recently Added
 text 54,386 71x18 | Rowan Hale
 text 70,142 45x18 | STREAK
 text 159,463 49x18 | Settings

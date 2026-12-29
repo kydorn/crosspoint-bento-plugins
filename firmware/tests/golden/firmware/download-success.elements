@@ -1,11 +1,11 @@
-button 20,277 236x50 | Download Again
-text 20,377 364x34 | /crosspoint-9.8.7-x4pro.bin (192
-text 45,285 186x34 | Download Again
-text 20,445 413x34 | General > SD Card Firmware Update.
-text 20,227 397x34 | Save to /crosspoint-9.8.7-x4pro.bin
-text 20,343 403x34 | Saved crosspoint-9.8.7-x4pro.bin to
-text 20,177 101x34 | Size 6 KB
-text 58,16 70x34 | Stable
-text 20,127 146x34 | Version 9.8.7
-text 20,411 408x34 | bytes). Now flash it under Settings >
-text 20,77 300x34 | crosspoint-9.8.7-x4pro.bin
+button 20,302 236x50 | Download Again
+text 20,402 364x34 | /crosspoint-9.8.7-x4pro.bin (192
+text 45,310 186x34 | Download Again
+text 20,470 413x34 | General > SD Card Firmware Update.
+text 20,252 397x34 | Save to /crosspoint-9.8.7-x4pro.bin
+text 20,368 403x34 | Saved crosspoint-9.8.7-x4pro.bin to
+text 20,202 101x34 | Size 6 KB
+text 58,45 70x34 | Stable
+text 20,152 146x34 | Version 9.8.7
+text 20,436 408x34 | bytes). Now flash it under Settings >
+text 20,102 300x34 | crosspoint-9.8.7-x4pro.bin

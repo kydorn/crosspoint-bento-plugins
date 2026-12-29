@@ -1,49 +1,47 @@
 //! The screen's views: the page (tab strip, grouped rows, empty/error
 //! messages, position readout) and the tab-visibility picker overlay.
 //!
-//! Both are XPUI `Node`s drawing through `Renderer` directly. Their look
-//! follows CrossPoint's RoundedRaff theme: 20 px side inset/list padding,
-//! rounded row cards (radius 20) whose selected row is an inverted black card
-//! with white text, 6 px gaps, full-slot rounded tab pills (the active tab is
-//! always solid black with white text), paper/white outlined heading chips
-//! (no dithered fills, to reduce ghosting), and a rounded 18 px picker dialog
-//! with a 2 px frame.
+//! Both are XPUI `Node`s drawing through `Renderer` directly. The page uses
+//! the shared Bento Home status strip/header and segmented pill tabs over a
+//! RoundedRaff list: 20 px margins, rounded row cards (radius 20) whose
+//! selected row is an inverted black card with white text, 4 px gaps,
+//! small-bold segmented tabs (the active tab is always solid black with
+//! white text and its direction triangle), quiet hairline section captions
+//! (no boxes or dithered fills, to reduce ghosting), and a rounded 18 px
+//! picker dialog with a 2 px frame.
 
 use alloc::string::String;
 use xpui::{
-    Font, Ink, InputMask, Interactions, Node, Point, Rect, Renderer, Seal, Shape, Size, Trigger,
-    View,
+    Font, Hint, Ink, InputMask, Interactions, Node, Point, Rect, Renderer, ScreenChrome, Seal,
+    Shape, Size, Trigger, View,
+};
+
+use dessen_data::library::{ProgressMark, progress_mark};
+use dessen_ui::geometry::{RectI, rect, rect_i};
+use dessen_ui::glyph::{CHECKMARK_H, CHECKMARK_W, draw_checkmark, draw_settings_gear};
+use dessen_ui::header::{HeaderGeometry, MIN_TOUCH, draw_header, header_layout_with_trailing};
+use dessen_ui::status::Status;
+use dessen_ui::tabs::{
+    PILL_H, ROW_H, TabDirection, TabsGeometry, draw_tabs_with_direction, tabs_geometry_count,
 };
 
 use crate::config::{TAB_COUNT, tab_label};
 use crate::screen::Msg;
 use crate::sheet::{self, Cover, SheetBook};
+use crate::text::{self, ELLIPSIS, TwoLines};
 
-/// 32x32 firmware settings gear bitmap (CrossPoint icon_settings_32, lucide settings).
-/// 0 = ink, 1 = paper; 4 bytes per row.
-const SETTINGS_ICON: [u8; 128] = [
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xf8, 0x1f, 0xff, 0xff, 0xf0, 0x0f, 0xff,
-    0xff, 0xf1, 0x8f, 0xff, 0xff, 0xf3, 0xcf, 0xff, 0xff, 0xe3, 0xc7, 0xff, 0xf0, 0x03, 0xc0, 0x0f,
-    0xf0, 0x07, 0xe0, 0x0f, 0xe3, 0x9f, 0xf9, 0xc7, 0xe7, 0xff, 0xff, 0xe7, 0xe7, 0xf8, 0x1f, 0xe7,
-    0xe3, 0xf0, 0x0f, 0xc7, 0xf1, 0xe1, 0x87, 0x8f, 0xf8, 0xe3, 0xc7, 0x1f, 0xf8, 0xe7, 0xe7, 0x1f,
-    0xf8, 0xe7, 0xe7, 0x1f, 0xf8, 0xe3, 0xc7, 0x1f, 0xf1, 0xe1, 0x87, 0x8f, 0xe3, 0xf0, 0x0f, 0xc7,
-    0xe7, 0xf8, 0x1f, 0xe7, 0xe7, 0xff, 0xff, 0xe7, 0xe3, 0x9f, 0xf9, 0xc7, 0xf0, 0x07, 0xe0, 0x0f,
-    0xf0, 0x03, 0xc0, 0x1f, 0xff, 0xe3, 0xc7, 0xff, 0xff, 0xf3, 0xcf, 0xff, 0xff, 0xf1, 0x8f, 0xff,
-    0xff, 0xf0, 0x0f, 0xff, 0xff, 0xf8, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-];
-
-// RoundedRaff geometry shared by the page and the picker.
-const LIST_INSET: i32 = 4; // XPUI content area is inset 16; +4 = 20 from the panel
+// RoundedRaff geometry shared by the page and the picker. The list is now
+// full-screen inside the shared header's 20 px margin (no XPUI stock bar).
+const LIST_INSET: i32 = 20;
 const ROW_TEXT_PAD: i32 = 20;
 const ROW_RADIUS: i32 = 20;
-const HEADING_RADIUS: i32 = 18;
-const ROW_GAP: i32 = 6;
-const TAB_HEIGHT: i32 = 50;
-const TAB_GEAR_WIDTH: i32 = 44;
-const TAB_PILL_RADIUS: i32 = 20;
-const TAB_PILL_INSET: i32 = 2;
-const TAB_PILL_VINSET: i32 = 3;
-const LIST_GAP: i32 = 10;
+const ROW_GAP: i32 = 4;
+const TAB_HEIGHT: i32 = ROW_H;
+const LIST_GAP: i32 = 2;
+const HEADING_VPAD: i32 = 5;
+const HEADING_RULE_GAP: i32 = 10;
+const HEADING_RULE_MIN: i32 = 12;
+const BOTTOM_MARGIN: i32 = 8;
 const ROW_MIN_TOUCH: i32 = 56;
 const POPUP_SIDE_MARGIN: i32 = 20;
 const POPUP_RADIUS: i32 = 18;
@@ -57,52 +55,102 @@ const PICKER_BOX: i32 = 20;
 const PICKER_BOX_GAP: i32 = 10;
 
 /// Pixel sizes measured once from the host's fonts, using RoundedRaff's
-/// metrics: 56 px minimum touch rows, 20 px text padding, 6 px row gaps,
-/// 20 px corner radius, 50 px tab bar.
+/// metrics: 56 px minimum touch rows, 20 px text padding, 4 px row gaps,
+/// 20 px corner radius, 56 px shared segmented tab row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Metrics {
     pub body_lh: i32,
     pub small_lh: i32,
     pub tab_h: i32,
-    pub gear_w: i32,
     pub list_gap: i32,
     pub row_gap: i32,
-    pub heading_h: i32,
     pub position_h: i32,
     pub list_inset: i32,
     pub row_text_pad: i32,
-    pub row_h_single: i32,
-    pub row_h_double: i32,
 }
 
 impl Metrics {
     pub fn measure() -> Metrics {
         let body = Font::ui().line_height().max(1);
         let small = Font::ui_small().line_height().max(1);
-        let row_h_single = (body + 16).max(ROW_MIN_TOUCH);
-        let row_h_double = (body + small + 16).max(ROW_MIN_TOUCH);
         Metrics {
             body_lh: body,
             small_lh: small,
             tab_h: TAB_HEIGHT,
-            gear_w: TAB_GEAR_WIDTH,
             list_gap: LIST_GAP,
             row_gap: ROW_GAP,
-            heading_h: small + 14,
             position_h: small + 4,
             list_inset: LIST_INSET,
             row_text_pad: ROW_TEXT_PAD,
-            row_h_single,
-            row_h_double,
         }
     }
 
-    pub fn row_height(&self, subtitle: &str) -> i32 {
-        if subtitle.is_empty() {
-            self.row_h_single
-        } else {
-            self.row_h_double
+    fn badge_width(&self, badge: &str, mark: ProgressMark, inner_full_w: i32) -> i32 {
+        if badge.is_empty() {
+            return 0;
         }
+        if mark == ProgressMark::Read {
+            return CHECKMARK_W.min(inner_full_w);
+        }
+        let badge_font = Font::ui_small().bold();
+        badge_font.text_width(badge).min(inner_full_w)
+    }
+
+    pub fn row_title_width(&self, content_w: i32, badge: &str, mark: ProgressMark) -> i32 {
+        let inner_full_w = (content_w - 2 * self.row_text_pad).max(0);
+        if badge.is_empty() {
+            return inner_full_w;
+        }
+        let badge_w = self.badge_width(badge, mark, inner_full_w);
+        (inner_full_w - badge_w - 10).max(0)
+    }
+
+    pub fn title_wrap(
+        &self,
+        title: &str,
+        content_w: i32,
+        badge: &str,
+        mark: ProgressMark,
+    ) -> TwoLines {
+        let font = Font::ui().bold();
+        let max_w = self.row_title_width(content_w, badge, mark);
+        text::wrap_two_lines(title, max_w, |line| font.text_width(line))
+    }
+
+    pub fn heading_label_width(&self, content_w: i32) -> i32 {
+        (content_w - HEADING_RULE_GAP - HEADING_RULE_MIN).max(0)
+    }
+
+    pub fn heading_wrap(&self, label: &str, content_w: i32) -> TwoLines {
+        let font = Font::ui_small().bold();
+        let max_w = self.heading_label_width(content_w);
+        text::wrap_two_lines(label, max_w, |line| font.text_width(line))
+    }
+
+    pub fn heading_height(&self, lines: u8) -> i32 {
+        self.small_lh * i32::from(lines.max(1)) + 2 * HEADING_VPAD
+    }
+
+    pub fn row_height_for(&self, title_lines: u8, has_subtitle: bool) -> i32 {
+        let block_h = self.body_lh * i32::from(title_lines.max(1))
+            + if has_subtitle { self.small_lh } else { 0 };
+        (block_h + 12).max(ROW_MIN_TOUCH)
+    }
+
+    /// Height of the row-building window: the full screen below the shared
+    /// status/header chrome and segmented tab row, minus the position readout
+    /// and bottom margin (plus the host button-hint band).
+    pub fn list_height(
+        &self,
+        screen_w: i32,
+        screen_h: i32,
+        inset_top: i32,
+        hints_height: i32,
+    ) -> i32 {
+        let top = header_layout_with_trailing(screen_w, inset_top, 0, self.body_lh, 0).content_top;
+        let bottom = screen_h - hints_height.max(0) - BOTTOM_MARGIN;
+        let tab_inset = (ROW_H - PILL_H).max(0) / 2;
+        (bottom - top - (self.tab_h - tab_inset) - self.list_gap - self.position_h).max(0)
     }
 }
 
@@ -116,14 +164,30 @@ pub struct Row {
     pub heading: Option<String>,
     pub title: String,
     pub subtitle: String,
-    /// Right-aligned text badge (pinned Recent progress: "42%", "Read").
+    /// Right-aligned progress badge ("42%" or "Read"; the description keeps
+    /// "Read" while Read draws as a compact checkmark).
     pub badge: String,
+    /// Progress kind for `badge`: Read draws the checkmark instead of text.
+    pub badge_mark: ProgressMark,
     /// True for a collapsed group heading row.
     pub group: bool,
+    /// Wrapped title ranges measured with the row's title font and width.
+    pub title_wrap: TwoLines,
+    /// Wrapped section-heading ranges when `heading` is shown.
+    pub heading_wrap: Option<TwoLines>,
 }
 
 pub struct PageView<'a> {
     pub metrics: Metrics,
+    pub status: &'a Status,
+    pub inset_top: i32,
+    pub hints_height: i32,
+    pub title: &'a str,
+    pub show_refresh: bool,
+    pub show_search: bool,
+    pub show_clear: bool,
+    pub show_gear: bool,
+    pub hint: &'a str,
     pub tabs: [u8; TAB_COUNT],
     /// 0 while the index is missing/unreadable (error state draws no strip).
     pub tab_count: usize,
@@ -143,22 +207,22 @@ pub struct PageView<'a> {
 struct PageLayout {
     full: Rect,
     content: Rect,
+    geo: HeaderGeometry,
     #[allow(dead_code)]
-    strip: Rect,
-    tab_rects: [Rect; TAB_COUNT],
+    tab_row: Rect,
+    tabs: TabsGeometry<4>,
     gear: Rect,
+    refresh: Rect,
+    search: Rect,
+    clear: Rect,
+    active_slot: usize,
     list_top: i32,
     list_bottom: i32,
     list_rect: Rect,
 }
 
-fn inset_ltrb(rect: Rect, left: i32, top: i32, right: i32, bottom: i32) -> Rect {
-    Rect::new(
-        rect.x() + left,
-        rect.y() + top,
-        (rect.width() - left - right).max(0),
-        (rect.height() - top - bottom).max(0),
-    )
+fn shift_rect_i(r: RectI, origin: Point) -> RectI {
+    RectI::new(r.x + origin.x, r.y + origin.y, r.w, r.h)
 }
 
 impl PageView<'_> {
@@ -175,54 +239,192 @@ impl PageView<'_> {
             (full.width() - 2 * self.metrics.list_inset).max(0),
             full.height(),
         );
-        let tab_h = if self.tab_count > 0 {
-            self.metrics.tab_h
+        let trailing_count = i32::from(self.show_refresh)
+            + i32::from(self.show_search)
+            + i32::from(self.show_clear)
+            + i32::from(self.show_gear);
+        let title_w = Font::ui().bold().text_width(self.title);
+        let base = header_layout_with_trailing(
+            full.width(),
+            self.inset_top,
+            title_w,
+            self.metrics.body_lh,
+            trailing_count * MIN_TOUCH,
+        );
+        let geo = HeaderGeometry {
+            status: shift_rect_i(base.status, origin),
+            header: shift_rect_i(base.header, origin),
+            arrow: shift_rect_i(base.arrow, origin),
+            back_target: shift_rect_i(base.back_target, origin),
+            title: shift_rect_i(base.title, origin),
+            trailing: shift_rect_i(base.trailing, origin),
+            rule: shift_rect_i(base.rule, origin),
+            content_top: base.content_top + origin.y,
+        };
+        let mut bx = geo.trailing.x;
+        let by = geo.header.y;
+        let bh = geo.header.h;
+        let empty = Rect::new(0, 0, 0, 0);
+        let mut refresh = empty;
+        let mut search = empty;
+        let mut clear = empty;
+        let mut gear = empty;
+        if self.show_refresh {
+            refresh = Rect::new(bx, by, MIN_TOUCH, bh);
+            bx += MIN_TOUCH;
+        }
+        if self.show_search {
+            search = Rect::new(bx, by, MIN_TOUCH, bh);
+            bx += MIN_TOUCH;
+        }
+        if self.show_clear {
+            clear = Rect::new(bx, by, MIN_TOUCH, bh);
+            bx += MIN_TOUCH;
+        }
+        if self.show_gear {
+            gear = Rect::new(bx, by, MIN_TOUCH, bh);
+        }
+
+        let count = self.tab_count.min(TAB_COUNT);
+        // The 56 px hit row starts just below the rule while the 40 px visual
+        // pill sits at the shared content top (matching Bento Home).
+        let tabs_y = geo.content_top - (ROW_H - PILL_H).max(0) / 2;
+        let mut tab_row = empty;
+        let tabs = if count > 0 {
+            tab_row = Rect::new(content.x(), tabs_y, content.width(), ROW_H);
+            tabs_geometry_count::<4>(
+                rect_i(tab_row.x(), tab_row.y(), tab_row.width(), tab_row.height()),
+                count,
+                (ROW_H - PILL_H).max(0) / 2,
+            )
+        } else {
+            tabs_geometry_count::<4>(RectI::default(), 0, 0)
+        };
+        let list_top = if count > 0 {
+            tabs_y + ROW_H + self.metrics.list_gap
+        } else {
+            geo.content_top
+        };
+        let list_bottom = (full.y() + full.height()
+            - self.hints_height.max(0)
+            - BOTTOM_MARGIN
+            - self.metrics.position_h)
+            .max(list_top);
+        let active_slot = if count > 0 {
+            self.tabs[..count]
+                .iter()
+                .position(|&id| id == self.active_tab)
+                .unwrap_or(0)
         } else {
             0
         };
-        let mut tab_rects = [Rect::new(0, 0, 0, 0); TAB_COUNT];
-        let mut gear = Rect::new(0, 0, 0, 0);
-        let strip = Rect::new(full.x(), full.y(), full.width(), tab_h);
-        if self.tab_count > 0 {
-            let count = self.tab_count.min(TAB_COUNT) as i32;
-            let slot_h = tab_h;
-            let gear_w = self.metrics.gear_w.min(content.width());
-            let tabs_w = (content.width() - gear_w).max(0);
-            let share = tabs_w / count;
-            for (i, rect) in tab_rects.iter_mut().enumerate().take(count as usize) {
-                let x = content.x() + share * i as i32;
-                let w = if i == count as usize - 1 {
-                    (tabs_w - share * i as i32).max(0)
-                } else {
-                    share
-                };
-                *rect = Rect::new(x, full.y(), w, slot_h);
-            }
-            gear = Rect::new(
-                content.x() + tabs_w,
-                full.y(),
-                content.width() - tabs_w,
-                slot_h,
-            );
-        }
-        let list_top = full.y()
-            + tab_h
-            + if self.tab_count > 0 {
-                self.metrics.list_gap
-            } else {
-                0
-            };
-        let list_bottom = (full.y() + full.height() - self.metrics.position_h).max(list_top);
         PageLayout {
             full,
             content,
-            strip,
-            tab_rects,
+            geo,
+            tab_row,
+            tabs,
             gear,
+            refresh,
+            search,
+            clear,
+            active_slot,
             list_top,
             list_bottom,
             list_rect: Rect::new(full.x(), list_top, full.width(), list_bottom - list_top),
         }
+    }
+
+    fn draw_toolbar_button(&self, button: Rect, glyph: fn(Rect), label: &str) {
+        if button.width() <= 0 || button.height() <= 0 {
+            return;
+        }
+        let edge = 32.min(button.width()).min(button.height()).max(1);
+        let glyph_rect = Rect::new(
+            button.x() + (button.width() - edge) / 2,
+            button.y() + (button.height() - edge) / 2,
+            edge,
+            edge,
+        );
+        glyph(glyph_rect);
+        let _ = label;
+        xpui::describe!(
+            "button",
+            button,
+            label,
+            "style" => "icon",
+            "focused" => "no"
+        );
+    }
+
+    fn draw_search_icon(bounds: Rect) {
+        let edge = bounds.width().min(bounds.height()).max(1);
+        let scale = |value: i32| value * edge / 32;
+        let ring = scale(18).max(6);
+        let ring_x = bounds.x() + (bounds.width() - ring) / 2 - scale(2);
+        let ring_y = bounds.y() + (bounds.height() - ring) / 2 - scale(2);
+        Renderer::stroke_shape(
+            Rect::new(ring_x, ring_y, ring, ring),
+            Shape::Circle,
+            2,
+            Ink::Black,
+        );
+        let from = Point::new(bounds.x() + scale(20), bounds.y() + scale(20));
+        let to = Point::new(bounds.x() + scale(28), bounds.y() + scale(28));
+        Renderer::draw_thick_line(from, to, 2, Ink::Black);
+    }
+
+    fn draw_clear_icon(bounds: Rect) {
+        let inset = bounds.width().min(bounds.height()) / 5;
+        if bounds.width() <= 2 * inset || bounds.height() <= 2 * inset {
+            return;
+        }
+        let x0 = bounds.x() + inset;
+        let x1 = bounds.right() - inset - 1;
+        let y0 = bounds.y() + inset;
+        let y1 = bounds.bottom() - inset - 1;
+        Renderer::draw_thick_line(Point::new(x0, y0), Point::new(x1, y1), 2, Ink::Black);
+        Renderer::draw_thick_line(Point::new(x1, y0), Point::new(x0, y1), 2, Ink::Black);
+    }
+
+    /// Open circular-arrow refresh glyph: a 2 px arc around most of the ring
+    /// with a gap at the right and a clear arrowhead pointing clockwise at the
+    /// upper-right end.
+    fn draw_refresh_icon(bounds: Rect) {
+        const ARC: [(i32, i32); 19] = [
+            (9, 7),
+            (7, 9),
+            (4, 10),
+            (1, 11),
+            (-2, 11),
+            (-4, 10),
+            (-7, 9),
+            (-9, 6),
+            (-10, 4),
+            (-11, 1),
+            (-11, -2),
+            (-10, -5),
+            (-8, -7),
+            (-6, -9),
+            (-4, -10),
+            (-1, -11),
+            (2, -11),
+            (5, -10),
+            (7, -8),
+        ];
+        let edge = bounds.width().min(bounds.height()).max(8);
+        let cx = bounds.x() + bounds.width() / 2;
+        let cy = bounds.y() + bounds.height() / 2;
+        let at = |dx: i32, dy: i32| Point::new(cx + dx * edge / 32, cy + dy * edge / 32);
+        for pair in ARC.windows(2) {
+            Renderer::draw_thick_line(
+                at(pair[0].0, pair[0].1),
+                at(pair[1].0, pair[1].1),
+                2,
+                Ink::Black,
+            );
+        }
+        Renderer::fill_triangle(at(11, -5), at(9, -13), at(3, -6), Ink::Black);
     }
 
     fn draw_tabs(&self, layout: &PageLayout) {
@@ -230,113 +432,34 @@ impl PageView<'_> {
             return;
         }
         let count = self.tab_count.min(TAB_COUNT);
-        // RoundedRaff: full-slot pills with body-size bold labels.
-        let font = Font::ui().bold();
-
-        // Draw the 1 px rule before the pills so the active pill covers it
-        // and never has the divider cutting or touching its edge.
-        let screen_w = Renderer::screen_size().width;
-        Renderer::fill_shape(
-            Rect::new(0, layout.full.y() + self.metrics.tab_h - 1, screen_w, 1),
-            Shape::Rect,
-            Ink::Black,
-        );
-
-        // Gear: RoundedRaff outlines the trailing slot with a rounded 2 px
-        // pill frame when it holds the key focus, and leaves the icon ink.
-        let gear = layout.gear;
-        let gear_pill = inset_ltrb(
-            gear,
-            TAB_PILL_INSET,
-            TAB_PILL_VINSET,
-            TAB_PILL_INSET,
-            TAB_PILL_VINSET,
-        );
-        if self.tab_focus && self.tab_cursor == count {
-            Renderer::stroke_shape(gear_pill, Shape::Rounded(TAB_PILL_RADIUS), 2, Ink::Black);
+        // Bento-style segmented pill tabs with a small bold face.
+        let tab_font = Font::ui_small().bold();
+        let mut labels = [""; 4];
+        for (i, label) in labels.iter_mut().enumerate().take(count) {
+            *label = tab_label(self.tabs[i]);
         }
-        // The firmware's own 32x32 settings gear bitmap (icon_settings_32);
-        // no custom star/spoke drawing.
-        let gear_size = 32;
-        let gear_x = gear.x() + (gear.width() - gear_size) / 2;
-        let gear_y = gear.y() + (gear.height() - gear_size) / 2;
-        Renderer::draw_image(
-            Point::new(gear_x, gear_y),
-            &SETTINGS_ICON,
-            Size::new(gear_size, gear_size),
+        let focused = if self.tab_focus && self.tab_cursor < count {
+            Some(self.tab_cursor)
+        } else {
+            None
+        };
+        let direction = if self.descending {
+            Some(TabDirection::Descending)
+        } else {
+            Some(TabDirection::Ascending)
+        };
+        draw_tabs_with_direction(
+            &layout.tabs,
+            &labels,
+            tab_font,
+            layout.active_slot.min(count.saturating_sub(1)),
+            focused,
+            direction,
         );
-        for (i, slot) in layout.tab_rects.iter().enumerate().take(count) {
-            let id = self.tabs[i];
-            let active = id == self.active_tab;
-            let cursor_here = self.tab_focus && self.tab_cursor == i;
-            // RoundedRaff pill: 2 px side inset leaves room for four tabs at
-            // 480 px; the slot keeps the full 50 px tap target while the
-            // visual pill is vertically inset 3 px so it sits clear of the
-            // 1 px divider below.
-            let pill = inset_ltrb(
-                *slot,
-                TAB_PILL_INSET,
-                TAB_PILL_VINSET,
-                TAB_PILL_INSET,
-                TAB_PILL_VINSET,
-            );
-            if pill.width() <= 0 || pill.height() <= 0 {
-                continue;
-            }
-            let label = tab_label(id);
-            let label_w = font.text_width(label);
-            let indicator = if active { 10 } else { 0 };
-            let avail = (pill.width() - indicator).max(4);
-            let shown_w = label_w.min(avail);
-            let total = shown_w + indicator;
-            let start_x = pill.x() + (pill.width() - total) / 2;
-            let text_y = pill.y() + (pill.height() - font.line_height()) / 2;
-            if active {
-                // Invariant: the active tab is always the solid black
-                // RoundedRaff pill with white label and direction triangle,
-                // whether the tab strip or the list holds focus; never grey or
-                // dithered (ghosting on e-ink).
-                Renderer::fill_shape(pill, Shape::Rounded(TAB_PILL_RADIUS), Ink::Black);
-                Renderer::draw_truncated(
-                    Point::new(start_x, text_y),
-                    label,
-                    font,
-                    avail,
-                    Ink::White,
-                );
-                let tri_x = start_x + shown_w + 2;
-                let tri_y = pill.y() + pill.height() / 2;
-                if self.descending {
-                    Renderer::fill_triangle(
-                        Point::new(tri_x, tri_y - 3),
-                        Point::new(tri_x + 8, tri_y - 3),
-                        Point::new(tri_x + 4, tri_y + 3),
-                        Ink::White,
-                    );
-                } else {
-                    Renderer::fill_triangle(
-                        Point::new(tri_x + 4, tri_y - 3),
-                        Point::new(tri_x, tri_y + 3),
-                        Point::new(tri_x + 8, tri_y + 3),
-                        Ink::White,
-                    );
-                }
-            } else {
-                if cursor_here {
-                    Renderer::stroke_shape(pill, Shape::Rounded(TAB_PILL_RADIUS), 2, Ink::Black);
-                }
-                Renderer::draw_truncated(
-                    Point::new(start_x, text_y),
-                    label,
-                    font,
-                    avail,
-                    Ink::Black,
-                );
-            }
-        }
+
         xpui::describe!(
             "tabs",
-            layout.strip,
+            layout.tab_row,
             tab_label(self.active_tab),
             "direction" => if self.descending { "desc" } else { "asc" },
             "focus" => if self.tab_focus {
@@ -345,22 +468,127 @@ impl PageView<'_> {
                 "list"
             }
         );
-        xpui::describe!("button", layout.gear, "Visible tabs", "style" => "icon");
     }
 
-    /// A section heading: a paper/white outlined rounded chip with a 2 px
-    /// black frame and bold small uppercase text, so it reads as a
-    /// label/divider and never as a book title (or as the inverted selected
-    /// row). No dithered fill, so headings do not contribute to ghosting.
-    fn draw_heading(&self, rect: Rect, label: &str) {
-        let shape = Shape::Rounded(HEADING_RADIUS);
-        Renderer::stroke_shape(rect, shape, POPUP_FRAME, Ink::Black);
+    fn draw_gear(&self, button: Rect) {
+        if button.width() <= 0 || button.height() <= 0 {
+            return;
+        }
+        let count = self.tab_count.min(TAB_COUNT);
+        let focused = self.tab_focus && self.tab_cursor == count;
+        let gear_size = 32.min(button.width()).min(button.height()).max(1);
+        if focused {
+            let card = 40.min(button.width()).min(button.height()).max(1);
+            let card_rect = Rect::new(
+                button.x() + (button.width() - card) / 2,
+                button.y() + (button.height() - card) / 2,
+                card,
+                card,
+            );
+            Renderer::fill_shape(card_rect, Shape::Rounded(10), Ink::Black);
+            draw_settings_gear(
+                card_rect.x() + (card_rect.width() - gear_size) / 2,
+                card_rect.y() + (card_rect.height() - gear_size) / 2,
+                Ink::White,
+            );
+        } else {
+            draw_settings_gear(
+                button.x() + (button.width() - gear_size) / 2,
+                button.y() + (button.height() - gear_size) / 2,
+                Ink::Black,
+            );
+        }
+        xpui::describe!("button", button, "Visible tabs", "style" => "icon");
+    }
+
+    fn draw_hints(&self) {
+        ScreenChrome::draw_button_hints(
+            &Hint::Standard,
+            &Hint::text(self.hint),
+            &Hint::Standard,
+            &Hint::Standard,
+        );
+    }
+
+    /// Draws up to two prewrapped lines and returns the displayed width of
+    /// the last line (used to place the heading's hairline rule).
+    fn draw_wrapped_lines(
+        origin: Point,
+        max_w: i32,
+        font: Font,
+        line_h: i32,
+        text: &str,
+        wrap: TwoLines,
+        ink: Ink,
+    ) -> i32 {
+        let (x, y) = (origin.x, origin.y);
+        if max_w <= 0 || text.is_empty() {
+            return 0;
+        }
+        if wrap.lines == 0 {
+            Renderer::draw_truncated(Point::new(x, y), text, font, max_w, ink);
+            return font.text_width(text).min(max_w);
+        }
+        let first = wrap.first(text);
+        let mut last_w = 0;
+        if wrap.lines >= 1 && !first.is_empty() {
+            Renderer::draw_truncated(Point::new(x, y), first, font, max_w, ink);
+            last_w = font.text_width(first).min(max_w);
+        }
+        if wrap.lines >= 2 {
+            let y2 = y + line_h;
+            let second = wrap.second(text);
+            let second_w = font.text_width(second);
+            if wrap.truncated {
+                let ell_w = font.text_width(ELLIPSIS);
+                if !second.is_empty() && second_w <= max_w {
+                    Renderer::draw_truncated(Point::new(x, y2), second, font, max_w, ink);
+                }
+                let ell_x = x + if second.is_empty() { 0 } else { second_w };
+                let ell_room = (x + max_w - ell_x).max(0);
+                if ell_room > 0 && ell_w <= ell_room {
+                    Renderer::draw_truncated(Point::new(ell_x, y2), ELLIPSIS, font, ell_room, ink);
+                    last_w = (ell_x - x + ell_w).min(max_w);
+                } else {
+                    last_w = (ell_x - x).min(max_w);
+                }
+            } else if !second.is_empty() {
+                Renderer::draw_truncated(Point::new(x, y2), second, font, max_w, ink);
+                last_w = second_w.min(max_w);
+            }
+        }
+        last_w
+    }
+
+    /// A section heading: a quiet hairline caption. Small bold uppercase
+    /// label at the left content margin, wrapped to at most two lines, with
+    /// a 1 px solid rule from just past the last line to the right content
+    /// margin. No box, outline or dithered fill.
+    fn draw_heading(&self, rect: Rect, label: &str, wrap: TwoLines) {
         let font = Font::ui_small().bold();
-        let pad = self.metrics.row_text_pad;
-        let x = rect.x() + pad;
-        let max_w = (rect.width() - 2 * pad).max(0);
-        let text_y = rect.y() + (rect.height() - font.line_height()) / 2;
-        Renderer::draw_truncated(Point::new(x, text_y), label, font, max_w, Ink::Black);
+        let x = rect.x();
+        let y = rect.y() + HEADING_VPAD;
+        let max_w = self.metrics.heading_label_width(rect.width());
+        let line_h = self.metrics.small_lh;
+        let last_w = Self::draw_wrapped_lines(
+            Point::new(x, y),
+            max_w,
+            font,
+            line_h,
+            label,
+            wrap,
+            Ink::Black,
+        );
+        let lines = i32::from(wrap.lines.max(1));
+        let last_y = y + (lines - 1) * line_h;
+        let rule_x = (x + last_w + HEADING_RULE_GAP).min(rect.right());
+        if rule_x < rect.right() {
+            Renderer::fill_shape(
+                Rect::new(rule_x, last_y + line_h / 2, rect.right() - rule_x, 1),
+                Shape::Rect,
+                Ink::Black,
+            );
+        }
         xpui::describe!("heading", rect, label);
     }
 
@@ -392,26 +620,37 @@ impl PageView<'_> {
 
     fn draw_row(&self, rect: Rect, row: &Row) {
         let selected = self.list_focus && row.entry == self.selection;
+        let inner_x = rect.x() + self.metrics.row_text_pad;
+        let inner_full_w = (rect.width() - 2 * self.metrics.row_text_pad).max(0);
+        let title_font = Font::ui().bold();
         if row.group {
-            // A collapsed group row is still selectable: a paper/white
-            // outlined heading chip at rest (2 px black frame, no dither
-            // fill), a solid black RoundedRaff card with white text when
-            // selected. The chip is inset vertically so the touch row keeps
-            // its full height.
-            let chip = inset_ltrb(rect, 0, 4, 0, 4);
+            // Collapsed group rows are plain bold selectable rows at rest,
+            // and a solid black RoundedRaff card with white text when
+            // selected (never grey/dithered).
             let ink = if selected {
-                Renderer::fill_shape(chip, Shape::Rounded(ROW_RADIUS), Ink::Black);
+                Renderer::fill_shape(rect, Shape::Rounded(ROW_RADIUS), Ink::Black);
                 xpui::describe!("selected", rect, "");
                 Ink::White
             } else {
-                Renderer::stroke_shape(chip, Shape::Rounded(ROW_RADIUS), POPUP_FRAME, Ink::Black);
                 Ink::Black
             };
-            let font = Font::ui_small().bold();
-            let x = chip.x() + self.metrics.row_text_pad;
-            let width = (chip.width() - 2 * self.metrics.row_text_pad).max(0);
-            let y = chip.y() + (chip.height() - font.line_height()) / 2;
-            Renderer::draw_truncated(Point::new(x, y), &row.title, font, width, ink);
+            let wrap = if row.title_wrap.lines == 0 {
+                text::wrap_two_lines(&row.title, inner_full_w, |line| title_font.text_width(line))
+            } else {
+                row.title_wrap
+            };
+            let lines = i32::from(wrap.lines.max(1));
+            let block_h = self.metrics.body_lh * lines;
+            let y = rect.y() + (rect.height() - block_h) / 2;
+            Self::draw_wrapped_lines(
+                Point::new(inner_x, y),
+                inner_full_w,
+                title_font,
+                self.metrics.body_lh,
+                &row.title,
+                wrap,
+                ink,
+            );
             xpui::describe!("row", rect, row.title.as_str(), "group" => "yes");
             return;
         }
@@ -423,46 +662,61 @@ impl PageView<'_> {
             Renderer::fill_shape(rect, Shape::Rounded(ROW_RADIUS), Ink::Black);
             xpui::describe!("selected", rect, "");
         }
-        let inner_x = rect.x() + self.metrics.row_text_pad;
-        let inner_full_w = (rect.width() - 2 * self.metrics.row_text_pad).max(0);
         let badge_font = Font::ui_small().bold();
         let has_badge = !row.badge.is_empty();
-        let badge_w = if has_badge {
-            badge_font.text_width(&row.badge).min(inner_full_w)
-        } else {
-            0
-        };
+        let badge_w = self
+            .metrics
+            .badge_width(&row.badge, row.badge_mark, inner_full_w);
         let inner_w = (inner_full_w - if has_badge { badge_w + 10 } else { 0 }).max(0);
-        let title_font = Font::ui().bold();
+        let wrap = if row.title_wrap.lines == 0 {
+            text::wrap_two_lines(&row.title, inner_w, |line| title_font.text_width(line))
+        } else {
+            row.title_wrap
+        };
+        let title_lines = i32::from(wrap.lines.max(1));
         let has_subtitle = !row.subtitle.is_empty();
-        let block_h = self.metrics.body_lh
+        let block_h = self.metrics.body_lh * title_lines
             + if has_subtitle {
                 self.metrics.small_lh
             } else {
                 0
             };
         let y_title = rect.y() + (rect.height() - block_h) / 2;
-        Renderer::draw_truncated(
+        Self::draw_wrapped_lines(
             Point::new(inner_x, y_title),
-            &row.title,
-            title_font,
             inner_w,
+            title_font,
+            self.metrics.body_lh,
+            &row.title,
+            wrap,
             ink,
         );
         if has_subtitle {
-            let y_sub = y_title + self.metrics.body_lh;
+            let y_sub = y_title + self.metrics.body_lh * title_lines;
             self.draw_series_subtitle(inner_x, y_sub, inner_w, &row.subtitle, ink);
         }
         if has_badge {
             let badge_x = rect.x() + rect.width() - self.metrics.row_text_pad - badge_w;
-            let badge_y = rect.y() + (rect.height() - badge_font.line_height()) / 2;
-            Renderer::draw_truncated(
-                Point::new(badge_x, badge_y),
-                &row.badge,
-                badge_font,
-                badge_w,
-                ink,
-            );
+            let badge_y = y_title + (self.metrics.body_lh - badge_font.line_height()).max(0) / 2;
+            if row.badge_mark == ProgressMark::Read {
+                draw_checkmark(
+                    rect_i(
+                        badge_x,
+                        badge_y + (badge_font.line_height() - CHECKMARK_H).max(0) / 2,
+                        badge_w,
+                        CHECKMARK_H,
+                    ),
+                    ink,
+                );
+            } else {
+                Renderer::draw_truncated(
+                    Point::new(badge_x, badge_y),
+                    &row.badge,
+                    badge_font,
+                    badge_w,
+                    ink,
+                );
+            }
         }
         xpui::describe!(
             "row",
@@ -512,40 +766,51 @@ impl Node<Msg> for PageView<'_> {
 
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
+        Renderer::fill_shape(layout.full, Shape::Rect, Ink::White);
+        draw_header(&layout.geo, self.status, self.title);
+        self.draw_toolbar_button(layout.refresh, Self::draw_refresh_icon, "Refresh");
+        self.draw_toolbar_button(layout.search, Self::draw_search_icon, "Search");
+        self.draw_toolbar_button(layout.clear, Self::draw_clear_icon, "Clear");
+        if self.show_gear {
+            self.draw_gear(layout.gear);
+        }
         if self.tab_count == 0 {
             if let Some(lines) = self.message {
-                self.draw_message(layout.full, lines);
+                self.draw_message(layout.list_rect, lines);
             }
+            self.draw_hints();
             return;
         }
         self.draw_tabs(&layout);
         if let Some(lines) = self.message {
             self.draw_message(layout.list_rect, lines);
+            self.draw_hints();
             return;
         }
         Renderer::clip(layout.list_rect);
+        let metrics = self.metrics;
         let mut y = layout.list_top;
         for (index, row) in self.rows.iter().enumerate() {
             if index > 0 {
-                y += self.metrics.row_gap;
+                y += metrics.row_gap;
             }
             if y >= layout.list_bottom {
                 break;
             }
             if let Some(heading) = &row.heading {
-                let heading_rect = Rect::new(
-                    layout.content.x(),
-                    y,
-                    layout.content.width(),
-                    self.metrics.heading_h,
-                );
-                self.draw_heading(heading_rect, heading);
-                y += self.metrics.heading_h + self.metrics.row_gap;
+                let wrap = row
+                    .heading_wrap
+                    .unwrap_or_else(|| metrics.heading_wrap(heading, layout.content.width()));
+                let heading_h = metrics.heading_height(wrap.lines);
+                let heading_rect =
+                    Rect::new(layout.content.x(), y, layout.content.width(), heading_h);
+                self.draw_heading(heading_rect, heading, wrap);
+                y += heading_h + metrics.row_gap;
             }
-            let row_h = self.metrics.row_height(&row.subtitle);
             if y >= layout.list_bottom {
                 break;
             }
+            let row_h = metrics.row_height_for(row.title_wrap.lines, !row.subtitle.is_empty());
             let row_rect = Rect::new(layout.content.x(), y, layout.content.width(), row_h);
             self.draw_row(row_rect, row);
             y += row_h;
@@ -557,50 +822,70 @@ impl Node<Msg> for PageView<'_> {
             let avail = (layout.content.width() - 8).max(0);
             let width = font.text_width(self.position).min(avail);
             let x = layout.content.x() + layout.content.width() - width - 4;
-            let y = layout.full.y() + layout.full.height() - font.line_height();
+            let y = layout.full.y() + layout.full.height()
+                - self.hints_height.max(0)
+                - BOTTOM_MARGIN
+                - font.line_height();
             Renderer::draw_truncated(Point::new(x, y), self.position, font, avail, Ink::Black);
         }
+        self.draw_hints();
     }
 
     fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
+        let layout = self.layout(origin);
+        out.declare(rect(layout.geo.back_target), InputMask::TAP, Trigger::Back);
+        if layout.refresh.width() > 0 && layout.refresh.height() > 0 {
+            out.declare(
+                layout.refresh,
+                InputMask::TAP,
+                Trigger::Message(Msg::Refresh),
+            );
+        }
+        if layout.search.width() > 0 && layout.search.height() > 0 {
+            out.declare(layout.search, InputMask::TAP, Trigger::Message(Msg::Search));
+        }
+        if layout.clear.width() > 0 && layout.clear.height() > 0 {
+            out.declare(layout.clear, InputMask::TAP, Trigger::Message(Msg::Clear));
+        }
         if self.tab_count == 0 {
             return;
         }
-        let layout = self.layout(origin);
         let count = self.tab_count.min(TAB_COUNT);
-        for (i, rect) in layout.tab_rects.iter().enumerate().take(count) {
+        for i in 0..count {
             let id = self.tabs[i];
-            out.declare(*rect, InputMask::TAP, Trigger::Message(Msg::TabTap(id)));
+            let hit = rect(layout.tabs.hits[i]);
+            out.declare(hit, InputMask::TAP, Trigger::Message(Msg::TabTap(id)));
             // Every tab slot also answers LONG_PRESS on the same rect:
             // grouped tabs toggle Groups <-> Books, and Recent is an explicit
             // no-op (so a hold there never falls through as a tap).
             out.declare(
-                *rect,
+                hit,
                 InputMask::LONG_PRESS,
                 Trigger::Message(Msg::TabHold(id)),
             );
         }
-        out.declare(layout.gear, InputMask::TAP, Trigger::Message(Msg::Gear));
+        if layout.gear.width() > 0 && layout.gear.height() > 0 {
+            out.declare(layout.gear, InputMask::TAP, Trigger::Message(Msg::Gear));
+        }
         if self.message.is_some() {
             return;
         }
+        let metrics = self.metrics;
         let mut y = layout.list_top;
         for (index, row) in self.rows.iter().enumerate() {
             if index > 0 {
-                y += self.metrics.row_gap;
+                y += metrics.row_gap;
             }
-            if row.heading.is_some() {
-                let heading_rect = Rect::new(
+            if let Some(heading) = &row.heading {
+                let wrap = row
+                    .heading_wrap
+                    .unwrap_or_else(|| metrics.heading_wrap(heading, layout.content.width()));
+                let heading_h = metrics.heading_height(wrap.lines);
+                let tap_rect = Rect::new(
                     layout.content.x(),
                     y,
                     layout.content.width(),
-                    self.metrics.heading_h,
-                );
-                let tap_rect = Rect::new(
-                    heading_rect.x(),
-                    heading_rect.y(),
-                    heading_rect.width(),
-                    heading_rect.height() + self.metrics.row_gap,
+                    heading_h + metrics.row_gap,
                 );
                 if self.heading_tappable && tap_rect.bottom() <= layout.list_bottom {
                     out.declare(
@@ -609,9 +894,9 @@ impl Node<Msg> for PageView<'_> {
                         Trigger::Message(Msg::HeadingTap(row.entry)),
                     );
                 }
-                y += self.metrics.heading_h + self.metrics.row_gap;
+                y += heading_h + metrics.row_gap;
             }
-            let row_h = self.metrics.row_height(&row.subtitle);
+            let row_h = metrics.row_height_for(row.title_wrap.lines, !row.subtitle.is_empty());
             let row_rect = Rect::new(layout.content.x(), y, layout.content.width(), row_h);
             if row_rect.bottom() > layout.list_bottom {
                 break;
@@ -1165,13 +1450,25 @@ impl<'a> SheetView<'a> {
         }
         let progress = sheet::progress_text(data.percent);
         if info.width() > 0 {
-            Renderer::draw_truncated(
-                Point::new(info.x(), layout.progress_y),
-                &progress,
-                small_bold,
-                info.width(),
-                Ink::Black,
-            );
+            if progress_mark(data.percent) == ProgressMark::Read {
+                draw_checkmark(
+                    rect_i(
+                        info.x(),
+                        layout.progress_y + (small_bold.line_height() - CHECKMARK_H).max(0) / 2,
+                        CHECKMARK_W.min(info.width()),
+                        CHECKMARK_H,
+                    ),
+                    Ink::Black,
+                );
+            } else {
+                Renderer::draw_truncated(
+                    Point::new(info.x(), layout.progress_y),
+                    &progress,
+                    small_bold,
+                    info.width(),
+                    Ink::Black,
+                );
+            }
         }
         xpui::describe!(
             "progress",
@@ -1304,48 +1601,4 @@ impl View<Msg> for SheetView<'_> {
     fn lower(self, _: Seal) -> impl Node<Msg> {
         self
     }
-}
-
-/// Search icon for the bar: a ring with a handle.
-pub fn search_glyph(pen: &xpui::Pen, bounds: Rect) {
-    let edge = (bounds.width() * 2 / 3).max(8);
-    pen.stroke(
-        Rect::new(bounds.x(), bounds.y(), edge, edge),
-        Shape::Circle,
-        1,
-        Ink::Black,
-    );
-    let from = Point::new(bounds.x() + edge - 3, bounds.y() + edge - 3);
-    let to = Point::new(bounds.right() - 1, bounds.bottom() - 1);
-    pen.line(from, to, 1, Ink::Black);
-}
-
-/// Clear icon for the bar: a cross.
-pub fn clear_glyph(pen: &xpui::Pen, bounds: Rect) {
-    let inset = bounds.width() / 5;
-    if bounds.width() <= 2 * inset || bounds.height() <= 2 * inset {
-        return;
-    }
-    let x0 = bounds.x() + inset;
-    let x1 = bounds.right() - inset - 1;
-    let y0 = bounds.y() + inset;
-    let y1 = bounds.bottom() - inset - 1;
-    pen.line(Point::new(x0, y0), Point::new(x1, y1), 1, Ink::Black);
-    pen.line(Point::new(x1, y0), Point::new(x0, y1), 1, Ink::Black);
-}
-
-/// Refresh icon for the bar: a ring with a solid corner arrowhead.
-pub fn refresh_glyph(pen: &xpui::Pen, bounds: Rect) {
-    let edge = (bounds.width().min(bounds.height()) * 2 / 3).max(8);
-    let x = bounds.x() + (bounds.width() - edge) / 2;
-    let y = bounds.y() + (bounds.height() - edge) / 2;
-    pen.stroke(Rect::new(x, y, edge, edge), Shape::Circle, 1, Ink::Black);
-    let arm = (edge / 3).max(4);
-    let right = x + edge - 1;
-    pen.fill_triangle(
-        Point::new(right - arm, y),
-        Point::new(right, y),
-        Point::new(right, y + arm),
-        Ink::Black,
-    );
 }

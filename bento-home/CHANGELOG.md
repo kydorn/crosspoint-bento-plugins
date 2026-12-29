@@ -2,6 +2,38 @@
 
 ## 0.1.0
 
+- Consistency + read marks: shelf tabs renamed to **New** (added recently),
+  **Recent** (opened recently) and **Pinned** (no more “Added”/“Recently
+  Added” labels; Library's own RECENTLY ADDED heading is unchanged). Series
+  formatting is `Series · #N` everywhere `series_text` formats series+index
+  (shelf rows, Now reading hero, Home Preview, Stats current-book strip),
+  accepting existing `· Book N` and `· #N` markers without duplication.
+  Finished books draw the shared compact 12 px vector checkmark instead of
+  `Read` text in shelf rows, the Now reading hero, Stats current-book strip
+  and Preview; percentages stay `N%`, and inspect/accessibility descriptions
+  still report `Read`. Shared APIs: `dessen_data::library::ProgressMark`
+  (`None`/`Percent`/`Read`) + `progress_mark(percent)` (with `progress_badge`
+  strings preserved) and `dessen_ui::glyph` `CHECKMARK_W`/`CHECKMARK_H = 12` +
+  `checkmark_strokes`/`draw_checkmark`. Shared test counts: dessen-data 25
+  unit + 3 guard, dessen-ui 17 unit; 181 walks and 55 app unit tests pass.
+  Measured asks 202,208 B / code 152,808 B within the unchanged Cargo budget
+  (203,008 / 153,584 B + 256 B slack; heap 35,144 B, stack 4,276 B).
+- Shared crates + UI consistency refactor: moved the plugin-local data crate to
+  repo-root `crates/dessen-data` (standalone Cargo.toml/Cargo.lock,
+  host-tuple `.cargo/config.toml`, its own toolchain/rustfmt/clippy config;
+  guard fixtures remain inside the crate; `tools/gen_fixtures.py` now writes
+  them to `../crates/dessen-data/tests/fixtures/`). Bento consumes
+  `../crates/dessen-data` and `../crates/dessen-ui` (shared status strip,
+  Bento-style header, segmented tabs, built-in glyphs, text/date/duration
+  helpers), removing the dead plugin-local `status_font` shim; Library and
+  Firmware now adopt the shared data crate too. The shared-crate extraction
+  itself was pixel-identical (181 walks pass at 0 tolerance; 118 goldens
+  unchanged then; latest polish above updates them intentionally) with 55 app
+  unit + 25 dessen-data unit + 3 guard + 17 dessen-ui unit tests, no budget
+  regression (heap 35,144 B, stack peak 4,276 B unchanged/budget exact;
+  measured asks/code 202,208 B / 152,808 B within the unchanged Cargo budget
+  203,008 / 153,584 B). Source builds require the repo checkout for the
+  sibling path deps; built card folders stay self-contained.
 - Installed strip-fit build physical-device feedback round (boxed library list,
   no Shortcuts heading, equal larger module gaps, plain title-line progress):
   - **Boxed library list:** replaced the three separate rounded row cards with

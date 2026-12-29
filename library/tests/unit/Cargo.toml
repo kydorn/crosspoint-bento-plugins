@@ -19,4 +19,5 @@ path = "src/lib.rs"
 doctest = false
 
 [dependencies]
+dessen-data.workspace = true
 miniz_oxide.workspace = true

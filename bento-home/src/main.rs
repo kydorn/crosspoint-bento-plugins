@@ -20,7 +20,6 @@ mod settings;
 mod stats_screen;
 mod stats_view;
 mod status_bar;
-mod status_font;
 mod text;
 mod views;
 

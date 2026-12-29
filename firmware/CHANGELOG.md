@@ -2,6 +2,17 @@
 
 ## 0.2.0
 
+- **Shared data + shared UI chrome:** adopted repo-root `dessen-data`'s
+  streaming JSON parser (`src/json.rs` removed; 256-byte ranged reads through
+  `dessen_data::json::stream`) and `dessen-ui`'s shared status strip and
+  Bento-style back/title/rule header on the root and pushed channel screens,
+  plus a dedicated bottom hint-line layout reserving the host button-hint band.
+  Goldens and screenshots were refreshed intentionally for the new chrome; 32
+  screen walks and 11 host unit tests pass. Budget: measured asks 96,176 B /
+  code 75,272 B (budget 96,160 / 75,256 + 256 B slack), heap peak 9,952 B /
+  stack peak 2,040 B (`heap!(12,288)`, `stack!(2,816)`, `APP_MEM=131072`).
+  Source builds use sibling `../crates/*` path deps (need repo checkout; built
+  card folder stays self-contained).
 - **Automatic device detection:** the plugin identifies the reader model from
   dessen device facts (panel size, safe-area insets, touch/PSRAM and
   frontlight warm/cool channels) and applies the matching site id without the

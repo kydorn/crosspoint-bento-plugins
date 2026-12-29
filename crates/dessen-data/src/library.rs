@@ -6,6 +6,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+pub use crate::fmt::push_u32;
+pub use crate::hash::{fnv1a, fnv1a_update, nonempty_hash};
+
 pub const SLOT_BYTES: usize = 1600;
 pub const SLOTS_PER_SHARD: u16 = 8;
 pub const SHARD_BYTES: usize = SLOT_BYTES * SLOTS_PER_SHARD as usize;
@@ -42,6 +45,7 @@ pub struct CatalogMeta {
 
 /// Decodes the 32-byte `catalog-meta`: magic `CAT3`, version 3. The caller
 /// must also reject a file longer than 32 bytes and a present `cat-rebuild`.
+#[inline]
 pub fn decode_meta(bytes: &[u8]) -> Option<CatalogMeta> {
     if bytes.len() != META_BYTES || &bytes[0..4] != META_MAGIC || bytes[4] != META_VERSION {
         return None;
@@ -64,20 +68,8 @@ pub fn encode_meta(meta: &CatalogMeta, out: &mut [u8; META_BYTES]) {
     out[16..24].copy_from_slice(&meta.tree_hash.to_le_bytes());
 }
 
-pub fn fnv1a(bytes: &[u8]) -> u64 {
-    let mut hash = 0xCBF2_9CE4_8422_2325u64;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    hash
-}
-
-pub fn nonempty_hash(hash: u64) -> u64 {
-    if hash == 0 { 1 } else { hash }
-}
-
 /// Stable path identity used by recents and catalogue shards.
+#[inline]
 pub fn path_hash(path: &str) -> u64 {
     nonempty_hash(fnv1a(path.as_bytes()))
 }
@@ -96,6 +88,7 @@ pub struct Book {
 }
 
 impl Book {
+    #[inline(never)]
     pub fn display_title(&self) -> &str {
         if !self.title.is_empty() {
             &self.title
@@ -107,10 +100,12 @@ impl Book {
     }
 }
 
+#[inline]
 fn lossy(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+#[inline]
 pub fn decode_slot(bytes: &[u8]) -> Option<Book> {
     if bytes.len() < SLOT_BYTES || bytes[0] != 1 {
         return None;
@@ -153,38 +148,47 @@ impl<'a> SlotView<'a> {
         })
     }
 
+    #[inline]
     fn field_len(&self, at: usize, max: usize) -> usize {
         usize::from(self.bytes[at]).min(max)
     }
 
+    #[inline]
     fn path_len(&self) -> usize {
         usize::from(u16::from_le_bytes([self.bytes[6], self.bytes[7]])).min(MAX_PATH_BYTES)
     }
 
+    #[inline]
     fn text_at(&self, start: usize, len: usize) -> &'a str {
         core::str::from_utf8(&self.bytes[start..start + len]).unwrap_or("")
     }
 
+    #[inline]
     pub fn path(&self) -> &'a str {
         self.text_at(PATH_OFF, self.path_len())
     }
 
+    #[inline]
     pub fn name(&self) -> &'a str {
         self.text_at(NAME_OFF, self.field_len(1, MAX_FIELD_BYTES))
     }
 
+    #[inline]
     pub fn title(&self) -> &'a str {
         self.text_at(TITLE_OFF, self.field_len(2, MAX_FIELD_BYTES))
     }
 
+    #[inline]
     pub fn author(&self) -> &'a str {
         self.text_at(AUTHOR_OFF, self.field_len(3, MAX_FIELD_BYTES))
     }
 
+    #[inline]
     pub fn series(&self) -> &'a str {
         self.text_at(SERIES_OFF, self.field_len(4, MAX_FIELD_BYTES))
     }
 
+    #[inline]
     pub fn series_index(&self) -> &'a str {
         self.text_at(INDEX_OFF, self.field_len(5, MAX_INDEX_BYTES))
     }
@@ -202,6 +206,17 @@ impl<'a> SlotView<'a> {
         ])
     }
 
+    #[inline(never)]
+    pub fn first_seen(&self) -> u32 {
+        u32::from_le_bytes([
+            self.bytes[16],
+            self.bytes[17],
+            self.bytes[18],
+            self.bytes[19],
+        ])
+    }
+
+    #[inline]
     pub fn display_title(&self) -> &'a str {
         let title = self.title();
         if !title.is_empty() {
@@ -213,16 +228,19 @@ impl<'a> SlotView<'a> {
     }
 }
 
+#[inline]
 pub fn slot_path_hash(bytes: &[u8]) -> Option<u64> {
     SlotView::parse(bytes).map(|view| view.path_hash())
 }
 
+#[inline]
 pub fn slot_path_matches(bytes: &[u8], path: &str) -> bool {
     SlotView::parse(bytes).is_some_and(|view| view.path() == path)
 }
 
 /// Whether a catalogue slot represents a usable book row: valid slot marker,
 /// path begins with `/`, and a non-empty display title/name.
+#[inline]
 pub fn slot_is_row(bytes: &[u8]) -> bool {
     let Some(view) = SlotView::parse(bytes) else {
         return false;
@@ -239,31 +257,24 @@ pub fn slot_is_row(bytes: &[u8]) -> bool {
 }
 
 /// Encodes one slot for fixtures/tests and format checks; the app itself
-/// never writes catalogue slots.
-pub fn encode_slot(book: &Book, out: &mut [u8; SLOT_BYTES]) {
+/// never writes catalogue slots. A slice shorter than [`SLOT_BYTES`] is left
+/// untouched, and bytes past the slot in a longer slice are left untouched.
+#[inline]
+pub fn encode_slot(book: &Book, out: &mut [u8]) {
+    if out.len() < SLOT_BYTES {
+        return;
+    }
+    let out = &mut out[..SLOT_BYTES];
     out.fill(0);
     let path = clamp_utf8(&book.path, MAX_PATH_BYTES);
     let name = clamp_utf8(&book.name, MAX_FIELD_BYTES);
-    let title = clamp_utf8(
-        book.title.trim_matches(|c: char| c.is_ascii_whitespace()),
-        MAX_FIELD_BYTES,
-    );
-    let author = clamp_utf8(
-        book.author.trim_matches(|c: char| c.is_ascii_whitespace()),
-        MAX_FIELD_BYTES,
-    );
-    let series = clamp_utf8(
-        book.series.trim_matches(|c: char| c.is_ascii_whitespace()),
-        MAX_FIELD_BYTES,
-    );
+    let title = clamp_utf8(book.title.trim_ascii(), MAX_FIELD_BYTES);
+    let author = clamp_utf8(book.author.trim_ascii(), MAX_FIELD_BYTES);
+    let series = clamp_utf8(book.series.trim_ascii(), MAX_FIELD_BYTES);
     let index = if series.is_empty() {
         ""
     } else {
-        clamp_utf8(
-            book.series_index
-                .trim_matches(|c: char| c.is_ascii_whitespace()),
-            MAX_INDEX_BYTES,
-        )
+        clamp_utf8(book.series_index.trim_ascii(), MAX_INDEX_BYTES)
     };
     let path = path.as_bytes();
     let name = name.as_bytes();
@@ -313,6 +324,7 @@ pub struct RecentEntry {
 /// Parses the firmware's recent-books rows (`path<TAB>title<TAB>author<TAB>percent`),
 /// keeping the store's order (newest read first), skipping malformed rows and
 /// non-library files, dropping duplicate paths, keeping at most ten.
+#[inline]
 pub fn parse_recents(bytes: &[u8]) -> Vec<RecentEntry> {
     let mut out: Vec<RecentEntry> = Vec::new();
     if out.try_reserve_exact(MAX_RECENTS).is_err() {
@@ -347,6 +359,7 @@ pub fn parse_recents(bytes: &[u8]) -> Vec<RecentEntry> {
     out
 }
 
+#[inline]
 fn copy_text(bytes: &[u8]) -> Option<String> {
     let text = core::str::from_utf8(bytes).ok()?;
     let mut out = String::new();
@@ -389,41 +402,49 @@ fn parse_percent(bytes: &[u8]) -> i32 {
     }
 }
 
-/// Right-aligned progress badge for Recent/Pinned rows: `N%` (1..=99),
-/// `Read` (100), or `None` for unknown/0.
-pub fn progress_badge(percent: i32) -> Option<String> {
-    if !(1..=100).contains(&percent) {
-        return None;
-    }
-    if percent == 100 {
-        return copy_text(b"Read");
-    }
-    let mut out = String::new();
-    out.try_reserve_exact(8).ok()?;
-    push_u32(&mut out, percent as u32);
-    out.push('%');
-    Some(out)
+/// How a book's reading progress is shown compactly: a percent badge for
+/// 1..=99, a checkmark for a finished book (100), or nothing for unknown/0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProgressMark {
+    #[default]
+    None,
+    Percent,
+    Read,
 }
 
-pub fn push_u32(out: &mut String, mut value: u32) {
-    let mut digits = [0u8; 10];
-    let mut len = 0usize;
-    if value == 0 {
-        out.push('0');
-        return;
+/// Classifies a 0..=100 progress percent so views can pick a text badge or
+/// the finished checkmark without comparing rendered strings.
+#[inline]
+pub fn progress_mark(percent: i32) -> ProgressMark {
+    if percent == 100 {
+        ProgressMark::Read
+    } else if (1..=99).contains(&percent) {
+        ProgressMark::Percent
+    } else {
+        ProgressMark::None
     }
-    while value > 0 {
-        digits[len] = b'0' + (value % 10) as u8;
-        value /= 10;
-        len += 1;
-    }
-    for i in (0..len).rev() {
-        out.push(char::from(digits[i]));
+}
+
+/// Right-aligned progress badge for Recent/Pinned rows: `N%` (1..=99),
+/// `Read` (100), or `None` for unknown/0.
+#[inline]
+pub fn progress_badge(percent: i32) -> Option<String> {
+    match progress_mark(percent) {
+        ProgressMark::None => None,
+        ProgressMark::Read => copy_text(b"Read"),
+        ProgressMark::Percent => {
+            let mut out = String::new();
+            out.try_reserve_exact(8).ok()?;
+            push_u32(&mut out, percent as u32);
+            out.push('%');
+            Some(out)
+        }
     }
 }
 
 /// Parses newline/CR separated card book paths (Library `pins` and `deleted`
 /// files): keeps order, skips malformed/non-book/duplicate paths, caps at 32.
+#[inline]
 pub fn parse_path_list(bytes: &[u8]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if out.try_reserve_exact(MAX_PINS).is_err() {
@@ -452,6 +473,7 @@ pub fn parse_path_list(bytes: &[u8]) -> Vec<String> {
     out
 }
 
+#[inline]
 pub fn encode_paths(paths: &[String]) -> Vec<u8> {
     let cap: usize = paths.iter().take(MAX_PINS).map(|path| path.len() + 1).sum();
     let mut out: Vec<u8> = Vec::new();
@@ -469,6 +491,7 @@ pub fn encode_paths(paths: &[String]) -> Vec<u8> {
 /// non-hidden file under the card root with an EPUB, XTC/XTCH, TXT or MD
 /// extension, outside the root resource folders and generated root text
 /// files. A compact port of the builder's `isLibraryBookFile`.
+#[inline]
 pub fn is_library_book_file(path: &str) -> bool {
     if path.is_empty() || path.len() > 511 || !path.starts_with('/') {
         return false;
@@ -499,7 +522,16 @@ pub fn is_library_book_file(path: &str) -> bool {
     if last_component.is_empty() {
         return false;
     }
-    if path.trim_matches('/').eq_ignore_ascii_case(last_component)
+    let raw = path.as_bytes();
+    let mut start = 0;
+    while start < raw.len() && raw[start] == b'/' {
+        start += 1;
+    }
+    let mut end = raw.len();
+    while end > start && raw[end - 1] == b'/' {
+        end -= 1;
+    }
+    if path[start..end].eq_ignore_ascii_case(last_component)
         && (last_component.eq_ignore_ascii_case("My Clippings.txt")
             || last_component.eq_ignore_ascii_case("crash_report.txt"))
     {
@@ -508,11 +540,13 @@ pub fn is_library_book_file(path: &str) -> bool {
     has_book_extension(last_component)
 }
 
+#[inline]
 fn is_hidden_system(component: &str) -> bool {
     component.eq_ignore_ascii_case("System Volume Information")
         || component.eq_ignore_ascii_case("XTCache")
 }
 
+#[inline]
 fn is_resource_folder(component: &str) -> bool {
     const FOLDERS: [&str; 5] = ["fonts", "dictionaries", "plugins", "sleep", "sleep-overlay"];
     FOLDERS
@@ -520,13 +554,25 @@ fn is_resource_folder(component: &str) -> bool {
         .any(|folder| component.eq_ignore_ascii_case(folder))
 }
 
+#[inline]
 fn has_book_extension(name: &str) -> bool {
-    let Some((stem, extension)) = name.rsplit_once('.') else {
+    let bytes = name.as_bytes();
+    let mut dot = None;
+    let mut i = bytes.len();
+    while i > 0 {
+        i -= 1;
+        if bytes[i] == b'.' {
+            dot = Some(i);
+            break;
+        }
+    }
+    let Some(dot) = dot else {
         return false;
     };
-    if stem.is_empty() {
+    if dot == 0 {
         return false;
     }
+    let extension = &name[dot + 1..];
     ["epub", "txt", "md", "xtc", "xtch"]
         .iter()
         .any(|wanted| extension.eq_ignore_ascii_case(wanted))
@@ -570,8 +616,30 @@ mod tests {
         assert_eq!(view.path(), "/books/a.epub");
         assert_eq!(view.display_title(), "A Book");
         assert_eq!(view.series(), "A Series");
+        assert_eq!(view.first_seen(), 7);
         assert_eq!(decode_slot(&bytes).unwrap(), book);
         assert!(!slot_is_row(&bytes[..SLOT_BYTES - 1]));
+    }
+
+    #[test]
+    fn encode_slot_slice_length_bounds() {
+        let book = Book {
+            path: String::from("/books/a.epub"),
+            path_hash: path_hash("/books/a.epub"),
+            first_seen: 3,
+            ..Book::default()
+        };
+        let mut short = [0xEEu8; SLOT_BYTES - 1];
+        encode_slot(&book, &mut short);
+        assert!(short.iter().all(|&byte| byte == 0xEE));
+        let mut long = [0xEEu8; SLOT_BYTES + 8];
+        encode_slot(&book, &mut long);
+        assert_eq!(&long[..SLOT_BYTES], &{
+            let mut expected = [0u8; SLOT_BYTES];
+            encode_slot(&book, &mut expected);
+            expected
+        });
+        assert!(long[SLOT_BYTES..].iter().all(|&byte| byte == 0xEE));
     }
 
     #[test]
@@ -635,6 +703,14 @@ mod tests {
         assert_eq!(progress_badge(42).as_deref(), Some("42%"));
         assert_eq!(progress_badge(100).as_deref(), Some("Read"));
         assert_eq!(progress_badge(0), None);
+        assert_eq!(progress_mark(-1), ProgressMark::None);
+        assert_eq!(progress_mark(0), ProgressMark::None);
+        assert_eq!(progress_mark(1), ProgressMark::Percent);
+        assert_eq!(progress_mark(99), ProgressMark::Percent);
+        assert_eq!(progress_mark(100), ProgressMark::Read);
+        assert_eq!(progress_mark(101), ProgressMark::None);
+        assert_eq!(progress_badge(99).as_deref(), Some("99%"));
+        assert_eq!(progress_badge(101), None);
         let paths = parse_path_list(b"/books/a.epub\r\n/books/a.epub\nnot/a/book\n/books/c.epub");
         assert_eq!(
             paths,

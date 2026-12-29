@@ -2,8 +2,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use dessen_data::json::stream::*;
+
 use crate::config::*;
-use crate::json::*;
 use crate::online::*;
 
 struct TrackingRead<'a> {
@@ -531,4 +532,12 @@ fn error_notes_and_sizes_are_human_readable() {
     assert_eq!(format_size(128), "128 B");
     assert_eq!(format_size(4096), "4 KB");
     assert_eq!(format_size(5_350_400), "5.1 MB");
+    // Shared decimal formatter handles ten-digit values (old 9-divisor
+    // helper stopped at 8 digits).
+    let mut big = String::new();
+    push_u32(&mut big, 1_000_000_000);
+    assert_eq!(big, "1000000000");
+    big.clear();
+    push_u32(&mut big, u32::MAX);
+    assert_eq!(big, "4294967295");
 }

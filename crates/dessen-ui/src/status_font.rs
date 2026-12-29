@@ -1,8 +1,9 @@
 //! Native CrossPoint status-label glyphs: the fixed `SMALL_FONT_ID` (Ubuntu 8)
 //! face used by `BaseTheme::drawHeader` for the clock and battery percent.
-//! Its slot is not exposed through XPUI's font roles, so the 12 status characters
-//! are embedded as 1-bit masks copied from `ubuntu_8_regular.h`. Each glyph is
-//! drawn at its native `ascender - top` / `left` position and fixed-point advance.
+//! Its slot is not exposed through XPUI's font roles, so the 12 status
+//! characters are embedded as 1-bit masks copied from CrossPoint's
+//! `ubuntu_8_regular.h`. Each glyph is drawn at its native `ascender - top` /
+//! `left` position and fixed-point advance.
 
 use xpui::{Point, Renderer, Size};
 
@@ -223,5 +224,47 @@ pub fn draw_text(x: i32, y: i32, text: &str) {
         Renderer::draw_image(Point::new(gx, gy), g.mask, Size::new(g.width, g.height));
         prev_advance = g.advance_fp;
         first = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_width_status_labels_and_unknown_chars() {
+        assert_eq!(text_width("16:00"), 40);
+        assert_eq!(text_width("80%"), 34);
+        assert_eq!(text_width("100%"), 43);
+        assert_eq!(text_width(""), 0);
+        assert_eq!(text_width("x16:00?"), text_width("16:00"));
+        assert_eq!(text_width("1a6:b0?0"), text_width("16:00"));
+        assert_eq!(text_width("12:3456"), 58);
+    }
+
+    #[test]
+    fn glyph_masks_match_width_height() {
+        assert_eq!(LINE_H, 20);
+        assert_eq!(ASCENDER, 16);
+        for (index, g) in GLYPHS.iter().enumerate() {
+            let stride = (g.width + 7) / 8;
+            assert_eq!(
+                g.mask.len(),
+                (stride * g.height) as usize,
+                "glyph {:?} mask length",
+                char::from(g.ch)
+            );
+            assert!(g.width > 0 && g.height > 0);
+            assert!(g.top >= g.height);
+            assert!(!g.mask.is_empty());
+            assert!(
+                GLYPHS
+                    .iter()
+                    .enumerate()
+                    .all(|(other, glyph)| other == index || glyph.ch != g.ch),
+                "duplicate glyph {:?}",
+                char::from(g.ch)
+            );
+        }
     }
 }

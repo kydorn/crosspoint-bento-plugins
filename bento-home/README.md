@@ -15,7 +15,7 @@ changes are required.
   tabs). Back on Home is a no-op; firmware long-Back (1 s) or the top-left
   hold escapes to built-in Home.
 - **Status bar + compact header (native-matched):** the shared top status strip
-  matches CrossPoint's built-in Home geometry and type: fixed Ubuntu 8
+  (from repo-root `dessen-ui`) matches CrossPoint's built-in Home geometry and type: fixed Ubuntu 8
   `SMALL_FONT_ID` 1-bit clock/percent glyphs (`0-9 : %`, 12 px ink) on the
   native strip (panel top 10, height 20, 22 px side inset), 24-hour clock
   top-left, battery percentage right-aligned 4 px left of the 16×12 1 px
@@ -35,23 +35,27 @@ changes are required.
   `icon_settings_32`) opens CrossPoint's native Settings.
 - **Current book + real cover:** the hero shows an opened-recents current book,
   its cover (88×132 px clipped inside a 2 px frame), progress and series when
-  known (formatted `Series · Book N` when an index exists); Stats uses a 64×96
-  cover and the full-screen Home Preview uses the roomy 88×132 book card.
-  Missing, corrupt or unsupported covers keep an honest placeholder.
+  known (formatted `Series · #N` when an index exists); 100% draws the compact
+  12 px vector checkmark instead of text (inspect/accessibility descriptions
+  still report `Read`). Stats uses a 64×96 cover and the full-screen Home
+  Preview uses the roomy 88×132 book card; both also use the finished
+  checkmark. Missing, corrupt or unsupported covers keep an honest placeholder.
 - **Built-in shelves + Reading Stats:** one segmented three-segment shelf-tab
-  pill (Added/Recent/Pinned, active tab solid black, 56 px hit segments)
-  remembers the selected tab in the persistent BENT record (saved immediately
-  on change, restored on cold launch and after returning from reader/apps;
-  default Added) and reads the Library plugin's CAT3 cache read-only with
-  honest fallbacks. Each shelf is one **boxed list** (2 px rounded ink outline,
-  full-width 2 px internal rules, no gaps) sized to max rows across shelves
-  (0–3; active tabs draw only their actual rows), with plain right-floating
-  progress on the title line for Recent/Pinned. Every
-  shelf row leads with a small 20×22 1-bit book glyph (no numeric index) and
-  shows author + series when catalogue metadata is available (indices as
-  ` · Book N`; empty or `Standalone` series omitted cleanly). The pushed
-  Reading Stats screen streams `/.crosspoint/reading_sessions.jsonl` (streak,
-  week bars, approximate Books / Books' worth, empty/unavailable states).
+  pill (**New** (added recently), **Recent** (opened recently), **Pinned**;
+  active tab solid black, 56 px hit segments) remembers the selected tab in
+  the persistent BENT record (saved immediately on change, restored on cold
+  launch and after returning from reader/apps; default New) and reads the
+  Library plugin's CAT3 cache read-only with honest fallbacks. Each shelf is
+  one **boxed list** (2 px rounded ink outline, full-width 2 px internal
+  rules, no gaps) sized to max rows across shelves (0–3; active tabs draw only
+  their actual rows), with plain right-floating progress on the title line for
+  Recent/Pinned (percentages as `N%`, finished books as the compact 12 px
+  vector checkmark; inspect descriptions still report `Read`). Every shelf row
+  leads with a small 20×22 1-bit book glyph (no numeric index) and shows author
+  + series when catalogue metadata is available (indices as ` · #N`; empty or
+  `Standalone` series omitted cleanly). The pushed Reading Stats screen streams
+  `/.crosspoint/reading_sessions.jsonl` (streak, week bars, approximate Books /
+  Books' worth, empty/unavailable states).
 - **Agnostic shortcut grid:** two fixed mandatory native shortcuts (Settings,
   File Transfer) are always present and reorder-only; optional shortcuts
   (Library, Reading Stats, Files, Plugins, other installed apps and
@@ -66,9 +70,10 @@ changes are required.
   is disabled until another is hidden. All tile/customize/preview labels keep
   the same bold weight when compacted, fitted or ellipsized.
 - **Fabricated-data tests, measured budget:** 181 screen walks / 118 goldens,
-  55 app unit tests + 17 crate unit tests + 3 guard tests; heap 35,144 B of
-  38,912 B, stack 4,276 B of 5,124 B, release `app.bin` 158,612 B, asks
-  203,008 B, code 153,584 B.
+  55 app unit tests + 25 `dessen-data` unit + 3 guard + 17 `dessen-ui` unit;
+  heap 35,144 B of 38,912 B, stack 4,276 B of 5,124 B; measured asks/code
+  202,208 B / 152,808 B within the unchanged Cargo budget (203,008 / 153,584 B
+  + 256 B slack).
 
 | Home (real device capture) | Reading Stats | Customize: Modules | Customize: Shortcuts |
 |---|---|---|---|
@@ -78,8 +83,10 @@ The screenshots above are **real eink-qemu X4 Pro captures** from QA Round 12
 (READY, 12/12) of the final 158,612 B build with fabricated fixture data
 (`device-*.png`, 480×800); all 42 device captures were refreshed from that
 build (27 changed, 15 pixel-identical re-captures; the four golden PNGs stayed
-untouched). More real captures are in [Screenshots](#screenshots). The four
-files `home.png`, `stats.png`, `customize-modules.png` and
+untouched). Some captures and the demo may still show the pre-polish `Added`
+tab label, `Book N` series format or `Read` text until QA recaptures them; the
+links remain valid. More real captures are in [Screenshots](#screenshots). The
+four files `home.png`, `stats.png`, `customize-modules.png` and
 `customize-entries.png` under `screenshots/` are dsn screen-test goldens over
 fabricated fixtures retained as illustrative goldens, not device captures.
 
@@ -203,13 +210,14 @@ firmware can still fall back to built-in Home on OOM, a race or a corrupt
 reader target — a documented platform limitation, not preventable by a plugin.
 
 On the device's wider Ubuntu UI fonts, narrow controls use short display labels
-when the full label would not fit: shelf tab “Added” (full “Recently Added”),
-deck/Customize/Preview labels “Transfer”, “Stats”, “Files” and “Firmware”,
-and Preview tiles reuse the same short labels. Every fitted/compact/truncated
-label keeps the bold face (including an ellipsized long label); no regular or
-medium-weight fallback exists. Full effective/custom labels stay in inspect
-descriptions and wide host-font goldens; arbitrary titles ellipsize with a
-bold ellipsis only if no fitting compact/word exists.
+when the full label would not fit: deck/Customize/Preview labels “Transfer”,
+“Stats”, “Files” and “Firmware”, and Preview tiles reuse the same short labels.
+The three shelf tabs are the short built-in labels **New**, **Recent** and
+**Pinned** (no separate “Added”/“Recently Added” alias). Every
+fitted/compact/truncated label keeps the bold face (including an ellipsized
+long label); no regular or medium-weight fallback exists. Full effective/custom
+labels stay in inspect descriptions and wide host-font goldens; arbitrary
+titles ellipsize with a bold ellipsis only if no fitting compact/word exists.
 
 Plugin icons come from each manifest's `icon` basename (PNG/JPEG, probe
 checked): lazily converted by `dsn_image_convert` to a 32 px 1-bit BMP in Home's
@@ -226,13 +234,16 @@ built-in glyph. Stale cache files for old versions are not pruned.
 ### Current book and cover
 
 Only a path present in opened firmware recents (`dsn_recents`) qualifies as
-"Now reading"; the recently-added shelf fallback is never used. Deleted
-(Library tombstones) or missing book files are skipped. Progress comes from
+"Now reading"; the New shelf fallback is never used. Deleted (Library
+tombstones) or missing book files are skipped. Progress comes from
 `dsn_book_progress` (0..=100), falling back to the matching recent row's
-percent, otherwise unknown (`—`/vector dash, no filled bar); 100% shows
-**Read** and a full bar. Series comes only from the Library CAT3 catalogue
-when available and is omitted cleanly otherwise. Tapping the hero opens the
-book in the reader after a readable-file probe.
+percent, otherwise unknown (`—`/vector dash, no filled bar); percentages show
+`N%`, and 100% draws the compact 12 px vector checkmark and a full bar (the
+inspect/accessibility progress description still reports `Read`). The hero,
+Reading Stats current-book strip and Home Preview share this read mark. Series
+comes only from the Library CAT3 catalogue when available, formatted
+`Series · #N` when an index exists, and is omitted cleanly otherwise. Tapping
+the hero opens the book in the reader after a readable-file probe.
 
 The hero cover is **88×132 px** inside a 2 px white frame on the black tile;
 Stats uses **64×96 px** inside a 2 px frame and the full-screen Home Preview
@@ -251,68 +262,72 @@ platform pipeline exception, not a Home scan or Library write.
 
 ### Built-in library shelves
 
-Home owns three content-filter **segmented** tabs — **Recently Added**,
-**Recent**, **Pinned** — showing up to three rows each (last-resort layout
-fallback: two), with no source switch and no pin/delete actions. Tapping a row
-opens that book.
+Home owns three content-filter **segmented** tabs — **New** (added recently),
+**Recent** (opened recently), **Pinned** — showing up to three rows each
+(last-resort layout fallback: two), with no source switch and no pin/delete
+actions. Tapping a row opens that book.
 
 - **Boxed shelf list:** the three separate row cards are replaced by one boxed
   list per active shelf: a single 2 px ink rounded outline (radius 15),
   **full-width 2 px internal ink rules reaching both side borders edge-to-edge**
   (all outer borders and separators the same 2 px thickness, no gaps between
-  rows). Reserve rows = max actual rows across Recently Added/Recent/Pinned
-  (clamped 0..=3), so Shortcuts never moves when switching tabs; each row
-  touch target is ≥56 px (device row interior 57 px, golden 56 px). Active
-  tabs with fewer rows draw a box around only their actual rows; when all
-  shelves are 0 rows there is no box and the active shelf's honest message
-  uses compact message height (41 px device / 34 px golden). Selected rows fill
-  solid black, clipped cleanly by the inner box corners (white text/glyph/plain
-  progress), no grey/dither. Device box heights: **1 row 61 px, 2 rows 120 px,
-  3 rows 179 px** (old 3 separate rows + 2 gaps = 191 px; saves 12 px rows +
-  2 px tighter tab-list gap + removed heading).
+  rows). Reserve rows = max actual rows across New/Recent/Pinned (clamped
+  0..=3), so Shortcuts never moves when switching tabs; each row touch target is
+  ≥56 px (device row interior 57 px, golden 56 px). Active tabs with fewer
+  rows draw a box around only their actual rows; when all shelves are 0 rows
+  there is no box and the active shelf's honest message uses compact message
+  height (41 px device / 34 px golden). Selected rows fill solid black, clipped
+  cleanly by the inner box corners (white text/glyph/progress mark), no
+  grey/dither. Device box heights: **1 row 61 px, 2 rows 120 px, 3 rows
+  179 px** (old 3 separate rows + 2 gaps = 191 px; saves 12 px rows + 2 px
+  tighter tab-list gap + removed heading).
 - **Row leading glyph:** every shelf row draws a 20×22 closed-book glyph
   (2 px rounded cover outline + spine/page strokes) in the 24 px leading
   column (20 px glyph + 4 px gap; title column unchanged at +34 px).
   Selected rows invert the glyph to white on the solid-black row; no numeric
   indices, grey or dither. Inspect builds describe it as image `Book`.
-- **Recently Added:** streamed from `cat-recent-desc` in 2 KiB chunks up to
+- **New:** streamed from `cat-recent-desc` in 2 KiB chunks up to
   `2 × book_count` bytes, skipping invalid/out-of-range/duplicate ordinals and
   corrupt/deleted/missing slots until 3 valid rows (bounded at 16 slot attempts
-  per shelf). Subtitle = author + dot + series; no progress text.
+  per shelf). Subtitle = author + ` · #N` series; no progress mark.
 - **Recent:** firmware `dsn_recents` opened rows newest first, first 3 valid
   non-deleted/existing (≤ 10 probes). Series is resolved read-only from the
   CAT3 catalogue for those shown rows (reusing the hero/pinned series when the
   path matches, otherwise at most three bounded slot reads after lookup);
-  subtitle = author + dot + series. Progress is **plain right-floating text on
+  subtitle = author + ` · #N` series. Progress is **plain right-floating text on
   the book title's line** (no pill, border, padding or background): `37%`,
-  `10%`, or `Read` for 100 (existing semantics), none for 0/unknown/Added.
+  `10%`, or the compact 12 px vector checkmark for 100, none for
+  0/unknown/New. The inspect/accessibility description still reports `Read`.
 - **Pinned:** Library `pins` newest first (≤ 32, cap 16,448 B), first 3 valid
   non-deleted/existing resolved through the catalogue; series comes from the
-  same validated slot read. Subtitle = author + dot + series, same plain
-  right-floating title-line progress (API progress or matching recent percent).
-- **Plain progress/title bounds:** the measured progress width is reserved on
-  the title line (`layout::shelf_text_metrics`); the title uses the remaining
+  same validated slot read. Subtitle = author + ` · #N` series, same plain
+  right-floating title-line progress mark (percentage text or finished
+  checkmark; API progress or matching recent percent).
+- **Plain progress/title bounds:** the measured progress mark width is reserved
+  on the title line (`layout::shelf_text_metrics`); the title uses the remaining
   width and ellipsizes before an 8 px gap so it never collides/overlaps/clips
-  the percentage. Long titles (Added/Recent/Pinned and the hero title, which
-  also reserves percentage width) ellipsize cleanly; the subtitle author · series
-  remains below across the full interior width. Device capture `long-titles`
-  (43% on row 1): title ink ends x374, progress ink x394..442 with 8 px right
-  padding to interior edge x450/border x451..452 → ~19 px clear gap; goldens
-  cover 37%/10%/Read/100%.
+  the percentage or checkmark. Long titles (New/Recent/Pinned and the hero
+  title, which also reserve progress width) ellipsize cleanly; the subtitle
+  author · series remains below across the full interior width. Device capture
+  `long-titles` (43% on row 1): title ink ends x374, progress ink x394..442
+  with 8 px right padding to interior edge x450/border x451..452 → ~19 px clear
+  gap; goldens cover 37%/10%, the finished checkmark and `0/unknown` none.
 - **Series formatting:** the stored series name is trimmed and shown with its
-  catalogue index as `Series · Book N` (unless the series text already carries
-  a ` · Book …` marker); an empty/whitespace series or `Standalone` (any case)
-  yields no series and no dangling dot. Long author+series rows truncate
-  with an ellipsis while retaining the `Book N` suffix; when the source is
-  absent/corrupt/not in the catalogue the series is omitted while the row
-  still shows its honest recents/progress data.
+  catalogue index as `Series · #N` (unless the series text already carries a
+  ` · Book …` or ` · #N` marker, which is kept without duplication); an
+  empty/whitespace series or `Standalone` (any case) yields no series and no
+  dangling dot. This format applies everywhere series+index is formatted:
+  shelf rows, Now reading hero, Home Preview and the Stats current-book strip.
+  Long author+series rows truncate with an ellipsis while retaining the `#N`
+  suffix; when the source is absent/corrupt/not in the catalogue the series is
+  omitted while the row still shows its honest recents/progress data.
 
 The Library cache is read only from a discovered Library plugin whose
 `app.bin` passes DSN1 validation, and is accepted only when `catalog-meta` is
 exactly 32 B `CAT3` version 3 and `cat-rebuild` is absent. Rejected cache
 (missing, corrupt, older/newer version, rebuild marker) disables all private
 cache reads and falls back to firmware recents with the quiet inline note
-**Library data unavailable**; Added/Pinned show honest unavailable/empty
+**Library data unavailable**; New/Pinned show honest unavailable/empty
 messages, the Library entry stays if its target itself is valid, and no series
 or pins are invented. A valid cache with `book_count = 0` is a valid empty
 shelf, not a degraded cache. `deleted` tombstones (same format/cap as `pins`,
@@ -328,7 +343,7 @@ never writes or prunes `pins`/`deleted`/cache files, and never reads Library
 but stale cache is shown as-is until the user runs Library Refresh; Home never
 triggers a scan.
 
-All visible candidates are bounded (≤ 10 recents, ≤ 16 Added slot probes, ≤ 32
+All visible candidates are bounded (≤ 10 recents, ≤ 16 New slot probes, ≤ 32
 pin probes; only the first 3 valid pins and first 3 shown recent rows enter
 path lookups, and only those recent rows not already covered by the hero or
 pinned rows read a slot for series; the shard-scan fallback stops as soon as
@@ -457,7 +472,8 @@ This sheet is separate from the shortcut grid's **Settings** entry (native
 32×32 gear bitmap), which launches CrossPoint's native Settings.
 
 - **Modules:** Current book, Reading stats strip, Built-in library optional
-  toggles (checkbox + label + hint), fixed Shortcuts row with lock +
+  toggles (checkbox + label + hint “New, Recent and Pinned”), fixed Shortcuts
+  row with lock +
   “Always shown” and no toggle/switch role, left count line “X of 3 optional
   shown” (no decorative right-side counts), and a 56 px full-width **Preview**
   button opening the separate full-screen Home Preview (third level). There is
@@ -512,12 +528,12 @@ Layout persistence remains the versioned checksummed `BENT` v1 record in the
 plugin app folder alternating `settings.a` / `settings.b` (no atomic rename
 API; `dsn_fs_write` truncates in place): `"BENT"`, version 1, `seq: u32`,
 `modules: u8` (bit0 book, bit1 stats strip, bit2 library, bit3 entries-written
-ignored, reserved 0), `count: u8` ≤ 48, **byte 11 = shelf tab** (0 Added,
-1 Recent, 2 Pinned; sanitized to 0 on any value > 2), then count × `{id_hash
+ignored, reserved 0), `count: u8` ≤ 48, **byte 11 = shelf tab** (0 New, 1
+Recent, 2 Pinned; sanitized to 0 on any value > 2), then count × `{id_hash
 u64, flags u8}` (bit0 visible), then FNV-1a-64 checksum over `0..12+9*count`;
 total `20+9*count` ≤ 452 B. Old v1 layout records have byte 11 = 0 and remain
-byte-compatible, loading as Added without migration; missing/corrupt settings
-and corrupt shelf-tab bytes fall back to Added. Selecting Added/Recent/Pinned
+byte-compatible, loading as New without migration; missing/corrupt settings and
+corrupt shelf-tab bytes fall back to New. Selecting New/Recent/Pinned
 saves immediately (same A/B slot alternation and “Couldn't save layout” notice
 path; a failed write keeps the in-memory selection). The loaded selection is
 used on cold launch and after return from reader/apps (Home cold-starts and
@@ -629,12 +645,15 @@ Measured with `dsn test --peaks` (release build, all 181 walks, including
 `stress48` with 43 non-Library plugins + Library, cached icons and missing
 `cat-hashes`): `heap_peak = 35,144 B` of `heap!(38912)` (+10%),
 `stack_peak = 4,276 B` of `stack!(5120)` (+19%); both multiples of 256 and
-within peak+10%..+50%. Release image: `app.bin` 158,612 B (sha256
-`9e81f4c050b0f194ca69d5938a09bd64bdb228514aac115f7182219468f12446`), code
-153,584 B, staged `manifest.json` 301 B (`dsn report` counts the 400 B source
-`app.json`), asks 203,008 B, with `APP_MEM=262144` (256 KiB link cap; PSRAM
-ceiling 4 MiB), `stack!(5120)` matching `.cargo/config.toml`
-`APP_STACK=5120`. The screen suite is 181 walks over 118 480×800 goldens
+within peak+10%..+50%. Current `dsn report` measures asks 202,208 B and code
+152,808 B, within the unchanged `Cargo.toml` budget (`asks = 203,008`,
+`code = 153,584`, `heap_peak = 35,144`, `stack_peak = 4,276`, slack 256 B),
+with `APP_MEM=262144` (256 KiB link cap; PSRAM ceiling 4 MiB) and
+`stack!(5120)` matching `.cargo/config.toml` `APP_STACK=5120`. The historical
+QA Round 12 release image was `app.bin` 158,612 B (sha256
+`9e81f4c050b0f194ca69d5938a09bd64bdb228514aac115f7182219468f12446`), staged
+`manifest.json` 301 B (`dsn report` counts the 400 B source `app.json`). The
+screen suite is 181 walks over 118 480×800 goldens
 (`tests/golden/bento-home/`, 118 PNG + 118 `.elements`); `overflow` stores an
 old/corrupt record with 12 visible entries to exercise deterministic trim +
 persist; `home-strip-focus`/`home-tab-focus`/`home-tab-focus-inactive` cover
@@ -713,30 +732,48 @@ instructions). Physical install and hardware-only checks remain with the lead.
 ## Architecture and data sources
 
 Bento Home is one plugin folder with a plugin-local Cargo workspace (`.`,
-`tests/unit`, `crates/dessen-data`). `src/` separates the pure logic that can
-be host-tested (`text`, `layout`, `settings`, `discovery`, `entries`, `icon`,
-`adapter`) from the device edge (`device`, all `xpui_dessen::system` calls),
-the shared data crate, and the XPUI screens/views (`screen`, `views`,
-`stats_screen`, `stats_view`, `status_bar`). `tests/unit` compiles plain
-modules by `#[path]`;
-the `inspect` feature only adds test descriptions and test hooks and is never
-shipped.
+`tests/unit`). It consumes the two repo-root shared crates as path dependencies
+(`../crates/dessen-data`, `../crates/dessen-ui`); source builds/tests require
+the repo checkout, while a built `build/plugin/bento-home/` card folder stays
+self-contained. `src/` separates the pure logic that can be host-tested
+(`text`, `layout`, `settings`, `discovery`, `entries`, `icon`, `adapter`) from
+the device edge (`device`, all `xpui_dessen::system` calls), the shared crates,
+and the XPUI screens/views (`screen`, `views`, `stats_screen`, `stats_view`,
+`status_bar`, now a thin wrapper around `dessen_ui::status`). `tests/unit`
+compiles plain modules by `#[path]`; the `inspect` feature only adds test
+descriptions and test hooks and is never shipped.
 
-`crates/dessen-data` (`dessen-data`, `no_std` + `alloc`) owns the pure shared
-formats: `library` (CAT3 `catalog-meta`, 1,600 B slots, recent-order stream,
-`cat-hashes`, `pins`, `deleted`), `reading` (2 KiB streaming session-log
-parser, incremental BTS1 cache encode/decode, day/streak/week math, Books /
-Books' worth approximations) and `json` (bounded scanner/string-array
-decoder). It has its own host unit tests and
-copied fabricated guard fixtures (`tests/fixtures/`), and is self-contained
-inside the plugin folder. The Library plugin still carries its own copy of the
-CAT3 format; adopting this crate there is deferred. CAT3 v3 is frozen: a format
-bump must change the crate and both consumers (Home rejects mismatches and
-falls back).
+The repo-root `crates/dessen-data` (`dessen-data`, `no_std` + `alloc`) owns the
+pure shared formats: `library` (CAT3 `catalog-meta`, 1,600 B slots,
+recent-order stream, `cat-hashes`, `pins`, `deleted`), `reading` (2 KiB
+streaming session-log parser, incremental BTS1 cache encode/decode,
+day/streak/week math, Books / Books' worth approximations), `json` (bounded
+scanner/string-array decoder plus `json::stream` ranged-read parser), and
+neutral `hash`/`fmt` helpers. It is standalone (own Cargo.toml/Cargo.lock,
+`.cargo/config.toml` with `target = "host-tuple"`, `rust-toolchain.toml`), has
+25 host unit tests plus `tests/library_guard.rs` over copied fabricated fixture
+bytes (`tests/fixtures/`, written by `tools/gen_fixtures.py` to
+`../crates/dessen-data/tests/fixtures/`), and is now consumed by Bento Home,
+Library (CAT3/recents/pins parsers, `push_u32`, byte guard) and Firmware
+(`json::stream`) — the old plugin-local crate and any Library/Firmware
+adoption-deferred notes are obsolete. `crates/dessen-ui` (`dessen-ui`, 17 unit
+tests) supplies the shared UI primitives Bento adopted: status strip
+(Ubuntu 8 masks/geometry/charging/unknown), shared Bento-style header,
+segmented pill tabs (dynamic count/direction), generic built-in glyphs
+(including the compact 12 px finished checkmark) with attribution, and
+text/date/duration helpers; the dead plugin-local `status_font` shim was
+removed, and the shared-crate extraction itself was pixel-identical (all 181
+walks pass; latest New/Recent/Pinned, `#N` series and checkmark polish updates
+goldens intentionally). Also standalone with its own lock/config/toolchain;
+source builds need the sibling crates. CAT3 v3 is frozen: a format bump must
+change the crate and both consumers (Home rejects mismatches and falls back;
+Library rebuilds its cache). Historical PRD/TECH-SPEC/QA documents under `docs/`
+remain frozen snapshots mentioning the old plugin-local crate path; current
+code uses the repo-root crates above.
 
 | Data / source | Use | Access and limits |
 |---|---|---|
-| Library plugin folder (`catalog-meta`, `cat-rec-<n>`, `cat-recent-desc`, `cat-hashes`, `pins`, `deleted`) | Recently Added / Recent / Pinned series, shelf rows and deleted tombstones | Read-only ranged streaming; only when the Library plugin's `app.bin` passes DSN1 validation and `catalog-meta` is exactly 32 B `CAT3` v3 with no `cat-rebuild`; never writes, prunes or scans Library files; missing/corrupt cache → **Library data unavailable** and firmware recents fallback |
+| Library plugin folder (`catalog-meta`, `cat-rec-<n>`, `cat-recent-desc`, `cat-hashes`, `pins`, `deleted`) | New / Recent / Pinned series, shelf rows and deleted tombstones | Read-only ranged streaming; only when the Library plugin's `app.bin` passes DSN1 validation and `catalog-meta` is exactly 32 B `CAT3` v3 with no `cat-rebuild`; never writes, prunes or scans Library files; missing/corrupt cache → **Library data unavailable** and firmware recents fallback |
 | Firmware `dsn_recents`, `dsn_book_progress`, `dsn_book_cover` | Recently-opened current book, Recent shelf fallback, progress, cover | Opened recents only for "Now reading"; cover is 88×132 / 64×96 clipped; `dsn_book_cover` is a firmware API that may extract the current EPUB and cache a thumbnail under `/.crosspoint` (Home's own code does no EPUB/OPF/card walk) |
 | `/.crosspoint/reading_sessions.jsonl` | Built-in Reading Stats | Streamed in 2 KiB chunks with bounded memory (2 KB chunk + ~2.1 KB tally); no whole-log load; append-only incremental `stats.cache` in Home's app folder keyed by offset/prefix/tail hashes + clock day, full-stream fallback on any mismatch/corruption; the log is never written; approximations are labelled on screen |
 | Plugin roots `/.crosspoint/plugins`, `/plugins`, `/.plugins` | Optional shortcuts, icons and device catalog entries | Bounded discovery (64 dirs/root, 96 total, 43 candidates); manifest and `device.json` each ≤ 8 KiB, manifest ≤ 8 known `requires` tokens; DSN1 RV32IM validation or valid `device.json` `browse.url` catalog; catalog launch opens the native Plugins picker after a bounded re-probe; icons lazily converted to a 32×32 1-bit BMP cache |
@@ -765,12 +802,12 @@ plugin.
   ignored, Stats completion dedupe 64 docs (`About 64+ books`), 371-day ring
   (53 weeks), `stats.cache` fixed 2,054 B (BTS1 v1 + FNV-1a-64 checksum, 32 B
   prefix/tail fingerprints, clock-day tag).
-- **No Library adoption yet:** the pure CAT3/reading parsers live in the
-  plugin-local shared crate `crates/dessen-data` (`dessen-data`) with its own
-  copied fabricated guard fixtures; Library still has its own schema copy (see
+- **Shared data crate:** the pure CAT3/reading parsers live in repo-root
+  `crates/dessen-data` (`dessen-data`) with its own copied fabricated guard
+  fixtures; Library and Firmware adopted the same crate (see
   [Architecture and data sources](#architecture-and-data-sources)). CAT3 v3 is
   frozen; a format bump must change the crate and both consumers (Home rejects
-  mismatches and falls back).
+  mismatches and falls back; Library rebuilds).
 - **No native index:** `library.idx` (CLX1) is never parsed; only the Library
   plugin's CAT3 cache/orders/slots/pins/deleted and firmware `dsn_recents` /
   `dsn_book_progress` / `dsn_book_cover` are read.
@@ -857,7 +894,8 @@ URL, corrupt/oversize, quarantined), `catalog-persisted`, `catalog-probe-fail`
 `shortcuts-7` (one-row and balanced 3+2/3+3/4+3 layouts), `max-eight` (8 visible
 + hidden disabled optional, swap, re-enable), `large-stats` (123-day streak,
 `5h 18m` duration formatting), `long-titles` (long shelf/hero titles with
-37%/10%/Read progress), `shelves-2`/`shelves-1`/`shelves-0` (boxed list
+37%/10% and finished-checkmark progress), `shelves-2`/`shelves-1`/`shelves-0`
+(boxed list
 2/1/0 row reserves), `shelf-recent`/`shelf-pinned`/
 `library-unavailable-pinned`/`empty-library-pinned` (persisted shelf-tab
 selection + empty/unavailable fallbacks), `renamed` (persisted custom
@@ -867,11 +905,14 @@ labels on fixed/optional/app/plugin entries incl. a long bold-ellipsis name),
 cancel), `stats-cache-valid` (matching BTS1 cache), `stats-cache-append` (cache for the log prefix before its last
 line, proving incremental append), and `stats-cache-corrupt` (corrupt cache
 falls back to full parse).
-`tools/gen_fixtures.py` also writes the crate's copied guard fixtures under
-`crates/dessen-data/tests/fixtures/`. Do not edit goldens by hand or raise the
-1 px tolerance; open every changed golden PNG before `dsn test --update`.
+`tools/gen_fixtures.py` also writes the shared data crate's copied guard
+fixtures under `../crates/dessen-data/tests/fixtures/`. Do not edit goldens by
+hand or raise the 1 px tolerance; open every changed golden PNG before
+`dsn test --update`.
 
-Run from `bento-home/`:
+Run from `bento-home/` (source builds/tests require the repo checkout for the
+sibling `../crates/dessen-data` and `../crates/dessen-ui` path deps; a built
+`build/plugin/bento-home/` card folder is self-contained):
 
 ```sh
 dsn check                          # 0 problems, 0 warnings
@@ -884,46 +925,60 @@ dsn check --budget
 cargo fmt --check
 cargo clippy --release -- -D warnings
 cargo clippy --release --features inspect -- -D warnings
-(cd tests/unit && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check)
-(cd crates/dessen-data && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check)
+(cd tests/unit && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings && cargo fmt --check)
+# Shared crates run with each crate folder as cwd (own host-tuple config/toolchain):
+(cd ../crates/dessen-data && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings && cargo fmt --check)
+(cd ../crates/dessen-ui && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo fmt --check)
 ```
 
 Current release gates (2026-12-29): `dsn check` and `dsn check --budget` 0
 problems / 0 warnings; `dsn test` 181 walks, 0 failed (118 PNG + 118
-`.elements` goldens); `tests/unit` **55 passed**; `crates/dessen-data` **17
-unit + 3 guard passed**; `cargo fmt --check` and clippy (release and inspect,
-plugin/tests/crate) clean; fixture generator deterministic and fixture tree
-unmutated by tests; shipped-binary scan clean (no inspect markers). Independent
-eink-qemu QA is recorded in [`docs/QA-REPORT.md`](docs/QA-REPORT.md): QA Round 12
-on the final 158,612 B build (sha256
-`9e81f4c050b0f194ca69d5938a09bd64bdb228514aac115f7182219468f12446`) is
-**READY FOR DEVICE INSTALL/DOCS**, 12/12 PRD criteria PASS, 0 FAIL, 0 BLOCKED,
-with all 42 real 480×800 device captures refreshed from that build (27 changed,
-15 pixel-identical re-captures; four golden PNGs untouched); earlier QA Round
-9 (147,064 B), Round 10 (157,240 B) and Round 11 (157,596 B) were READY. The
-installed strip-fit 157,692 B build supplied physical-device feedback; the final
-158,612 B boxed-list/title-line-progress/equal-gap build also passes all local
-gates, 181 walks / 118 PNG + 118 `.elements` goldens, and 55 app + 17 crate + 3
-guard unit tests. Physical device install and hardware-only checks remain with
-the lead.
+`.elements` goldens); `tests/unit` **55 passed**; `crates/dessen-data` **25
+unit + 3 guard passed**; `crates/dessen-ui` **17 unit passed**; `cargo fmt
+--check` and clippy (release and inspect, plugin/tests/shared crates) clean;
+fixture generator deterministic and fixture tree unmutated by tests;
+shipped-binary scan clean (no inspect markers). The earlier shared-crate
+extraction was pixel-identical; the latest New/Recent/Pinned, `#N` series and
+checkmark polish updates the goldens intentionally while keeping 181 walks
+passing. Stack peak 4,276 B and heap 35,144 B are unchanged; measured asks/code
+202,208 B / 152,808 B are within the unchanged Cargo budget (203,008 /
+153,584 B + 256 B slack). Independent eink-qemu QA is recorded in
+[`docs/QA-REPORT.md`](docs/QA-REPORT.md): QA Round 12 on the final 158,612 B
+build (sha256 `9e81f4c050b0f194ca69d5938a09bd64bdb228514aac115f7182219468f12446`;
+pre-latest-polish visuals) is **READY FOR DEVICE INSTALL/DOCS**, 12/12 PRD
+criteria PASS, 0 FAIL, 0 BLOCKED, with all 42 real 480×800 device captures
+refreshed from that build (27 changed, 15 pixel-identical re-captures; four
+golden PNGs untouched); earlier QA Round 9 (147,064 B), Round 10 (157,240 B)
+and Round 11 (157,596 B) were READY. The installed strip-fit 157,692 B build
+supplied physical-device feedback; the boxed-list/title-line-progress/equal-gap
+build also passes all local gates, 181 walks / 118 PNG + 118 `.elements`
+goldens, and 55 app + 25 dessen-data + 3 guard + 17 dessen-ui unit tests.
+Physical device install and hardware-only checks remain with the lead.
 
-The crate and `tests/unit` each have a local `.cargo/config.toml` with
+The shared crates and `tests/unit` each have a local `.cargo/config.toml` with
 `target = "host-tuple"` so running Cargo from inside them does not inherit the
-plugin's riscv target/rustflags; `bento-home/rust-toolchain.toml` pins Rust
-1.100.1. From the repo root the crate test also works as
-`cargo +1.100.1 test --manifest-path bento-home/crates/dessen-data/Cargo.toml --target host-tuple`.
-Repo CI (`.github/workflows/test.yml`) runs the `library`, `firmware`,
-`bento-home` matrix with the dessen-test action plus per-plugin format, clippy
-and unit steps (including the `bento-home` crate); releases use per-app
+plugin's riscv target/rustflags; the shared crates and `bento-home/` each pin
+Rust 1.100.1 in `rust-toolchain.toml` and commit their `Cargo.lock`. There is
+no root workspace: run shared-crate Cargo commands with the crate folder as cwd
+(`cd ../crates/dessen-data` / `cd ../crates/dessen-ui` from here, or `cd
+crates/...` from the repo root); do not use `--manifest-path crates/...` from
+`bento-home/` or the repo root because Cargo reads `.cargo/config.toml` from
+the current directory and would inherit the riscv target/flags. Repo CI
+(`.github/workflows/test.yml`) runs the `library`, `firmware`, `bento-home`
+matrix with the dessen-test action plus per-plugin format, clippy and unit
+steps, and a `shared-crates` lint matrix over `dessen-data` and `dessen-ui`
+(working-directory `crates/${{ matrix.crate }}`); releases use per-app
 `<app>-v<version>` tags (or legacy `v<version>` when unique) in
 `.github/workflows/release.yml`.
 
 `tests/unit` includes the pure app modules by `#[path]` (text, layout,
 settings, discovery, entries, icon, adapter) and covers CAT3 meta/slots/
 orders/pins/deleted/hashes fallback (including 3-pin cap and early shard-scan
-stop), series formatting (`Series · Book N`, `Standalone`/empty omitted,
-already-marked no duplicate, long labels), series enrichment on Added/Recent/
-Pinned (including missing catalogue slots and a long series), reading-log
+stop), series formatting (`Series · #N`, `Standalone`/empty omitted,
+existing `· Book N` / `· #N` markers kept without duplication, long labels),
+series enrichment on New/Recent/Pinned (including missing catalogue slots and a
+long series), read marks (`ProgressMark` none/percent/finished checkmark),
+reading-log
 streaming/error classification/formulas/Books fallback/overflow/clock-invalid anchor, JSON escapes/malformed/bounded string
 arrays, settings encode/decode/checksum/A-B/sanitize/corrupt plus BNLB label record
 roundtrip/validation/migration, entry fixed(Settings/File Transfer)/
@@ -935,9 +990,10 @@ keys/BMP palette/rows and 32×32/132 B rejection cases, layout
 compaction/scroll/cover crop/caps, unified pulse-strip three-zone/dividers,
 segmented shelf-tab and Customize two-tab pill/segment/hit geometry and
 spacing/fits for standard/compacted/library-hidden metrics, BENT shelf-tab
-roundtrip/compat/sanitize, duration formatting, and stack formatting buffers. The crate runs its
-own unit tests plus `tests/library_guard.rs` over copied fabricated CAT3 and
-reading-log fixture bytes (no repo-root or `../library` paths). Screen walks
+roundtrip/compat/sanitize, duration formatting, and stack formatting buffers. The shared data crate runs its own
+25 unit tests plus `tests/library_guard.rs` over copied fabricated CAT3 and
+reading-log fixture bytes (no repo-root or `../library` paths); the shared UI
+crate runs its 17 host unit tests. Screen walks
 use fabricated fixtures only, with keys-only (`board=buttons`) and touch
 (`board=touch`) walks, `pushed` Stats walks, golden 480×800 screens, and
 `standards = taps actions`. Status checks assert `font=small ink_height=12`,
@@ -952,6 +1008,11 @@ strip; `home-tab-focus` and `home-tab-focus-inactive` cover focus on the
 active and inactive segmented shelf tabs (active remains the only black pill).
 
 ### Emulator and hardware QA
+
+Historical QA captures and evidence below describe earlier builds before the
+latest consistency/read-mark polish (`Added` tab label, `Book N` series format,
+`Read` text); current UI uses New/Recent/Pinned, `#N` and the finished
+checkmark, and QA is recapturing the images separately.
 
 QA Round 12 verified the final 158,612 B build on real CrossPoint firmware in
 eink-qemu: **QA Round 12 verdict READY FOR DEVICE INSTALL/DOCS — 12/12 PRD
@@ -969,7 +1030,7 @@ shelf-tab BENT byte-11 persistence across reader/Library/cold relaunch, Preview
 and rename/BNLB paths, launcher selection and cold reboot, root Back no-op and
 long-press escape, native Settings/Transfer/Explorer/Plugins, Library plugin
 and book handoff/return, shelf book glyph and all-shelf series (including
-truncated long series, Standalone omission and Book N), native status parity,
+truncated long series, Standalone omission and `#N`), native status parity,
 stats-cache append/corruption/clock edge checks, Stats push/back and
 empty/worth/no-date/long-log states, Customize tabs/toggles/reorder persistence
 A/B, balanced shortcut grid/max-8 disabled toggle/Files/Plugins optional
@@ -1116,9 +1177,12 @@ title-line-progress fixes:
   sparse 2/1/0 shelves, Preview, focused strip/selected row all fit with no
   clipping/grey/dither. Every changed/new golden was opened and inspected
   after `dsn test --update`; the final tree holds **118 PNG + 118 `.elements`**
-  goldens, all **181 walks pass**, and **55 app unit + 17 crate + 3 guard
-  tests** pass; QA Round 12 refreshed all 42 `device-*.png` captures from this
-  final build (27 changed, 15 pixel-identical; four golden PNGs untouched).
+  goldens, all **181 walks pass**, and **55 app unit + 25 dessen-data + 3
+  guard + 17 dessen-ui tests** pass; QA Round 12 refreshed all 42
+  `device-*.png` captures from this build (27 changed, 15 pixel-identical; four
+  golden PNGs untouched). Later New/Recent/Pinned, `#N` series and checkmark
+  polish keeps the updated goldens passing and targets current measured
+  asks/code 202,208 B / 152,808 B within the unchanged budget.
 
 Hardware-only checks still to run on a physical X4 Pro:
 
@@ -1147,8 +1211,11 @@ verified in the emulator QA report.
 All 42 `screenshots/device-*.png` files are **real 480×800 eink-qemu X4 Pro
 captures** of the final 158,612 B build from QA Round 12 (READY, 12/12) over
 fabricated fixture data (27 changed, 15 pixel-identical re-captures; the four
-golden PNGs untouched). See [`docs/QA-REPORT.md`](docs/QA-REPORT.md) for the
-state matrix and capture notes. Selected captures:
+golden PNGs untouched). Some captures and the demo may still show the
+pre-polish `Added` tab label, `Book N` series format or `Read` text until QA
+recaptures them; all image links remain valid. See
+[`docs/QA-REPORT.md`](docs/QA-REPORT.md) for the state matrix and capture
+notes. Selected captures:
 
 | Recent shelf | Pinned shelf | Stats: Books' worth | No Library fallback |
 |---|---|---|---|

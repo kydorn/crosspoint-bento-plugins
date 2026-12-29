@@ -1,3 +1,4 @@
+text 247,743 15x18 | #1
 text 113,376 7x18 | 0
 text 173,376 7x18 | 0
 text 233,376 7x18 | 0
@@ -12,7 +13,6 @@ text 50,376 14x18 | 45
 text 326,274 14x34 | 6
 text 239,152 165x34 | About 2 books
 text 28,214 70x18 | Best: 5 days
-text 247,743 41x18 | Book 1
 text 239,132 37x18 | Books
 text 28,132 86x18 | Current streak
 text 326,256 54x18 | Daily avg

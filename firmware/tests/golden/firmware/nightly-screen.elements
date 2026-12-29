@@ -1,23 +1,22 @@
-button 20,329 166x50 | Download
-text 20,245 435x34 | /crosspoint-20261225-bc9d22c-x4pro.
-text 32,448 78x18 | CHANGELOG
-text 45,337 116x34 | Download
-text 20,395 321x34 | Fabricated nightly summary.
-text 58,16 81x34 | Nightly
-text 20,211 82x34 | Save to
-text 20,161 305x34 | Version 9.8.7-dev+bc9d22c
-text 20,557 230x18 | aa000001 · 2026-12-24 · Test Author 1
-text 20,611 230x18 | aa000002 · 2026-12-24 · Test Author 2
-text 20,665 230x18 | aa000003 · 2026-12-24 · Test Author 3
-text 20,719 230x18 | aa000004 · 2026-12-24 · Test Author 4
-text 20,773 230x18 | aa000005 · 2026-12-24 · Test Author 5
-text 20,503 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
-text 20,111 36x34 | bin
-text 20,279 36x34 | bin
-text 20,77 426x34 | crosspoint-20261225-bc9d22c-x4pro.
-text 20,485 174x18 | feat: fabricated nightly item 0
-text 20,539 417x18 | fix: fabricated nightly item 1 with a somewhat longer commit message
-text 20,593 417x18 | fix: fabricated nightly item 2 with a somewhat longer commit message
-text 20,647 417x18 | fix: fabricated nightly item 3 with a somewhat longer commit message
-text 20,701 417x18 | fix: fabricated nightly item 4 with a somewhat longer commit message
-text 20,755 417x18 | fix: fabricated nightly item 5 with a somewhat longer commit message
+button 20,354 166x50 | Download
+text 20,270 435x34 | /crosspoint-20261225-bc9d22c-x4pro.
+text 32,473 78x18 | CHANGELOG
+text 45,362 116x34 | Download
+text 20,420 321x34 | Fabricated nightly summary.
+text 58,45 81x34 | Nightly
+text 20,236 82x34 | Save to
+text 20,186 305x34 | Version 9.8.7-dev+bc9d22c
+text 20,582 230x18 | aa000001 · 2026-12-24 · Test Author 1
+text 20,636 230x18 | aa000002 · 2026-12-24 · Test Author 2
+text 20,690 230x18 | aa000003 · 2026-12-24 · Test Author 3
+text 20,744 230x18 | aa000004 · 2026-12-24 · Test Author 4
+text 20,528 230x18 | bc9d22c6 · 2026-12-25 · Test Author 0
+text 20,136 36x34 | bin
+text 20,304 36x34 | bin
+text 20,102 426x34 | crosspoint-20261225-bc9d22c-x4pro.
+text 20,510 174x18 | feat: fabricated nightly item 0
+text 20,564 417x18 | fix: fabricated nightly item 1 with a somewhat longer commit message
+text 20,618 417x18 | fix: fabricated nightly item 2 with a somewhat longer commit message
+text 20,672 417x18 | fix: fabricated nightly item 3 with a somewhat longer commit message
+text 20,726 417x18 | fix: fabricated nightly item 4 with a somewhat longer commit message
+text 20,780 417x12 | fix: fabricated nightly item 5 with a somewhat longer commit message

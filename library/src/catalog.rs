@@ -7,255 +7,21 @@
 //! 8-byte folded-key prefixes (plus a 64-bit full-key hash) and reading full
 //! records only to resolve rare prefix collisions or series-volume ties.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::config::{TAB_AUTHOR, TAB_SERIES, TAB_TITLE};
 use crate::series;
 use crate::text;
 
-pub const SLOT_BYTES: usize = 1600;
-pub const SLOTS_PER_SHARD: u16 = 8;
-pub const SHARD_BYTES: usize = SLOT_BYTES * SLOTS_PER_SHARD as usize;
-pub const META_BYTES: usize = 32;
-pub const MAX_PATH_BYTES: usize = 511;
-pub const MAX_FIELD_BYTES: usize = 255;
-pub const MAX_INDEX_BYTES: usize = 24;
+pub use dessen_data::library::{
+    Book, CatalogMeta, MAX_FIELD_BYTES, MAX_INDEX_BYTES, MAX_PATH_BYTES, META_BYTES, SHARD_BYTES,
+    SLOT_BYTES, SLOTS_PER_SHARD, SlotView, decode_meta, decode_slot, encode_meta, encode_slot,
+    path_hash, slot_path_hash, slot_path_matches,
+};
+
+use dessen_data::library::{fnv1a, nonempty_hash};
+
 const MAX_KEY_BYTES: usize = 256;
-
-const META_MAGIC: &[u8; 4] = b"CAT3";
-const META_VERSION: u8 = 3;
-const PATH_OFF: usize = 32;
-const NAME_OFF: usize = PATH_OFF + MAX_PATH_BYTES;
-const TITLE_OFF: usize = NAME_OFF + MAX_FIELD_BYTES;
-const AUTHOR_OFF: usize = TITLE_OFF + MAX_FIELD_BYTES;
-const SERIES_OFF: usize = AUTHOR_OFF + MAX_FIELD_BYTES;
-const INDEX_OFF: usize = SERIES_OFF + MAX_FIELD_BYTES;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CatalogMeta {
-    pub book_count: u16,
-    pub next_first_seen: u32,
-    pub tree_hash: u64,
-}
-
-pub fn encode_meta(meta: &CatalogMeta, out: &mut [u8; META_BYTES]) {
-    out.fill(0);
-    out[0..4].copy_from_slice(META_MAGIC);
-    out[4] = META_VERSION;
-    out[8..10].copy_from_slice(&meta.book_count.to_le_bytes());
-    out[12..16].copy_from_slice(&meta.next_first_seen.to_le_bytes());
-    out[16..24].copy_from_slice(&meta.tree_hash.to_le_bytes());
-}
-
-pub fn decode_meta(bytes: &[u8]) -> Option<CatalogMeta> {
-    if bytes.len() < META_BYTES || &bytes[0..4] != META_MAGIC || bytes[4] != META_VERSION {
-        return None;
-    }
-    Some(CatalogMeta {
-        book_count: u16::from_le_bytes([bytes[8], bytes[9]]),
-        next_first_seen: u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
-        tree_hash: u64::from_le_bytes([
-            bytes[16], bytes[17], bytes[18], bytes[19], bytes[20], bytes[21], bytes[22], bytes[23],
-        ]),
-    })
-}
-
-pub fn fnv1a(bytes: &[u8]) -> u64 {
-    let mut hash = 0xCBF2_9CE4_8422_2325u64;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    hash
-}
-
-/// Stable path identity used by recents and catalogue shards.
-pub fn path_hash(path: &str) -> u64 {
-    nonempty_hash(fnv1a(path.as_bytes()))
-}
-
-fn nonempty_hash(hash: u64) -> u64 {
-    if hash == 0 { 1 } else { hash }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Book {
-    pub path: String,
-    pub name: String,
-    pub title: String,
-    pub author: String,
-    pub series: String,
-    pub series_index: String,
-    pub path_hash: u64,
-    pub first_seen: u32,
-    pub file_size: u32,
-}
-
-impl Book {
-    pub fn display_title(&self) -> &str {
-        if !self.title.is_empty() {
-            &self.title
-        } else if !self.name.is_empty() {
-            &self.name
-        } else {
-            "(untitled)"
-        }
-    }
-}
-
-pub fn encode_slot(book: &Book, out: &mut [u8]) {
-    if out.len() < SLOT_BYTES {
-        return;
-    }
-    out[..SLOT_BYTES].fill(0);
-    let path = series::clamp_utf8(&book.path, MAX_PATH_BYTES).as_bytes();
-    let name = series::clamp_utf8(&book.name, MAX_FIELD_BYTES).as_bytes();
-    let title = series::clamp_utf8(series::trim_ascii(&book.title), MAX_FIELD_BYTES).as_bytes();
-    let author = series::clamp_utf8(series::trim_ascii(&book.author), MAX_FIELD_BYTES).as_bytes();
-    let series_name =
-        series::clamp_utf8(series::trim_ascii(&book.series), MAX_FIELD_BYTES).as_bytes();
-    let (series_name, series_index) = if series_name.is_empty() {
-        (&[][..], &[][..])
-    } else {
-        (
-            series_name,
-            series::clamp_utf8(series::trim_ascii(&book.series_index), MAX_INDEX_BYTES).as_bytes(),
-        )
-    };
-    out[0] = 1;
-    out[1] = name.len() as u8;
-    out[2] = title.len() as u8;
-    out[3] = author.len() as u8;
-    out[4] = series_name.len() as u8;
-    out[5] = series_index.len() as u8;
-    out[6..8].copy_from_slice(&(path.len() as u16).to_le_bytes());
-    out[8..16].copy_from_slice(&book.path_hash.to_le_bytes());
-    out[16..20].copy_from_slice(&book.first_seen.to_le_bytes());
-    out[20..24].copy_from_slice(&book.file_size.to_le_bytes());
-    out[PATH_OFF..PATH_OFF + path.len()].copy_from_slice(path);
-    out[NAME_OFF..NAME_OFF + name.len()].copy_from_slice(name);
-    out[TITLE_OFF..TITLE_OFF + title.len()].copy_from_slice(title);
-    out[AUTHOR_OFF..AUTHOR_OFF + author.len()].copy_from_slice(author);
-    out[SERIES_OFF..SERIES_OFF + series_name.len()].copy_from_slice(series_name);
-    out[INDEX_OFF..INDEX_OFF + series_index.len()].copy_from_slice(series_index);
-}
-
-pub fn decode_slot(bytes: &[u8]) -> Option<Book> {
-    if bytes.len() < SLOT_BYTES || bytes[0] != 1 {
-        return None;
-    }
-    let name_len = usize::from(bytes[1]).min(MAX_FIELD_BYTES);
-    let title_len = usize::from(bytes[2]).min(MAX_FIELD_BYTES);
-    let author_len = usize::from(bytes[3]).min(MAX_FIELD_BYTES);
-    let series_len = usize::from(bytes[4]).min(MAX_FIELD_BYTES);
-    let index_len = usize::from(bytes[5]).min(MAX_INDEX_BYTES);
-    let path_len = usize::from(u16::from_le_bytes([bytes[6], bytes[7]])).min(MAX_PATH_BYTES);
-    Some(Book {
-        path: String::from_utf8_lossy(&bytes[PATH_OFF..PATH_OFF + path_len]).into_owned(),
-        name: String::from_utf8_lossy(&bytes[NAME_OFF..NAME_OFF + name_len]).into_owned(),
-        title: String::from_utf8_lossy(&bytes[TITLE_OFF..TITLE_OFF + title_len]).into_owned(),
-        author: String::from_utf8_lossy(&bytes[AUTHOR_OFF..AUTHOR_OFF + author_len]).into_owned(),
-        series: String::from_utf8_lossy(&bytes[SERIES_OFF..SERIES_OFF + series_len]).into_owned(),
-        series_index: String::from_utf8_lossy(&bytes[INDEX_OFF..INDEX_OFF + index_len])
-            .into_owned(),
-        path_hash: u64::from_le_bytes([
-            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15],
-        ]),
-        first_seen: u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]),
-        file_size: u32::from_le_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]),
-    })
-}
-
-pub fn slot_path_hash(bytes: &[u8]) -> Option<u64> {
-    if bytes.len() < SLOT_BYTES || bytes[0] != 1 {
-        return None;
-    }
-    Some(u64::from_le_bytes([
-        bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15],
-    ]))
-}
-
-/// Borrowed view into one encoded slot, avoiding the full String decode on
-/// the order-building hot path.
-#[derive(Clone, Copy)]
-pub struct SlotView<'a> {
-    bytes: &'a [u8],
-}
-
-impl<'a> SlotView<'a> {
-    pub fn parse(bytes: &'a [u8]) -> Option<SlotView<'a>> {
-        if bytes.len() < SLOT_BYTES || bytes[0] != 1 {
-            return None;
-        }
-        Some(SlotView {
-            bytes: &bytes[..SLOT_BYTES],
-        })
-    }
-
-    fn field_len(&self, at: usize, max: usize) -> usize {
-        usize::from(self.bytes[at]).min(max)
-    }
-
-    fn path_len(&self) -> usize {
-        usize::from(u16::from_le_bytes([self.bytes[6], self.bytes[7]])).min(MAX_PATH_BYTES)
-    }
-
-    fn bytes_at(&self, start: usize, len: usize) -> &'a [u8] {
-        &self.bytes[start..start + len]
-    }
-
-    fn text_at(&self, start: usize, len: usize) -> &'a str {
-        core::str::from_utf8(self.bytes_at(start, len)).unwrap_or("")
-    }
-
-    pub fn path(&self) -> &'a str {
-        self.text_at(PATH_OFF, self.path_len())
-    }
-
-    pub fn name(&self) -> &'a str {
-        self.text_at(NAME_OFF, self.field_len(1, MAX_FIELD_BYTES))
-    }
-
-    pub fn title(&self) -> &'a str {
-        self.text_at(TITLE_OFF, self.field_len(2, MAX_FIELD_BYTES))
-    }
-
-    pub fn author(&self) -> &'a str {
-        self.text_at(AUTHOR_OFF, self.field_len(3, MAX_FIELD_BYTES))
-    }
-
-    pub fn series(&self) -> &'a str {
-        self.text_at(SERIES_OFF, self.field_len(4, MAX_FIELD_BYTES))
-    }
-
-    pub fn series_index(&self) -> &'a str {
-        self.text_at(INDEX_OFF, self.field_len(5, MAX_INDEX_BYTES))
-    }
-
-    pub fn first_seen(&self) -> u32 {
-        u32::from_le_bytes([
-            self.bytes[16],
-            self.bytes[17],
-            self.bytes[18],
-            self.bytes[19],
-        ])
-    }
-
-    pub fn display_title(&self) -> &'a str {
-        let title = self.title();
-        if !title.is_empty() {
-            title
-        } else {
-            let name = self.name();
-            if !name.is_empty() { name } else { "(untitled)" }
-        }
-    }
-}
-
-pub fn slot_path_matches(bytes: &[u8], path: &str) -> bool {
-    SlotView::parse(bytes).is_some_and(|view| view.path() == path)
-}
 
 /// Search match against one borrowed slot, in the same title/author/series
 /// order as the library search. `needle` is already folded.
@@ -976,6 +742,7 @@ pub fn build_orders_and_store<L: BookLookup, W: CatalogWriter>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::string::String;
     use alloc::vec;
 
     struct Lookup {

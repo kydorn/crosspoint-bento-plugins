@@ -22,10 +22,10 @@ check text "Now reading" is shown
 check text "The Glass Tide" is shown
 check text "Rowan Hale" is shown
 check text "Tidefall" is shown
-check text "Book 1" is shown
+check text "#1" is shown
 check text "37%" is shown
 check progress "Reading progress" is value="37%"
-check row "Current book" is title="The Glass Tide" series="Tidefall · Book 1"
+check row "Current book" is title="The Glass Tide" series="Tidefall · #1"
 check button "Reading pulse" is style=strip focus=no opens="Reading Stats" description="Streak 4, today 45 min, this week 45 min. Open Reading Stats."
 check text "STREAK" is shown
 check text "TODAY" is shown
@@ -34,11 +34,11 @@ check text "4" is shown
 check text "45 min" is shown
 check not "days streak" is shown
 check not "day streak" is shown
-check tabs "Recently Added" is focus=none
+check tabs "New" is focus=none
 check list "Shortcuts" is shown
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
-check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2"
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · #3"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · #2"
 check not text "Shortcuts" is shown
 check button "Library" is style=tile
 check icon "Library" is state=image
@@ -64,11 +64,11 @@ check text "WEEK" is shown
 check text "The Glass Tide" is shown
 check text "Rowan Hale" is shown
 check text "Tidefall" is shown
-check text "Book 1" is shown
+check text "#1" is shown
 check image "Cover" is state=loading
 check button "Customize" is style=icon focus=no
-check tabs "Recently Added" is focus=none
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check tabs "New" is focus=none
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1"
 check button "Library" is style=tile
 check icon "Library" is state=glyph
 check button "Sketchpad" is style=tile
@@ -125,16 +125,16 @@ check text "Current book" is shown
 
 walk shelf-recent fs=fixtures/full expect="The Glass Tide" : @Recent
 check tabs "Recent" is shown
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · #2" badge="Read"
 check not "Glasshouse Morning" is shown
 
 walk shelf-pinned fs=fixtures/full expect="The Glass Tide" : @Pinned
 check tabs "Pinned" is shown
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · #2" badge="Read"
 check not "Glasshouse Morning" is shown
 
 walk shelf-pinned-selected board=buttons fs=fixtures/full expect="Pinned" : n n n n n n c n
@@ -154,19 +154,19 @@ check image "Book" #3 is state=glyph
 check not "01" is shown
 check not "02" is shown
 check not "03" is shown
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
-check row "Tidewright" is subtitle="Mira Vell · Tidefall Saga · Book 3"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12"
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall Saga · #3"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · #12"
 
 walk series-labels-recent fs=fixtures/series-labels expect="The Glass Tide" : @Recent
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall Saga · Book 2" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall Saga · #2" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12" badge="Read"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · #12" badge="Read"
 
 walk series-labels-pinned fs=fixtures/series-labels expect="The Glass Tide" : @Pinned
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall Saga · Book 2" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall Saga · #2" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12" badge="Read"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · #12" badge="Read"
 
 walk home-added-only fs=fixtures/added-only expect="No current book yet" :
 check text "No current book yet" is shown
@@ -235,9 +235,9 @@ check button "Library" is shown
 walk library-hashes-missing fs=fixtures/library-hashes-missing expect="The Glass Tide" :
 check not "Library data unavailable" is shown
 check text "Tidefall" is shown
-check text "Book 1" is shown
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
-check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3"
+check text "#1" is shown
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · #3"
 
 walk library-hashes-missing-pinned fs=fixtures/library-hashes-missing expect="The Glass Tide" : @Pinned
 check row "The Glass Tide" is badge="37%"
@@ -261,9 +261,9 @@ check row "Seven Lanterns" is badge=""
 check not "Night Orchard" is shown
 
 walk corrupt-order fs=fixtures/corrupt-order expect="Glasshouse Morning" :
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
-check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2"
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · #3"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · #2"
 
 walk missing-target fs=fixtures/missing-target expect="Night Orchard" :
 check row "Current book" is title="Night Orchard"
@@ -320,7 +320,7 @@ check not button "Touch App" is shown
 
 walk stale-library fs=fixtures/stale-library expect="Glasshouse Morning" :
 check not "Library data unavailable" is shown
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1"
 
 walk icons-bad fs=fixtures/icons-bad expect="Cached" :
 check icon "Cached" is state=image
@@ -472,7 +472,7 @@ check text "Up to 8 shortcuts" is shown
 
 walk customization-saved-minimal fs=fixtures/saved-minimal expect="The Glass Tide" :
 check not text "STREAK" is shown
-check not "Recently Added" is shown
+check not "New" is shown
 check button "Plugins" is shown
 
 walk customization-saved-minimal-modules fs=fixtures/saved-minimal expect="1 of 3 optional shown" : @Customize
@@ -502,16 +502,16 @@ check not text "Shortcuts" is shown
 
 walk shelf-tab-persisted-recent fs=fixtures/shelf-recent expect="The Glass Tide" :
 check tabs "Recent" is shown
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · #2" badge="Read"
 check not "Glasshouse Morning" is shown
 
 walk shelf-tab-persisted-pinned fs=fixtures/shelf-pinned expect="The Glass Tide" :
 check tabs "Pinned" is shown
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · #2" badge="Read"
 check not "Glasshouse Morning" is shown
 
 walk shelf-tab-unavailable-pinned fs=fixtures/library-unavailable-pinned expect="Library data unavailable" :
@@ -1070,15 +1070,15 @@ check text "0.0" is shown
 
 # Reserve rows = max actual rows across Added/Recent/Pinned (3/2/1/0).
 walk shelves-two fs=fixtures/shelves-2 expect="The Glass Tide" :
-check tabs "Recently Added" is focus=none
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1" badge=""
-check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3" badge=""
+check tabs "New" is focus=none
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1" badge=""
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · #3" badge=""
 check not row "Lantern Coast Stories" is shown
 check not text "Shortcuts" is shown
 
 walk shelves-two-recent fs=fixtures/shelves-2 expect="The Glass Tide" : @Recent
 check tabs "Recent" is shown
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
 check not row "Lantern Coast Stories" is shown
 check text "37%" is shown
@@ -1086,32 +1086,32 @@ check text "10%" is shown
 
 walk shelves-two-pinned fs=fixtures/shelves-2 expect="The Glass Tide" : @Pinned
 check tabs "Pinned" is shown
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
 check not row "Lantern Coast Stories" is shown
 
 walk shelves-one fs=fixtures/shelves-1 expect="The Glass Tide" :
-check tabs "Recently Added" is focus=none
-check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1" badge=""
+check tabs "New" is focus=none
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · #1" badge=""
 check not row "Tidewright" is shown
 check not row "Lantern Coast Stories" is shown
 
 walk shelves-one-recent fs=fixtures/shelves-1 expect="The Glass Tide" : @Recent
-check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · #1" badge="37%"
 check not row "Night Orchard" is shown
 check text "37%" is shown
 
 walk shelves-none fs=fixtures/shelves-0 expect="No recently added books" :
-check tabs "Recently Added" is focus=none
+check tabs "New" is focus=none
 check text "No recently added books" is shown
 check not text "Shortcuts" is shown
 check button "Library" is shown
 check button "Settings" is shown
 
 walk long-titles-added fs=fixtures/long-titles expect="The Glass Tide" :
-check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is subtitle="Rowan Hale · Tidefall · Book 1" badge=""
+check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is subtitle="Rowan Hale · Tidefall · #1" badge=""
 check row "Night Orchard and the Unreasonably Long Book Title That Must Ellipsize" is subtitle="Nell Okoro" badge=""
-check row "Lantern Coast Stories: An Extremely Long Title Spanning Far Beyond the Shelf Width" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge=""
+check row "Lantern Coast Stories: An Extremely Long Title Spanning Far Beyond the Shelf Width" is subtitle="Rowan Hale · Harbor Lights · #2" badge=""
 
 walk long-titles-recent fs=fixtures/long-titles expect="The Glass Tide" : @Recent
 check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is badge="37%"
@@ -1119,7 +1119,7 @@ check row "Night Orchard and the Unreasonably Long Book Title That Must Ellipsiz
 check row "Lantern Coast Stories: An Extremely Long Title Spanning Far Beyond the Shelf Width" is badge="Read"
 check text "37%" is shown
 check text "10%" is shown
-check text "Read" is shown
+check not text "Read" is shown
 
 walk long-titles-pinned-selected board=buttons fs=fixtures/long-titles expect="Pinned" : n n n n n n c n
 check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is selected=yes badge="37%"
@@ -1154,12 +1154,12 @@ check text "TODAY" is shown
 check text "4" is shown
 
 walk home-tab-focus board=buttons fs=fixtures/full expect="The Glass Tide" : n n n n
-check tabs "Recently Added" is focus=added
+check tabs "New" is focus=added
 check button "Reading pulse" is style=strip focus=no
 check text "TODAY" is shown
 
 walk home-tab-focus-inactive board=buttons fs=fixtures/full expect="The Glass Tide" : n n n n n
-check tabs "Recently Added" is focus=recent
+check tabs "New" is focus=recent
 check button "Reading pulse" is style=strip focus=no
 check text "TODAY" is shown
 
@@ -1194,7 +1194,7 @@ check button "Preview" is shown
 # ====================================================== New edge fixtures ==
 
 walk read-current fs=fixtures/read-current expect="The Glass Tide" :
-check text "Read" is shown
+check not text "Read" is shown
 check progress "Reading progress" is value="Read"
 
 walk read-current-recent fs=fixtures/read-current expect="The Glass Tide" : @Recent

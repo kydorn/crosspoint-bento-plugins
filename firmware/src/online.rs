@@ -9,8 +9,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use dessen_data::json::stream::{JsonError, Parser, ReadAt};
+
 use crate::config::{self, push_u32};
-use crate::json::{JsonError, Parser, ReadAt};
 
 pub const STABLE_META: &str = "https://crosspointreader.com/api/release/latest";
 pub const RC_META: &str = "https://crosspointreader.com/api/rc/info";

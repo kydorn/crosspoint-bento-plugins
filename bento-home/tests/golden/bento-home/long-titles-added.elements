@@ -1,10 +1,10 @@
+text 271,166 15x18 | #1
+text 193,438 15x18 | #1
+text 234,554 15x18 | #2
 text 404,110 48x34 | 37%
 text 74,276 14x34 | 4
 text 201,276 77x34 | 45 min
 text 348,276 77x34 | 45 min
-text 271,166 41x18 | Book 1
-text 193,438 41x18 | Book 1
-text 234,554 41x18 | Book 2
 text 35,703 73x18 | File Explorer
 text 260,631 72x18 | File Transfer
 text 20,31 182x34 | Good afternoon
@@ -13,13 +13,13 @@ text 54,520 373x34 | Lantern Coast Stories: An Extrem
 text 51,631 42x18 | Library
 text 20,67 73x18 | Mon 24 Nov
 text 54,496 64x18 | Nell Okoro
+text 82,361 27x18 | New
 text 54,462 374x34 | Night Orchard and the Unreason
 text 132,110 77x18 | Now reading
 text 363,361 42x18 | Pinned
 text 162,703 44x18 | Plugins
 text 367,631 82x18 | Reading Stats
 text 219,361 41x18 | Recent
-text 49,361 93x18 | Recently Added
 text 132,166 71x18 | Rowan Hale
 text 54,438 71x18 | Rowan Hale
 text 54,554 71x18 | Rowan Hale

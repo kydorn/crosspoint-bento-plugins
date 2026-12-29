@@ -1,6 +1,6 @@
-text 58,16 64x34 | "zzzz"
-text 310,78 79x34 | Author
-text 147,420 186x34 | No books match
-text 41,78 79x34 | Recent
-text 194,78 48x34 | Title
-text 208,460 64x18 | this search
+text 58,45 64x34 | "zzzz"
+text 363,113 42x18 | Author
+text 147,432 186x34 | No books match
+text 70,113 41x18 | Recent
+text 227,113 25x18 | Title
+text 208,472 64x18 | this search

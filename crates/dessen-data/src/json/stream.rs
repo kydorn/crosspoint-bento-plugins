@@ -1,5 +1,6 @@
 //! A small streaming JSON parser over ranged reads.
 //!
+//! Originally the Firmware Downloader's parser over its ranged response file.
 //! The app never holds a whole metadata response in memory: the release
 //! response is ~32 KB (most of it the release body), and a non-PSRAM board
 //! gives the whole app 64 KB. The parser reads 256-byte chunks through
@@ -22,7 +23,7 @@ impl<T: ReadAt + ?Sized> ReadAt for &T {
     }
 }
 
-/// A byte slice as a [`ReadAt`], for the unit tests and the config file.
+/// A byte slice as a [`ReadAt`], for unit tests and small in-memory inputs.
 pub struct SliceRead<'a>(pub &'a [u8]);
 
 impl ReadAt for SliceRead<'_> {
@@ -187,6 +188,7 @@ impl<'a> Parser<'a> {
 
     /// Reads a JSON string into `out` (appending), decoding escapes and
     /// UTF-8.
+    #[inline(never)]
     pub fn string(&mut self, out: &mut String) -> Result<(), JsonError> {
         self.string_capped(out, usize::MAX)
     }
@@ -465,5 +467,155 @@ impl<'a> Parser<'a> {
         }
         self.expect(b',')?;
         Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    struct TrackingRead<'a> {
+        bytes: &'a [u8],
+        max_request: AtomicU32,
+        calls: AtomicU32,
+    }
+
+    impl ReadAt for TrackingRead<'_> {
+        fn read_at(&self, offset: u32, out: &mut [u8]) -> i32 {
+            self.max_request
+                .fetch_max(out.len() as u32, Ordering::Relaxed);
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            let start = offset as usize;
+            if start >= self.bytes.len() {
+                return 0;
+            }
+            let n = out.len().min(self.bytes.len() - start);
+            out[..n].copy_from_slice(&self.bytes[start..start + n]);
+            n as i32
+        }
+    }
+
+    struct EndlessSpaces;
+
+    impl ReadAt for EndlessSpaces {
+        fn read_at(&self, _offset: u32, out: &mut [u8]) -> i32 {
+            out.fill(b' ');
+            out.len() as i32
+        }
+    }
+
+    #[test]
+    fn decodes_escapes_unicode_and_nested_fields() {
+        let text = br#"{
+            "title": "line\nquote\"slash\\solidus\/tab\t",
+            "unicode": "\u00e9 caf\u00e9",
+            "nested": {"a": [1, 2, {"b": false}], "nil": null},
+            "count": 5350400,
+            "enabled": true
+        }"#;
+        let reader = SliceRead(text);
+        let mut parser = Parser::new(&reader);
+        let mut title = String::new();
+        let mut unicode = String::new();
+        let mut count = 0u32;
+        let mut enabled = false;
+        parser.expect(b'{').unwrap();
+        let mut key = [0u8; 32];
+        while let Some(len) = parser.next_key(&mut key).unwrap() {
+            match &key[..len] {
+                b"title" => parser.string(&mut title).unwrap(),
+                b"unicode" => parser.string(&mut unicode).unwrap(),
+                b"nested" => parser.skip_value().unwrap(),
+                b"count" => count = parser.u32().unwrap(),
+                b"enabled" => enabled = parser.bool().unwrap(),
+                _ => parser.skip_value().unwrap(),
+            }
+            if parser.end_or_comma().unwrap() {
+                break;
+            }
+        }
+        parser.finish().unwrap();
+        assert_eq!(title, "line\nquote\"slash\\solidus/tab\t");
+        assert_eq!(unicode, "\u{00e9} caf\u{00e9}");
+        assert_eq!(count, 5_350_400);
+        assert!(enabled);
+
+        let mut capped = String::new();
+        Parser::new(&SliceRead(b"\"abcdef\\n\""))
+            .string_capped(&mut capped, 4)
+            .unwrap();
+        assert_eq!(capped, "abcd");
+        let mut multi = String::new();
+        Parser::new(&SliceRead("\"\u{00e9}\u{00e9}\u{00e9}\"".as_bytes()))
+            .string_capped(&mut multi, 4)
+            .unwrap();
+        assert_eq!(multi, "\u{00e9}\u{00e9}");
+
+        // Truncated and malformed inputs are errors, not panics.
+        assert_eq!(
+            Parser::new(&SliceRead(b"{\"x\":")).string(&mut String::new()),
+            Err(JsonError::Syntax)
+        );
+        assert_eq!(
+            Parser::new(&SliceRead(b"not json")).skip_value(),
+            Err(JsonError::Syntax)
+        );
+        assert_eq!(
+            Parser::new(&SliceRead(b"\"\\q\"")).skip_value(),
+            Err(JsonError::Syntax)
+        );
+        // A response past the size cap fails with TooLarge.
+        let mut parser = Parser::new(&EndlessSpaces);
+        assert_eq!(parser.skip_value(), Err(JsonError::TooLarge));
+    }
+
+    #[test]
+    fn streams_strings_and_arrays_across_chunks() {
+        let mut text = String::from("{\"body\":\"");
+        let body = "x".repeat(CHUNK * 3);
+        text.push_str(&body);
+        text.push_str("\",\"items\":[");
+        for i in 0..90 {
+            if i > 0 {
+                text.push(',');
+            }
+            text.push_str("\"item\"");
+        }
+        text.push_str("]}");
+        let reader = TrackingRead {
+            bytes: text.as_bytes(),
+            max_request: AtomicU32::new(0),
+            calls: AtomicU32::new(0),
+        };
+        let mut parser = Parser::new(&reader);
+        parser.expect(b'{').unwrap();
+        let mut key = [0u8; 32];
+        let mut got_body = String::new();
+        let mut items = 0usize;
+        while let Some(len) = parser.next_key(&mut key).unwrap() {
+            match &key[..len] {
+                b"body" => parser.string(&mut got_body).unwrap(),
+                b"items" => {
+                    parser.expect(b'[').unwrap();
+                    while parser.next_item().unwrap() {
+                        parser.skip_value().unwrap();
+                        items += 1;
+                        if parser.close_or_comma().unwrap() {
+                            break;
+                        }
+                    }
+                }
+                _ => parser.skip_value().unwrap(),
+            }
+            if parser.end_or_comma().unwrap() {
+                break;
+            }
+        }
+        parser.finish().unwrap();
+        assert_eq!(got_body, body);
+        assert_eq!(items, 90);
+        assert!(reader.max_request.load(Ordering::Relaxed) as usize <= CHUNK);
+        assert!(reader.calls.load(Ordering::Relaxed) > 4);
     }
 }

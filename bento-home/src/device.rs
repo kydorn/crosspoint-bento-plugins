@@ -212,16 +212,11 @@ pub fn load_clock() -> Option<Clock> {
 
 pub fn load_status(clock: Option<Clock>) -> crate::text::Status {
     let raw = dsn_battery();
-    let battery = (raw >= 0).then(|| (raw & 0xff).min(100) as u8);
     let power = if raw >= 0 { (raw >> 8) & 0xff } else { 0 };
     // Native header draws the charging bolt while external power is connected
     // (including a full battery; CrossPoint's FULL power state).
     let charging = power == DSN_PWR_CHARGING || power == DSN_PWR_FULL;
-    crate::text::Status {
-        time: clock.map(|c| (c.hour, c.minute)),
-        battery,
-        charging,
-    }
+    crate::text::Status::from_device(clock, raw, charging)
 }
 
 /// Top bezel inset of the app's safe area (panel pixels), so the shared

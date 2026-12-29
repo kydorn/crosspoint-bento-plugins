@@ -12,9 +12,15 @@ use xpui::{
 
 use crate::adapter::CurrentBook;
 use crate::device::Cover;
-use crate::layout::{self, COVER_FRAME, Metrics, RectI, STRIP_COVER_H, STRIP_COVER_W};
+use crate::layout::{self, COVER_FRAME, Metrics, STRIP_COVER_H, STRIP_COVER_W};
 use crate::status_bar::draw_status_bar;
 use crate::text;
+use dessen_data::library::{ProgressMark, progress_mark};
+use dessen_ui::geometry::{RectI, rect, rect_i};
+use dessen_ui::glyph::{
+    CHECKMARK_H, CHECKMARK_W, draw_back_arrow, draw_centered, draw_checkmark, draw_dash, draw_text,
+    draw_text_raw, outline_rounded,
+};
 
 #[derive(Clone, Debug, Default)]
 pub enum StatsState {
@@ -41,75 +47,6 @@ pub struct StatsView<'a> {
     pub clock_valid: bool,
     pub status: &'a crate::text::Status,
     pub measured: Size,
-}
-
-fn rect(r: RectI) -> Rect {
-    Rect::new(r.x, r.y, r.w.max(0), r.h.max(0))
-}
-
-fn rect_i(x: i32, y: i32, w: i32, h: i32) -> RectI {
-    RectI::new(x, y, w, h)
-}
-
-fn draw_dash(area: RectI, ink: Ink) {
-    let width = 20.min((area.w - 4).max(6));
-    let cx = area.x + area.w / 2;
-    let cy = area.y + area.h / 2;
-    Renderer::draw_thick_line(
-        Point::new(cx - width / 2, cy),
-        Point::new(cx + width / 2, cy),
-        3,
-        ink,
-    );
-}
-
-fn draw_text(x: i32, y: i32, text: &str, font: Font, max_w: i32, ink: Ink) {
-    if text.is_empty() || max_w <= 0 || y < 0 {
-        return;
-    }
-    Renderer::draw_truncated(Point::new(x, y), text, font, max_w, ink);
-}
-
-fn draw_text_raw(x: i32, y: i32, text: &str, font: Font, ink: Ink) {
-    if text.is_empty() || y < 0 {
-        return;
-    }
-    Renderer::draw_text_ink(Point::new(x, y), text, font.id(), font.style(), ink);
-}
-
-fn outline_rounded(area: RectI, radius: i32, width: i32, outline: Ink, inside: Ink) {
-    if area.w <= 0 || area.h <= 0 || width <= 0 {
-        return;
-    }
-    Renderer::fill_shape(rect(area), Shape::Rounded(radius.max(0)), outline);
-    if area.w > 2 * width && area.h > 2 * width {
-        Renderer::fill_shape(
-            rect(rect_i(
-                area.x + width,
-                area.y + width,
-                area.w - 2 * width,
-                area.h - 2 * width,
-            )),
-            Shape::Rounded((radius - width).max(0)),
-            inside,
-        );
-    }
-}
-
-fn draw_centered(area: RectI, text: &str, font: Font, ink: Ink) {
-    let room = (area.w - 8).max(0);
-    if text.is_empty() || room <= 0 || area.h <= 0 {
-        return;
-    }
-    let natural = font.text_width(text);
-    let w = natural.min(room);
-    let x = area.x + (area.w - w) / 2;
-    let y = area.y + (area.h - font.line_height()).max(0) / 2;
-    if natural <= room {
-        draw_text_raw(x, y, text, font, ink);
-    } else {
-        draw_text(x, y, text, font, room, ink);
-    }
 }
 
 const META_DOT: &str = " · ";
@@ -154,9 +91,9 @@ fn draw_meta_segment(x: i32, y: i32, width: i32, text: &str, font: Font, ink: In
     }
 }
 
-/// Draws one right-hand meta segment (`Series` or `Series · Book N`) with a
+/// Draws one right-hand meta segment (`Series` or `Series · #N`) with a
 /// drawn vector dot for any internal separator so golden fonts never render
-/// a missing-glyph box; keeps the compact `Book N` suffix when it fits.
+/// a missing-glyph box; keeps the compact `#N` suffix when it fits.
 fn draw_meta_right(x: i32, y: i32, width: i32, right: &str, font: Font, ink: Ink) {
     let (first, second) = split_meta_right(right);
     if second.is_empty() {
@@ -284,34 +221,6 @@ struct StatsLayout {
     top_h: i32,
     boxes_h: i32,
     gap: i32,
-}
-
-/// Left-pointing 3-stroke back arrow in `square`, matching XPUI/dessen's
-/// native bar arrow geometry.
-fn draw_back_arrow(square: RectI) {
-    let edge = square.w.min(square.h);
-    if edge < 8 {
-        return;
-    }
-    let width = ((edge + 4) / 9).max(if edge >= 12 { 3 } else { 2 });
-    let shaft = edge * 3 / 4;
-    let head = shaft / 2;
-    let inset = (edge - shaft) / 2 + width / 2;
-    let tip = Point::new(square.x + inset, square.y + edge / 2);
-    let tail = Point::new(tip.x + shaft - width / 2, tip.y);
-    Renderer::draw_thick_line(tip, tail, width, Ink::Black);
-    Renderer::draw_thick_line(
-        tip,
-        Point::new(tip.x + head, tip.y - head),
-        width,
-        Ink::Black,
-    );
-    Renderer::draw_thick_line(
-        tip,
-        Point::new(tip.x + head, tip.y + head),
-        width,
-        Ink::Black,
-    );
 }
 
 impl<'a> StatsView<'a> {
@@ -453,7 +362,7 @@ impl<'a> StatsView<'a> {
 
     fn draw_status_and_header(&self, layout: &StatsLayout) {
         draw_status_bar(layout.status, self.status);
-        draw_back_arrow(layout.arrow);
+        draw_back_arrow(layout.arrow, Ink::Black);
         let body_bold = Font::ui().bold();
         let header = layout.header;
         let title = "Reading stats";
@@ -867,7 +776,12 @@ impl<'a> StatsView<'a> {
         let mut pct_buf = text::Buf::<24>::new();
         pct_buf.progress(book.percent);
         let pct = pct_buf.as_str();
-        let pct_w = small_bold.text_width(pct).min(tw / 2);
+        let mark = progress_mark(book.percent);
+        let pct_w = if mark == ProgressMark::Read {
+            CHECKMARK_W.min(tw / 2)
+        } else {
+            small_bold.text_width(pct).min(tw / 2)
+        };
         draw_text(
             tx,
             strip.y + 8,
@@ -884,6 +798,16 @@ impl<'a> StatsView<'a> {
         );
         if book.percent < 0 {
             draw_dash(pct_area, Ink::Black);
+        } else if mark == ProgressMark::Read {
+            draw_checkmark(
+                rect_i(
+                    pct_area.x,
+                    pct_area.y + (small_bold.line_height() - CHECKMARK_H).max(0) / 2,
+                    pct_w,
+                    CHECKMARK_H,
+                ),
+                Ink::Black,
+            );
         } else {
             draw_text(pct_area.x, pct_area.y, pct, small_bold, pct_w, Ink::Black);
         }

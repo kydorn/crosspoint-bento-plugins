@@ -4,64 +4,16 @@
 //!
 //! Pin order is newest-first; the list is capped at [`MAX_PINS`] and rejects
 //! anything that is not a library book file path (never directories or
-//! arbitrary paths).
+//! arbitrary paths). The path-list format parsing/encoding lives in
+//! `dessen_data::library`; toggling and membership stay app-local.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::recents;
-
-pub const MAX_PINS: usize = 32;
-/// Upper bound of the pins file: 32 paths of at most 511 bytes plus newlines,
-/// rounded up. A larger file is simply truncated at this cap while parsing
-/// (the extra pins are dropped, never read past the buffer).
-pub const PINS_BUFFER: usize = MAX_PINS * 512 + 64;
-
-/// Parses newline-separated book paths, keeping newest-first order, skipping
-/// malformed/non-book/duplicate entries and capping at [`MAX_PINS`].
-pub fn parse(bytes: &[u8]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    if out.try_reserve_exact(MAX_PINS).is_err() {
-        return out;
-    }
-    for line in bytes.split(|&byte| byte == b'\n' || byte == b'\r') {
-        if out.len() >= MAX_PINS {
-            break;
-        }
-        if line.is_empty() {
-            continue;
-        }
-        let Ok(path) = core::str::from_utf8(line) else {
-            continue;
-        };
-        if !recents::is_library_book_file(path) || out.iter().any(|kept| kept == path) {
-            continue;
-        }
-        let mut owned = String::new();
-        if owned.try_reserve_exact(path.len()).is_err() {
-            continue;
-        }
-        owned.push_str(path);
-        out.push(owned);
-    }
-    out
-}
-
-/// Encodes paths as the newline-separated pins/deleted file. Returns an empty
-/// vector when allocation fails (callers treat that as a save failure when
-/// the list is non-empty).
-pub fn encode(paths: &[String]) -> Vec<u8> {
-    let cap: usize = paths.iter().take(MAX_PINS).map(|path| path.len() + 1).sum();
-    let mut out: Vec<u8> = Vec::new();
-    if out.try_reserve_exact(cap).is_err() {
-        return out;
-    }
-    for path in paths.iter().take(MAX_PINS) {
-        out.extend_from_slice(path.as_bytes());
-        out.push(b'\n');
-    }
-    out
-}
+use dessen_data::library::is_library_book_file;
+pub use dessen_data::library::{
+    MAX_PINS, PATHS_BUFFER as PINS_BUFFER, encode_paths as encode, parse_path_list as parse,
+};
 
 /// Used by the host unit tests; the screen keeps resolved pin metadata beside
 /// each path and checks its own list.
@@ -74,7 +26,7 @@ pub fn contains(paths: &[String], path: &str) -> bool {
 /// the path is not a book file or the list is full.
 #[allow(dead_code)]
 pub fn toggle(paths: &mut Vec<String>, path: &str) -> Option<bool> {
-    if !recents::is_library_book_file(path) {
+    if !is_library_book_file(path) {
         return None;
     }
     if let Some(at) = paths.iter().position(|kept| kept == path) {

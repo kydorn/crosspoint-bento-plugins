@@ -1,0 +1,4 @@
+# Standalone host-testable crate: build its tests on the computer, not the
+# reader. Its own rust-toolchain.toml pins 1.100.1.
+[build]
+target = "host-tuple"

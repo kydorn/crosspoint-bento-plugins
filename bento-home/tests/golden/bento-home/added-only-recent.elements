@@ -6,6 +6,7 @@ text 260,567 72x18 | File Transfer
 text 20,31 182x34 | Good afternoon
 text 51,567 42x18 | Library
 text 20,67 73x18 | Mon 24 Nov
+text 82,297 27x18 | New
 text 125,119 229x34 | No current book yet
 text 190,344 99x18 | No recent books
 text 161,155 157x18 | Open a book to see it here
@@ -13,7 +14,6 @@ text 363,297 42x18 | Pinned
 text 162,639 44x18 | Plugins
 text 367,567 82x18 | Reading Stats
 text 219,297 41x18 | Recent
-text 49,297 93x18 | Recently Added
 text 70,246 45x18 | STREAK
 text 159,567 49x18 | Settings
 text 264,639 63x18 | Sketchpad

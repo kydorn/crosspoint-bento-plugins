@@ -2,25 +2,23 @@
 //! check module totals, compaction order, shelf-row fallback, paging/scroll
 //! limits and the cover frames without an XPUI host.
 
+pub use dessen_ui::geometry::{RectI, three_zones};
+// 20x26 flame glyph height; part of the value line's vertical budget.
+pub use dessen_ui::glyph::FLAME_H as PULSE_FLAME_H;
+#[allow(unused_imports)]
+pub use dessen_ui::status::STATUS_HEIGHT;
+pub use dessen_ui::status::status_rect;
+pub use dessen_ui::tabs::{PILL_H as SHELF_TAB_PILL_H, ROW_H as SHELF_TABS_H};
+
+use dessen_ui::tabs;
+
 pub const MARGIN: i32 = 20;
 pub const MIN_TOUCH: i32 = 56;
-/// Native CrossPoint header status strip (`BaseTheme` constants): top 10 from
-/// the panel edge, 20 px tall, 22 px edge inset. The app's safe area starts
-/// `inset_top` below the panel edge, so its own y is 10 - inset_top.
-pub const STATUS_TOP: i32 = 10;
-pub const STATUS_HEIGHT: i32 = 20;
-pub const STATUS_INSET: i32 = 22;
 /// Shortcut grid gaps (row gap 8; minimum horizontal gap 8; a row may widen
 /// its equal gaps by a pixel or two so equal-width tiles fill the width).
 pub const SHORTCUT_GAP: i32 = 8;
 pub const SHORTCUT_ROW_GAP: i32 = 8;
 pub const MAX_SHORTCUTS: usize = 8;
-pub const SHELF_TABS_H: i32 = 56;
-/// Segmented shelf tab control: 56 px touch row; visual outer pill 40 px
-/// centred vertically; segments inset 4 px inside the outer outline so the
-/// active black inner pill has a clean paper gap inside the ink border.
-pub const SHELF_TAB_PILL_H: i32 = 40;
-pub const SHELF_TAB_INSET: i32 = 4;
 /// Boxed shelf list: one 2 px rounded outer outline (~15 radius), full-width
 /// 2 px internal rules edge-to-edge, no inter-row gaps. Row height keeps a
 /// 56 px touch floor; the box adds the outer border and separators.
@@ -45,8 +43,6 @@ pub const SHELF_PROGRESS_GAP: i32 = 8;
 pub const PULSE_STRIP_MIN_H: i32 = 56;
 pub const PULSE_STRIP_BORDER: i32 = 2;
 pub const PULSE_STRIP_PAD: i32 = 4;
-/// 20x26 flame glyph height; part of the value line's vertical budget.
-pub const PULSE_FLAME_H: i32 = 26;
 pub const PULSE_DIVIDER_W: i32 = 2;
 pub const PULSE_DIVIDER_INSET: i32 = 7;
 
@@ -111,68 +107,10 @@ impl Metrics {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RectI {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-}
-
-impl RectI {
-    pub fn new(x: i32, y: i32, w: i32, h: i32) -> RectI {
-        RectI { x, y, w, h }
-    }
-    pub fn right(&self) -> i32 {
-        self.x + self.w
-    }
-    pub fn bottom(&self) -> i32 {
-        self.y + self.h
-    }
-    pub fn empty(&self) -> bool {
-        self.w <= 0 || self.h <= 0
-    }
-}
-
-/// Shared status-strip rect for Home, Customize, Stats and the skeleton:
-/// native 22 px side inset, strip top at native `STATUS_TOP` in panel space.
-pub fn status_rect(screen_w: i32, inset_top: i32) -> RectI {
-    let screen_w = screen_w.max(0);
-    let inset = STATUS_INSET.min(screen_w / 2).max(0);
-    RectI::new(
-        inset,
-        (STATUS_TOP - inset_top.max(0)).max(0),
-        (screen_w - 2 * inset).max(0),
-        STATUS_HEIGHT,
-    )
-}
-
-/// Splits `area` into three contiguous equal columns at `w/3` and `2w/3`
-/// (integer remainder stays in later columns).
-pub fn three_zones(area: RectI) -> [RectI; 3] {
-    let x = area.x;
-    let y = area.y;
-    let w = area.w.max(0);
-    let h = area.h;
-    let b1 = x + w / 3;
-    let b2 = x + (w * 2) / 3;
-    [
-        RectI::new(x, y, (b1 - x).max(0), h),
-        RectI::new(b1, y, (b2 - b1).max(0), h),
-        RectI::new(b2, y, (x + w - b2).max(0), h),
-    ]
-}
-
-/// Segmented shelf-tab geometry: one 2 px outlined outer pill (`h=40`)
-/// inside the 56 px touch row, with three equal inner segments inset by
-/// 4 px for the active solid-black inner pill. Touch hit rects keep the full
-/// 56 px row height while preserving segment x spans.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ShelfTabsGeometry {
-    pub outer: RectI,
-    pub segments: [RectI; 3],
-    pub hits: [RectI; 3],
-}
+/// Segmented shelf-tab geometry re-exported from `dessen_ui::tabs`.
+pub type ShelfTabsGeometry = tabs::TabsGeometry<3>;
+/// Two-column Customize tab geometry re-exported from `dessen_ui::tabs`.
+pub type CustomizeTabsGeometry = tabs::TabsGeometry<2>;
 
 /// Minimum gap between a previous section and the next control's hit rect so
 /// no touch targets overlap even when the visual pill is aligned tightly.
@@ -183,76 +121,20 @@ const SECTION_HIT_GAP: i32 = 2;
 /// 56 px hit row). Lets Home align the visual hero→strip and strip→library
 /// gaps while keeping full 56 px non-overlapping hit rects.
 pub fn shelf_tabs_geometry_with_inset(row: RectI, top_inset: i32) -> ShelfTabsGeometry {
-    let max_top = (row.h - SHELF_TAB_PILL_H).max(0);
-    let top_inset = top_inset.clamp(0, max_top);
-    let outer = RectI::new(
-        row.x,
-        row.y + top_inset.min(row.h),
-        row.w,
-        SHELF_TAB_PILL_H.min(row.h),
-    );
-    let inner = RectI::new(
-        outer.x + SHELF_TAB_INSET,
-        outer.y + SHELF_TAB_INSET,
-        (outer.w - 2 * SHELF_TAB_INSET).max(0),
-        (outer.h - 2 * SHELF_TAB_INSET).max(0),
-    );
-    let segments = three_zones(inner);
-    let hits = [
-        RectI::new(segments[0].x, row.y, segments[0].w, row.h),
-        RectI::new(segments[1].x, row.y, segments[1].w, row.h),
-        RectI::new(segments[2].x, row.y, segments[2].w, row.h),
-    ];
-    ShelfTabsGeometry {
-        outer,
-        segments,
-        hits,
-    }
+    tabs::tabs_geometry_with_inset(row, top_inset)
 }
 
 /// Centred variant used by Preview/Customize-style rows: the 40 px visual
 /// pill is vertically centred in the 56 px row.
 pub fn shelf_tabs_geometry(row: RectI) -> ShelfTabsGeometry {
-    shelf_tabs_geometry_with_inset(row, (row.h - SHELF_TAB_PILL_H).max(0) / 2)
+    tabs::tabs_geometry(row)
 }
 
 /// Two-column segmented pill geometry for the Customize Modules / Shortcuts
 /// tabs: same visual 40 px outlined outer pill inside a 56 px touch row with
 /// 4 px inner inset segments and equal heights/widths.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CustomizeTabsGeometry {
-    pub outer: RectI,
-    pub segments: [RectI; 2],
-    pub hits: [RectI; 2],
-}
-
 pub fn customize_tabs_geometry(row: RectI) -> CustomizeTabsGeometry {
-    let outer = RectI::new(
-        row.x,
-        row.y + (row.h - SHELF_TAB_PILL_H).max(0) / 2,
-        row.w,
-        SHELF_TAB_PILL_H.min(row.h),
-    );
-    let inner = RectI::new(
-        outer.x + SHELF_TAB_INSET,
-        outer.y + SHELF_TAB_INSET,
-        (outer.w - 2 * SHELF_TAB_INSET).max(0),
-        (outer.h - 2 * SHELF_TAB_INSET).max(0),
-    );
-    let mid = inner.x + inner.w / 2;
-    let segments = [
-        RectI::new(inner.x, inner.y, (mid - inner.x).max(0), inner.h),
-        RectI::new(mid, inner.y, (inner.x + inner.w - mid).max(0), inner.h),
-    ];
-    let hits = [
-        RectI::new(segments[0].x, row.y, segments[0].w, row.h),
-        RectI::new(segments[1].x, row.y, segments[1].w, row.h),
-    ];
-    CustomizeTabsGeometry {
-        outer,
-        segments,
-        hits,
-    }
+    tabs::tabs_geometry(row)
 }
 
 /// Unified reading-pulse geometry: three equal zones across the full outlined
@@ -738,6 +620,7 @@ pub fn scroll_to_show(row_top: i32, row_bottom: i32, viewport_h: i32, scroll: i3
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dessen_ui::tabs::INSET as SHELF_TAB_INSET;
 
     fn device_metrics() -> Metrics {
         // Real firmware UI_12/UI_10 advanceY (30 / 25 px), X4 Pro safe-area

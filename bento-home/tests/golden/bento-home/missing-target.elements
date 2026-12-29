@@ -1,9 +1,9 @@
+text 199,438 15x18 | #1
+text 234,496 15x18 | #2
 text 404,110 48x34 | 10%
 text 74,276 14x34 | 4
 text 201,276 77x34 | 45 min
 text 348,276 77x34 | 45 min
-text 199,438 41x18 | Book 1
-text 234,496 41x18 | Book 2
 text 54,554 74x18 | Emile Dufort
 text 35,703 73x18 | File Explorer
 text 260,631 72x18 | File Transfer
@@ -16,6 +16,7 @@ text 51,631 42x18 | Library
 text 54,438 51x18 | Mira Vell
 text 20,67 73x18 | Mon 24 Nov
 text 132,166 64x18 | Nell Okoro
+text 82,361 27x18 | New
 text 132,130 163x34 | Night Orchard
 text 54,520 224x34 | Notes from the Pier
 text 132,110 77x18 | Now reading
@@ -23,7 +24,6 @@ text 363,361 42x18 | Pinned
 text 162,703 44x18 | Plugins
 text 367,631 82x18 | Reading Stats
 text 219,361 41x18 | Recent
-text 49,361 93x18 | Recently Added
 text 54,496 71x18 | Rowan Hale
 text 70,310 45x18 | STREAK
 text 159,631 49x18 | Settings

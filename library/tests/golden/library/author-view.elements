@@ -1,15 +1,29 @@
-text 390,773 66x18 | 1/20 books
-text 305,78 79x34 | Author
-text 40,279 167x34 | Between Tides
-text 40,137 94x18 | DUFORT, EMILE
-text 40,341 171x34 | Driftwood Map
-text 40,237 86x18 | HALE, ROWAN
-text 40,179 221x34 | L'Eneide des Sables
-text 40,403 244x34 | Lantern Coast Stories
-text 58,16 79x34 | Library
-text 46,78 79x34 | Recent
-text 40,465 174x34 | The Far Beacon
-text 40,527 162x34 | The Glass Tide
-text 40,589 184x34 | The Salt Lantern
-text 40,651 122x34 | Tidewright
-text 194,78 48x34 | Title
+text 40,392 25x18 | #0.1
+text 40,664 15x18 | #1
+text 40,732 15x18 | #2
+text 40,596 15x18 | #3
+text 40,324 25x18 | #3.5
+text 40,528 15x18 | #4
+text 390,774 66x18 | 1/20 books
+text 358,113 42x18 | Author
+text 40,290 167x34 | Between Tides
+text 20,157 94x18 | DUFORT, EMILE
+text 40,358 171x34 | Driftwood Map
+text 40,224 74x18 | Emile Dufort
+text 20,257 86x18 | HALE, ROWAN
+text 40,190 221x34 | L'Eneide des Sables
+text 40,426 244x34 | Lantern Coast Stories
+text 58,45 79x34 | Library
+text 75,113 41x18 | Recent
+text 78,324 71x18 | Rowan Hale
+text 78,392 71x18 | Rowan Hale
+text 40,460 71x18 | Rowan Hale
+text 68,528 71x18 | Rowan Hale
+text 68,596 71x18 | Rowan Hale
+text 68,664 71x18 | Rowan Hale
+text 68,732 71x18 | Rowan Hale
+text 40,494 174x34 | The Far Beacon
+text 40,562 162x34 | The Glass Tide
+text 40,630 184x34 | The Salt Lantern
+text 40,698 122x34 | Tidewright
+text 227,113 25x18 | Title

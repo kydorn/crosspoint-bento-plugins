@@ -7,21 +7,21 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use xpui::{
-    BarButton, Hint, Input, Key, NavigationScreen, Popup, Screen, ShownPopup, Size, SwipeDir, View,
-    dismiss,
+    Input, Key, Popup, Renderer, Screen, ShownPopup, Size, SwipeDir, Theme, ThemeMetric, View,
+    dismiss, zstack,
 };
+
+use dessen_ui::header::header_layout_with_trailing;
+use dessen_ui::status::Status;
 
 use crate::catalog::{Book, SlotView, SortOrder};
 use crate::config::{self, Config, TAB_AUTHOR, TAB_COUNT, TAB_RECENT, TAB_SERIES, TAB_TITLE};
 use crate::device::{self, Catalog};
 use crate::pins;
-use crate::recents::{self, RecentEntry};
+use crate::recents::{self, ProgressMark, RecentEntry};
 use crate::sheet::{self, Action, Cover, SheetBook};
 use crate::text;
-use crate::views::{
-    Metrics, PageView, PickerView, Row, SheetData, SheetView, clear_glyph, refresh_glyph,
-    search_glyph,
-};
+use crate::views::{Metrics, PageView, PickerView, Row, SheetData, SheetView};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -95,6 +95,14 @@ struct PinBook {
     recent_percent: i32,
 }
 
+/// A firmware recent-store row plus the catalogue series index resolved once
+/// while loading (empty when the path is absent or has no series index).
+#[derive(Clone, Debug)]
+struct RecentPin {
+    entry: RecentEntry,
+    series_index: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SheetKind {
     Actions,
@@ -124,7 +132,11 @@ pub struct Library {
     message: Vec<String>,
     header_title: String,
     metrics: Metrics,
+    status: Status,
+    inset_top: i32,
+    hints_height: i32,
     content_height: i32,
+    content_width: i32,
     list_height: i32,
     order: SortOrder,
     /// Raw little-endian u16 permutation for the active sort order.
@@ -148,7 +160,7 @@ pub struct Library {
     /// Recently opened books from the firmware's store, newest read first,
     /// shown under `RECENTLY OPENED` on the unfiltered Recent shelf in both
     /// directions.
-    pinned: Vec<RecentEntry>,
+    pinned: Vec<RecentPin>,
     /// Plugin-owned PINNED section entries (paths persisted in `<app>/pins`).
     book_pins: Vec<PinBook>,
     /// Paths deleted by the plugin, persisted in `<app>/deleted` so stale
@@ -171,9 +183,16 @@ pub struct Library {
 impl Library {
     pub fn new() -> Library {
         let metrics = Metrics::measure();
-        let content = NavigationScreen::<Msg>::content_size();
-        let list_height =
-            (content.height - metrics.tab_h - metrics.list_gap - metrics.position_h).max(0);
+        let size = Renderer::screen_size();
+        let clock = device::load_clock();
+        let status = device::load_status(clock);
+        let inset_top = device::inset_top();
+        let hints_height = Theme::metric(ThemeMetric::ButtonHintsHeight);
+        let list_height = metrics.list_height(size.width, size.height, inset_top, hints_height);
+        let content_top =
+            header_layout_with_trailing(size.width, inset_top, 0, metrics.body_lh, 0).content_top;
+        let content_height = (size.height - hints_height.max(0) - content_top).max(0);
+        let content_width = (size.width - 2 * metrics.list_inset).max(0);
 
         let mut buf = [0u8; 64];
         let n = device::load_config(&mut buf);
@@ -192,7 +211,11 @@ impl Library {
             message: Vec::new(),
             header_title: String::from("Library"),
             metrics,
-            content_height: content.height,
+            status,
+            inset_top,
+            hints_height,
+            content_height,
+            content_width,
             list_height,
             order: SortOrder::for_tab(config.active, config.descending),
             order_perm: Vec::new(),
@@ -473,7 +496,7 @@ impl Library {
         if entries.is_empty() {
             return;
         }
-        let mut kept: Vec<RecentEntry> = Vec::new();
+        let mut kept: Vec<RecentPin> = Vec::new();
         if kept.try_reserve_exact(entries.len()).is_err() {
             return;
         }
@@ -483,7 +506,14 @@ impl Library {
                 .iter()
                 .any(|deleted| deleted == &entry.path)
             {
-                kept.push(entry);
+                let series_index = catalog
+                    .find_path(&entry.path)
+                    .map(|book| book.series_index)
+                    .unwrap_or_default();
+                kept.push(RecentPin {
+                    entry,
+                    series_index,
+                });
             }
         }
         self.pinned = kept;
@@ -554,8 +584,12 @@ impl Library {
         }
         for path in paths {
             let (recent_title, recent_author, recent_percent) =
-                match self.pinned.iter().find(|entry| entry.path == path) {
-                    Some(entry) => (entry.title.clone(), entry.author.clone(), entry.percent),
+                match self.pinned.iter().find(|pin| pin.entry.path == path) {
+                    Some(pin) => (
+                        pin.entry.title.clone(),
+                        pin.entry.author.clone(),
+                        pin.entry.percent,
+                    ),
                     None => (String::new(), String::new(), -1),
                 };
             let api = device::book_progress(path.as_bytes());
@@ -815,6 +849,7 @@ impl Library {
         }
         let metrics = self.metrics;
         let list_height = self.list_height;
+        let content_width = self.content_width;
         let tab = self.order.tab();
         let collapsed = self.config.collapsed;
         let query_empty = self.query.is_empty();
@@ -852,7 +887,8 @@ impl Library {
                     Some(book) => heading_text(tab, &book),
                     None => String::from("#"),
                 };
-                let h = metrics.row_h_single;
+                let title_wrap = metrics.title_wrap(&label, content_width, "", ProgressMark::None);
+                let h = metrics.row_height_for(title_wrap.lines, false);
                 let gap = if new_rows.is_empty() {
                     0
                 } else {
@@ -868,7 +904,10 @@ impl Library {
                     title: label,
                     subtitle: String::new(),
                     badge: String::new(),
+                    badge_mark: ProgressMark::None,
                     group: true,
+                    title_wrap,
+                    heading_wrap: None,
                 });
                 entry += 1;
             }
@@ -890,17 +929,23 @@ impl Library {
                         continue;
                     };
                     let title = pin.title.clone();
-                    let subtitle = pin.author.clone();
+                    let subtitle = text::series_subtitle(&pin.series_index, &pin.author);
                     let badge = recents::progress_badge(pin.percent).unwrap_or_default();
+                    let badge_mark = recents::progress_mark(pin.percent);
                     let heading = if entry == 0 {
                         Some(String::from("PINNED"))
                     } else {
                         None
                     };
-                    let row_h = metrics.row_height(&subtitle);
+                    let title_wrap = metrics.title_wrap(&title, content_width, &badge, badge_mark);
+                    let heading_wrap = heading
+                        .as_deref()
+                        .map(|label| metrics.heading_wrap(label, content_width));
+                    let row_h = metrics.row_height_for(title_wrap.lines, !subtitle.is_empty());
                     let block_h = row_h
                         + if heading.is_some() {
-                            metrics.heading_h + metrics.row_gap
+                            metrics.heading_height(heading_wrap.map(|wrap| wrap.lines).unwrap_or(1))
+                                + metrics.row_gap
                         } else {
                             0
                         };
@@ -919,7 +964,10 @@ impl Library {
                         title,
                         subtitle,
                         badge,
+                        badge_mark,
                         group: false,
+                        title_wrap,
+                        heading_wrap,
                     });
                     entry += 1;
                     continue;
@@ -929,22 +977,28 @@ impl Library {
                         entry += 1;
                         continue;
                     };
-                    let title = if pin.title.is_empty() {
-                        String::from(pin.path.rsplit('/').next().unwrap_or(""))
+                    let title = if pin.entry.title.is_empty() {
+                        String::from(pin.entry.path.rsplit('/').next().unwrap_or(""))
                     } else {
-                        pin.title.clone()
+                        pin.entry.title.clone()
                     };
-                    let subtitle = pin.author.clone();
-                    let badge = recents::progress_badge(pin.percent).unwrap_or_default();
+                    let subtitle = text::series_subtitle(&pin.series_index, &pin.entry.author);
+                    let badge = recents::progress_badge(pin.entry.percent).unwrap_or_default();
+                    let badge_mark = recents::progress_mark(pin.entry.percent);
                     let heading = if entry == manual_count {
                         Some(String::from("RECENTLY OPENED"))
                     } else {
                         None
                     };
-                    let row_h = metrics.row_height(&subtitle);
+                    let title_wrap = metrics.title_wrap(&title, content_width, &badge, badge_mark);
+                    let heading_wrap = heading
+                        .as_deref()
+                        .map(|label| metrics.heading_wrap(label, content_width));
+                    let row_h = metrics.row_height_for(title_wrap.lines, !subtitle.is_empty());
                     let block_h = row_h
                         + if heading.is_some() {
-                            metrics.heading_h + metrics.row_gap
+                            metrics.heading_height(heading_wrap.map(|wrap| wrap.lines).unwrap_or(1))
+                                + metrics.row_gap
                         } else {
                             0
                         };
@@ -963,7 +1017,10 @@ impl Library {
                         title,
                         subtitle,
                         badge,
+                        badge_mark,
                         group: false,
+                        title_wrap,
+                        heading_wrap,
                     });
                     entry += 1;
                     continue;
@@ -977,14 +1034,13 @@ impl Library {
                     continue;
                 };
                 let title = String::from(book.display_title());
-                let (subtitle, key, heading) = match tab {
+                let subtitle = text::series_subtitle(&book.series_index, &book.author);
+                let (key, heading) = match tab {
                     TAB_AUTHOR => (
-                        String::new(),
                         group_key(tab, &book),
                         text::heading_upper(&text::author_heading(&book.author)),
                     ),
                     TAB_SERIES => (
-                        text::series_subtitle(&book.series_index, &book.author),
                         group_key(tab, &book),
                         text::heading_upper(&text::series_heading(&book.series)),
                     ),
@@ -996,9 +1052,9 @@ impl Library {
                             }
                             _ => String::new(),
                         };
-                        (book.author.clone(), key, heading)
+                        (key, heading)
                     }
-                    _ => (book.author.clone(), GroupKey::Initial(0), String::new()),
+                    _ => (GroupKey::Initial(0), String::new()),
                 };
                 let starts = grouped && prev_key.as_ref() != Some(&key);
                 let heading = if starts {
@@ -1008,10 +1064,17 @@ impl Library {
                 } else {
                     None
                 };
-                let row_h = metrics.row_height(&subtitle);
+                let badge = String::new();
+                let title_wrap =
+                    metrics.title_wrap(&title, content_width, &badge, ProgressMark::None);
+                let heading_wrap = heading
+                    .as_deref()
+                    .map(|label| metrics.heading_wrap(label, content_width));
+                let row_h = metrics.row_height_for(title_wrap.lines, !subtitle.is_empty());
                 let block_h = row_h
                     + if heading.is_some() {
-                        metrics.heading_h + metrics.row_gap
+                        metrics.heading_height(heading_wrap.map(|wrap| wrap.lines).unwrap_or(1))
+                            + metrics.row_gap
                     } else {
                         0
                     };
@@ -1029,8 +1092,11 @@ impl Library {
                     heading,
                     title,
                     subtitle,
-                    badge: String::new(),
+                    badge,
+                    badge_mark: ProgressMark::None,
                     group: false,
+                    title_wrap,
+                    heading_wrap,
                 });
                 if grouped {
                     prev_key = Some(key);
@@ -1204,8 +1270,8 @@ impl Library {
     fn recent_percent_for_path(&self, path: &str) -> i32 {
         self.pinned
             .iter()
-            .find(|entry| entry.path == path)
-            .map(|entry| entry.percent)
+            .find(|pin| pin.entry.path == path)
+            .map(|pin| pin.entry.percent)
             .unwrap_or(-1)
     }
 
@@ -1231,7 +1297,7 @@ impl Library {
             return Some(index);
         }
         if recent > 0
-            && let Some(index) = self.pinned.iter().position(|entry| entry.path == path)
+            && let Some(index) = self.pinned.iter().position(|pin| pin.entry.path == path)
         {
             return Some(manual + index);
         }
@@ -1287,26 +1353,26 @@ impl Library {
             let found = self
                 .catalog
                 .as_ref()
-                .and_then(|catalog| catalog.find_path(&pin.path));
+                .and_then(|catalog| catalog.find_path(&pin.entry.path));
             if let Some(book) = found {
                 let mut sheet_book = self.sheet_book_from_catalog(book);
-                sheet_book.recent_percent = pin.percent;
+                sheet_book.recent_percent = pin.entry.percent;
                 return Some(sheet_book);
             }
-            let path = pin.path.clone();
-            let title = if pin.title.is_empty() {
+            let path = pin.entry.path.clone();
+            let title = if pin.entry.title.is_empty() {
                 String::from(path.rsplit('/').next().unwrap_or(""))
             } else {
-                pin.title.clone()
+                pin.entry.title.clone()
             };
             return Some(SheetBook {
                 path,
                 title,
-                author: pin.author.clone(),
+                author: pin.entry.author.clone(),
                 series: String::new(),
                 series_index: String::new(),
                 in_catalogue: false,
-                recent_percent: pin.percent,
+                recent_percent: pin.entry.percent,
             });
         }
         let row_pos = self.row_pos_for_entry(entry)?;
@@ -1552,7 +1618,7 @@ impl Library {
             self.book_pins.retain(|pin| pin.path != path);
             let _ = self.save_book_pins();
         }
-        self.pinned.retain(|entry| entry.path != path);
+        self.pinned.retain(|pin| pin.entry.path != path);
         self.sheet = None;
         self.entered_from_overview = false;
         self.overview_group = 0;
@@ -2042,12 +2108,14 @@ impl Screen for Library {
 
     fn body(&self) -> impl View<Msg> {
         let show_tabs = self.problem.is_empty() && self.catalog.is_some() && !self.catalog_pending;
-        let show_refresh = self.catalog.is_some() && !self.catalog_pending;
+        let searching = !self.query.is_empty();
+        let show_refresh = self.catalog.is_some() && !self.catalog_pending && !searching;
         let show_search = show_tabs
             && self
                 .catalog
                 .as_ref()
                 .is_some_and(|catalog| catalog.book_count() > 0);
+        let show_gear = show_tabs;
         let (tabs, tab_count) = self.visible_tabs();
         let message: Option<&[String]> = if !self.problem.is_empty() {
             Some(self.problem.as_slice())
@@ -2061,8 +2129,25 @@ impl Screen for Library {
         } else {
             &[]
         };
+        let clear_shown = show_tabs && searching;
+        let confirm_hint = if self.picker_open {
+            "Toggle"
+        } else if self.sheet.is_some() || self.focus_tabs || self.config.collapsed {
+            "Select"
+        } else {
+            "Open"
+        };
         let page = PageView {
             metrics: self.metrics,
+            status: &self.status,
+            inset_top: self.inset_top,
+            hints_height: self.hints_height,
+            title: self.header_title.as_str(),
+            show_refresh,
+            show_search,
+            show_clear: clear_shown,
+            show_gear,
+            hint: confirm_hint,
             tabs,
             tab_count: if show_tabs { tab_count } else { 0 },
             active_tab: self.config.active,
@@ -2081,43 +2166,23 @@ impl Screen for Library {
             message,
             measured: Size::ZERO,
         };
-        let clear_shown = show_tabs && !self.query.is_empty();
-        let confirm_hint = if self.picker_open {
-            "Toggle"
-        } else if self.sheet.is_some() || self.focus_tabs || self.config.collapsed {
-            "Select"
-        } else {
-            "Open"
-        };
-        let picker = PickerView::new(self.picker_mask, self.disabled_mask(), self.picker_cursor);
-        let sheet_view = SheetView::new(self.sheet.as_ref().map(|sheet| SheetData {
-            book: &sheet.book,
-            percent: sheet.percent,
-            pinned: sheet.pinned,
-            confirm: sheet.kind == SheetKind::Confirm,
-            cursor: sheet.cursor,
-            cover: sheet.cover.as_ref(),
-            cover_tried: sheet.cover_tried,
-            cover_height: sheet.cover_height,
-            error: sheet.error.as_deref(),
-        }));
-        NavigationScreen::new(page)
-            .title(self.header_title.as_str())
-            .back_button(true)
-            .bar_rule(false)
-            .toolbar([
-                BarButton::new(refresh_glyph, "Refresh", Msg::Refresh).shown(show_refresh),
-                BarButton::new(search_glyph, "Search", Msg::Search).shown(show_search),
-                BarButton::new(clear_glyph, "Clear", Msg::Clear).shown(clear_shown),
-            ])
-            .button_hints(
-                Hint::Standard,
-                Hint::text(confirm_hint),
-                Hint::Standard,
-                Hint::Standard,
-            )
-            .cover_if(self.picker_open, picker)
-            .cover_if(self.sheet.is_some(), sheet_view)
+        let picker = self
+            .picker_open
+            .then(|| PickerView::new(self.picker_mask, self.disabled_mask(), self.picker_cursor));
+        let sheet_view = self.sheet.as_ref().map(|sheet| {
+            SheetView::new(Some(SheetData {
+                book: &sheet.book,
+                percent: sheet.percent,
+                pinned: sheet.pinned,
+                confirm: sheet.kind == SheetKind::Confirm,
+                cursor: sheet.cursor,
+                cover: sheet.cover.as_ref(),
+                cover_tried: sheet.cover_tried,
+                cover_height: sheet.cover_height,
+                error: sheet.error.as_deref(),
+            }))
+        });
+        zstack![page, picker, sheet_view]
     }
 
     fn update(&mut self, message: Msg) {

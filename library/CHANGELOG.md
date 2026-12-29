@@ -2,6 +2,55 @@
 
 ## 0.5.0
 
+- **Consistent row subtitles + checkmark read marks:** every Library book row
+  (Recent sections, Title/Author/Series, search, manually pinned rows and
+  `RECENTLY OPENED`) now uses `series_subtitle`: `#N · Author` when a series
+  index is known, author only otherwise. `RECENTLY OPENED` entries resolve
+  their series index from the loaded catalogue by path when present, pinned
+  catalogue entries use their stored index, and Author rows keep subtitles
+  under author headings. Finished books draw the shared compact 12 px vector
+  checkmark in Library row badges and the action-sheet progress instead of
+  `Read` text (percentages stay `N%`; inspect descriptions still report
+  `Read`). Shared APIs: `dessen_data::library::ProgressMark`/`progress_mark`
+  (`progress_badge` strings preserved) and `dessen_ui::glyph`
+  `CHECKMARK_W`/`CHECKMARK_H = 12`/`draw_checkmark`. Goldens/screenshots
+  updated (QA recapturing captures); 162 walk runs / 106 golden screens and 29
+  host unit tests pass. Measured asks 348,736 B / code 170,232 B (budget slack
+  256 B), heap peak 141,768 B / stack peak 6,668 B; `APP_MEM=360448` leaves
+  1,712 B, and `heap!(163,840)` / `stack!(8192)` are ~15.6% / ~22.9% above the
+  peaks.
+- **Visual polish (headings, 2-line wrap, title-bar toolbar):** expanded
+  section headings are now quiet hairline captions (small bold uppercase label
+  at the left content margin + 1 px rule to the right margin, up to 2 lines)
+  and collapsed group rows are plain selectable rows (solid black RoundedRaff
+  card when selected), removing the outlined heading chips. Book titles,
+  collapsed group rows and section labels wrap onto up to two lines via the new
+  `text::wrap_two_lines` helper, with an ellipsis only when overflowing line 2.
+  The Settings gear moved from the tab row to the title bar as a bare shared
+  32 px gear (no circle; keyboard focus draws a solid black rounded-square
+  card). Visible tabs 1..=4 now span the full content width with no gear slot
+  (56 px row / 40 px pill / 4 px inset). The title-bar toolbar shows at most
+  three 56 px icons: Refresh/Search/Gear at rest, Search/Clear/Gear while
+  searching (Refresh hidden while the query is non-empty), Refresh/Gear with
+  no books, Refresh only on scan error; Refresh is a vector circular arrow,
+  Search a ring+handle and Clear an X. Goldens/screenshots refreshed for the
+  polish; Clear search scenario taps moved to `t376,55`; 162 walk runs (156
+  scenario walks, 106 golden screens) and 29 host unit tests pass. Measured
+  asks 348,736 B / code 170,232 B (budget slack 256 B), heap peak 141,768 B /
+  stack peak 6,668 B; `APP_MEM=360448` leaves 1,712 B, and the declared
+  `heap!(163,840)` / `stack!(8192)` sit ~15.6% / ~22.9% above the peaks.
+- **Shared data + shared UI visual consistency:** adopted repo-root
+  `dessen-data` for CAT3 catalogue slots/meta/hash, recents/pins parsers,
+  `push_u32` and byte-guard fixtures (CAT3 stays byte-for-byte compatible) and
+  `dessen-ui` for the shared top status strip (clock + native battery), Bento-
+  style back/title/rule header, segmented pill tabs with sort-direction marker
+  and glyph helpers (final title-bar gear/toolbar layout in the polish entry
+  above). Rows use 4 px gaps to preserve coverage. Goldens/screenshots changed
+  intentionally for the new chrome; 162 walk runs and 106 golden screens pass,
+  with 29 host unit tests. Measured asks 348,736 B / code 170,232 B, heap peak
+  141,768 B / stack peak 6,668 B (`heap!(163,840)`, `stack!(8192)`,
+  `APP_MEM=360448`). Source builds use the sibling `../crates/*` path deps
+  (require repo checkout; built card folder stays self-contained).
 - **New app icon:** three books with one leaning against the middle book,
   drawn as bold monochrome line art for e-ink (no badge or circle).
 

@@ -19,3 +19,4 @@ doctest = false
 
 [dependencies]
 dessen-data.workspace = true
+dessen-ui.workspace = true

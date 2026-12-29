@@ -1251,6 +1251,7 @@ mod tests {
         assert_eq!(extract_epub_metadata(&Slice(&cut)), Err(()));
     }
 
+    #[allow(clippy::type_complexity)]
     fn zip_epub(opf: &[u8], deflate: bool) -> Vec<u8> {
         let container: &[u8] =
             b"<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>";

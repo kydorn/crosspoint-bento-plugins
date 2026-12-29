@@ -3,9 +3,14 @@
 # holds its release build to its memory budget), runs every walk in
 # tests/*.scenarios, holds the app to its memory budget in Cargo.toml
 # (dsn check --budget), and uploads the diff images as `screen-diffs` when a
-# screen fails. `lint`: formatting, clippy on the shipped and the test build,
-# and the unit tests, with the toolchain rust-toolchain.toml names (rustup
-# installs it).
+# screen fails. Source builds read the repo-root shared crates
+# (`crates/dessen-data`, `crates/dessen-ui`), so the checkout is the full
+# repo; built card folders under build/plugin/<app>/ stay self-contained.
+# `lint`: formatting, clippy on the shipped and the test build, and the unit
+# tests, with the toolchain rust-toolchain.toml names (rustup installs it).
+# `shared-crates`: the standalone host-testable crates at the repo root, each
+# run with its own folder as cwd so its .cargo/config.toml (host-tuple) and
+# rust-toolchain.toml apply.
 name: test
 
 on:
@@ -44,18 +49,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo fmt --check
-      - run: cargo clippy --release -- -D warnings
-      - run: cargo clippy --release --features inspect -- -D warnings
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --release --locked -- -D warnings
+      - run: cargo clippy --release --locked --features inspect -- -D warnings
+      - run: cargo clippy --all-targets --locked -- -D warnings
         working-directory: ${{ matrix.app }}/tests/unit
-      - run: cargo test
+      - run: cargo test --locked
         working-directory: ${{ matrix.app }}/tests/unit
+
+  shared-crates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [dessen-data, dessen-ui]
+    defaults:
+      run:
+        working-directory: crates/${{ matrix.crate }}
+    steps:
+      - uses: actions/checkout@v4
       - run: cargo fmt --check
-        working-directory: bento-home/crates/dessen-data
-        if: matrix.app == 'bento-home'
-      - run: cargo clippy --all-targets -- -D warnings
-        working-directory: bento-home/crates/dessen-data
-        if: matrix.app == 'bento-home'
-      - run: cargo test
-        working-directory: bento-home/crates/dessen-data
-        if: matrix.app == 'bento-home'
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --locked --features inspect -- -D warnings
+        if: matrix.crate == 'dessen-ui'
+      - run: cargo test --locked

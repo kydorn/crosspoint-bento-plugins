@@ -6,7 +6,7 @@
 
 use alloc::string::String;
 
-use crate::json::{JsonError, Parser, SliceRead};
+use dessen_data::json::stream::{JsonError, Parser, SliceRead};
 
 pub struct Device {
     pub id: &'static str,
@@ -338,21 +338,4 @@ pub fn dest_path(dir: &str, filename: &str) -> String {
     path
 }
 
-pub fn push_u32(out: &mut String, value: u32) {
-    let divisors: [u32; 9] = [
-        100_000_000,
-        10_000_000,
-        1_000_000,
-        100_000,
-        10_000,
-        1_000,
-        100,
-        10,
-        1,
-    ];
-    for divisor in divisors {
-        if divisor == 1 || value >= divisor {
-            out.push((b'0' + ((value / divisor) % 10) as u8) as char);
-        }
-    }
-}
+pub use dessen_data::fmt::push_u32;

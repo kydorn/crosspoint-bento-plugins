@@ -1,11 +1,11 @@
+text 271,166 15x18 | #1
+text 199,438 15x18 | #1
+text 234,554 15x18 | #2
+text 173,496 15x18 | #3
 text 404,110 48x34 | 37%
 text 74,276 14x34 | 4
 text 201,276 77x34 | 45 min
 text 348,276 77x34 | 45 min
-text 271,166 41x18 | Book 1
-text 199,438 41x18 | Book 1
-text 234,554 41x18 | Book 2
-text 173,496 41x18 | Book 3
 text 204,631 72x18 | File Transfer
 text 118,438 68x18 | Glasshouse
 text 54,404 235x34 | Glasshouse Morning
@@ -15,11 +15,11 @@ text 54,520 244x34 | Lantern Coast Stories
 text 54,438 51x18 | Mira Vell
 text 54,496 51x18 | Mira Vell
 text 20,67 73x18 | Mon 24 Nov
+text 82,361 27x18 | New
 text 132,110 77x18 | Now reading
 text 363,361 42x18 | Pinned
 text 368,631 44x18 | Plugins
 text 219,361 41x18 | Recent
-text 49,361 93x18 | Recently Added
 text 132,166 71x18 | Rowan Hale
 text 54,554 71x18 | Rowan Hale
 text 70,310 45x18 | STREAK

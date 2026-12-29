@@ -21,21 +21,23 @@ bench = false
 # Test builds only (`dsn test`): every XPUI component reports what it is to
 # the screen tests (dsn_describe), so the scenarios' checks can name it.
 # Shipped builds leave it off and carry none of it.
-inspect = ["xpui/inspect", "xpui-dessen/inspect"]
+inspect = ["xpui/inspect", "xpui-dessen/inspect", "dessen-ui/inspect"]
 
 [dependencies]
 dessen-data.workspace = true
+dessen-ui.workspace = true
 xpui.workspace = true
 xpui-dessen.workspace = true
 
-# The app, its pure-data crate and its host unit tests: one Cargo.lock.
+# The app and its host unit tests: one Cargo.lock.
 [workspace]
 resolver = "3"
-members = [".", "tests/unit", "crates/dessen-data"]
+members = [".", "tests/unit"]
 default-members = ["."]
 
 [workspace.dependencies]
-dessen-data = { path = "crates/dessen-data" }
+dessen-data = { path = "../crates/dessen-data" }
+dessen-ui = { path = "../crates/dessen-ui" }
 xpui = { git = "https://github.com/XPUI-Framework/xpui-framework", branch = "main", features = ["engine"] }
 xpui-dessen = { git = "https://github.com/XPUI-Framework/xpui-backends", branch = "main" }
 

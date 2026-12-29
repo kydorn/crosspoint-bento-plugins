@@ -1,28 +1,34 @@
-text 58,16 81x34 | "coast"
-text 397,773 59x18 | 1/7 books
-text 310,78 79x34 | Author
-text 40,582 167x34 | Between Tides
+text 58,45 81x34 | "coast"
+text 40,532 25x18 | #0.1
+text 40,260 15x18 | #1
+text 40,192 15x18 | #2
+text 40,328 15x18 | #3
+text 40,600 25x18 | #3.5
+text 40,396 15x18 | #4
+text 397,774 59x18 | 1/7 books
+text 363,113 42x18 | Author
+text 40,566 167x34 | Between Tides
 text 202,551 75x34 | Cancel
 text 202,489 75x34 | Delete
-text 40,508 171x34 | Driftwood Map
+text 40,498 171x34 | Driftwood Map
 text 156,261 102x18 | Lantern Coast #2
-text 40,434 244x34 | Lantern Coast Stories
+text 40,430 244x34 | Lantern Coast Stories
 text 64,264 54x18 | No cover
 text 222,427 36x34 | Pin
 text 211,365 57x34 | Read
-text 41,78 79x34 | Recent
-text 40,172 71x18 | Rowan Hale
+text 70,113 41x18 | Recent
+text 68,192 71x18 | Rowan Hale
 text 156,241 71x18 | Rowan Hale
-text 40,246 71x18 | Rowan Hale
-text 40,320 71x18 | Rowan Hale
-text 40,394 71x18 | Rowan Hale
-text 40,468 71x18 | Rowan Hale
-text 40,542 71x18 | Rowan Hale
-text 40,616 71x18 | Rowan Hale
-text 40,360 174x34 | The Far Beacon
-text 40,286 162x34 | The Glass Tide
-text 40,212 184x34 | The Salt Lantern
-text 40,138 122x34 | Tidewright
+text 68,260 71x18 | Rowan Hale
+text 68,328 71x18 | Rowan Hale
+text 68,396 71x18 | Rowan Hale
+text 40,464 71x18 | Rowan Hale
+text 78,532 71x18 | Rowan Hale
+text 78,600 71x18 | Rowan Hale
+text 40,362 174x34 | The Far Beacon
+text 40,294 162x34 | The Glass Tide
+text 40,226 184x34 | The Salt Lantern
+text 40,158 122x34 | Tidewright
 text 156,205 122x34 | Tidewright
-text 194,78 48x34 | Title
+text 227,113 25x18 | Title
 text 156,281 45x18 | Unread

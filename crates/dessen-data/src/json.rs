@@ -6,6 +6,8 @@
 
 use alloc::string::String;
 
+pub mod stream;
+
 const MAX_DEPTH: u8 = 12;
 
 /// One top-level field of a JSON object.
@@ -291,16 +293,17 @@ fn parse_number(bytes: &[u8], pos: &mut usize) -> Option<Field<'static>> {
         &bytes[start..*pos]
     };
     for &digit in digits {
-        let Some(next) = value
-            .checked_mul(10)
-            .and_then(|v| v.checked_add(i64::from(digit - b'0')))
-        else {
+        let digit = i64::from(digit - b'0');
+        let Some(next) = value.checked_mul(10).and_then(|v| {
+            if negative {
+                v.checked_sub(digit)
+            } else {
+                v.checked_add(digit)
+            }
+        }) else {
             return Some(Field::Other);
         };
         value = next;
-    }
-    if negative {
-        value = -value;
     }
     Some(Field::Int(value))
 }
@@ -418,17 +421,10 @@ fn hex4(raw: &[u8], at: &mut usize) -> Option<u16> {
 }
 
 /// Parses a raw JSON array body (`[...]` interior) of strings only, handing
-/// each decoded string (clamped to 64 bytes) to `visit`. Returns false when
-/// the body is malformed or holds a non-string element.
-pub fn parse_string_array(raw: &[u8], visit: &mut impl FnMut(&str)) -> bool {
-    parse_string_array_bounded(raw, usize::MAX, &mut |token| {
-        visit(token);
-        true
-    })
-}
-
-/// Bounded variant: rejects (false) once more than `max_tokens` elements have
-/// been seen or when `visit` returns false, without collecting the array.
+/// each decoded string (clamped to 64 bytes) to `visit`. Rejects (false) once
+/// more than `max_tokens` elements have been seen or when `visit` returns
+/// false, without collecting the array; malformed bodies or non-string
+/// elements also return false.
 pub fn parse_string_array_bounded(
     raw: &[u8],
     max_tokens: usize,
@@ -484,7 +480,10 @@ mod tests {
             ("doc", Field::Str(raw)) => assert!(decode_string(raw, &mut doc, 64)),
             ("start", Field::Int(value)) => start = value,
             ("arr", Field::Array(raw)) => {
-                assert!(parse_string_array(raw, &mut |_| arr_count += 1));
+                assert!(parse_string_array_bounded(raw, 8, &mut |_| {
+                    arr_count += 1;
+                    true
+                }));
             }
             _ => {}
         });
@@ -539,5 +538,96 @@ mod tests {
         let mut clamped = String::new();
         assert!(decode_string(b"abcdef", &mut clamped, 3));
         assert_eq!(clamped, "abc");
+    }
+
+    #[test]
+    fn integer_bounds_including_i64_min_and_overflow() {
+        fn int_of(text: &[u8]) -> Option<Field<'_>> {
+            let mut got = None;
+            assert!(parse_object(text, &mut |key, field| {
+                if key == "n" {
+                    got = Some(field);
+                }
+            }));
+            got
+        }
+        let Some(Field::Int(min)) = int_of(br#"{"n":-9223372036854775808}"#) else {
+            panic!("i64::MIN should parse as Int");
+        };
+        assert_eq!(min, i64::MIN);
+        let Some(Field::Int(max)) = int_of(br#"{"n":9223372036854775807}"#) else {
+            panic!("i64::MAX should parse as Int");
+        };
+        assert_eq!(max, i64::MAX);
+        assert!(matches!(
+            int_of(br#"{"n":9223372036854775808}"#),
+            Some(Field::Other)
+        ));
+        assert!(matches!(
+            int_of(br#"{"n":-9223372036854775809}"#),
+            Some(Field::Other)
+        ));
+        let Some(Field::Int(neg_zero)) = int_of(br#"{"n":-0}"#) else {
+            panic!("-0 should parse as Int(0)");
+        };
+        assert_eq!(neg_zero, 0);
+    }
+
+    #[test]
+    fn rejects_nesting_past_max_depth() {
+        for depth in 1..=u8::MAX {
+            let mut text = String::from(r#"{"a":"#);
+            for _ in 0..depth {
+                text.push_str(r#"{"b":"#);
+            }
+            text.push('1');
+            for _ in 0..=depth {
+                text.push('}');
+            }
+            let ok = parse_object(text.as_bytes(), &mut |_, _| {});
+            assert_eq!(ok, depth < MAX_DEPTH, "depth {depth}");
+            if depth >= MAX_DEPTH {
+                break;
+            }
+        }
+        // Array nesting uses the same depth cap.
+        for depth in 1..=MAX_DEPTH {
+            let mut text = String::from(r#"{"a":"#);
+            for _ in 0..depth {
+                text.push('[');
+            }
+            text.push('1');
+            for _ in 0..depth {
+                text.push(']');
+            }
+            text.push('}');
+            let ok = parse_object(text.as_bytes(), &mut |_, _| {});
+            assert_eq!(
+                ok,
+                usize::from(depth) < usize::from(MAX_DEPTH),
+                "arrays {depth}"
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_string_array_rejects_over_cap_and_visitor_stop() {
+        let raw = br#""a","b","c""#;
+        let mut seen = 0usize;
+        assert!(parse_string_array_bounded(raw, 3, &mut |_| {
+            seen += 1;
+            true
+        }));
+        assert_eq!(seen, 3);
+        let mut capped = 0usize;
+        assert!(!parse_string_array_bounded(raw, 2, &mut |_| {
+            capped += 1;
+            true
+        }));
+        assert_eq!(capped, 2);
+        assert!(!parse_string_array_bounded(raw, 3, &mut |_| false));
+        assert!(!parse_string_array_bounded(br#""a",1"#, 4, &mut |_| true));
+        assert!(!parse_string_array_bounded(br#""a""#, 0, &mut |_| true));
+        assert!(parse_string_array_bounded(b"  ", 0, &mut |_| true));
     }
 }

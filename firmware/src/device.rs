@@ -3,12 +3,16 @@
 //! call lives here; the pure modules stay testable on the computer.
 
 use xpui_dessen::system::{
-    DSN_ERR_TOO_BIG, dsn_backlight, dsn_backlight_get, dsn_device, dsn_fetch_to_sd, dsn_fs_app_dir,
-    dsn_fs_list, dsn_fs_read_at, dsn_fs_write, dsn_text_input, dsn_wifi_connect,
+    DSN_ERR_TOO_BIG, DSN_PWR_CHARGING, DSN_PWR_FULL, dsn_backlight, dsn_backlight_get, dsn_battery,
+    dsn_clock, dsn_device, dsn_fetch_to_sd, dsn_fs_app_dir, dsn_fs_list, dsn_fs_read_at,
+    dsn_fs_write, dsn_text_input, dsn_wifi_connect,
 };
 
+use dessen_data::json::stream::ReadAt;
+use dessen_ui::status::Status;
+use dessen_ui::text::Clock;
+
 use crate::config::Hardware;
-use crate::json::ReadAt;
 
 const CONFIG_NAME: &[u8] = b"/config.json";
 const CACHE_NAME: &[u8] = b"/cache-meta.json";
@@ -122,6 +126,33 @@ fn frontlight_channels() -> Option<bool> {
     let dual = dsn_backlight_get() >= 256;
     let _ = dsn_backlight(-1, warm);
     Some(dual)
+}
+
+/// Reads the device clock once at screen creation for the shared status line.
+pub fn load_clock() -> Option<Clock> {
+    let mut bytes = [0u8; 8];
+    let ok = dsn_clock(&mut bytes) >= 0;
+    Clock::from_bytes(&bytes, ok)
+}
+
+/// Builds the shared status line from the device clock and battery.
+pub fn load_status(clock: Option<Clock>) -> Status {
+    let raw = dsn_battery();
+    let power = if raw >= 0 { (raw >> 8) & 0xff } else { 0 };
+    let charging = power == DSN_PWR_CHARGING || power == DSN_PWR_FULL;
+    Status::from_device(clock, raw, charging)
+}
+
+/// Top bezel inset of the app's safe area, so the shared status strip lands
+/// on the native header row on a real device.
+pub fn inset_top() -> i32 {
+    let mut info = [0u8; 24];
+    let filled = dsn_device(&mut info) as usize;
+    if filled >= 10 {
+        i32::from(u16::from_le_bytes([info[8], info[9]]))
+    } else {
+        0
+    }
 }
 
 /// Reads the device facts used for automatic model detection.

@@ -1,7 +1,8 @@
-text 58,16 102x34 | "lantern"
-text 397,773 59x18 | 9/9 books
-text 310,78 79x34 | Author
-text 40,138 167x34 | Between Tides
-text 41,78 79x34 | Recent
-text 40,172 71x18 | Rowan Hale
-text 194,78 48x34 | Title
+text 58,45 102x34 | "lantern"
+text 40,192 25x18 | #3.5
+text 397,774 59x18 | 9/9 books
+text 363,113 42x18 | Author
+text 40,158 167x34 | Between Tides
+text 70,113 41x18 | Recent
+text 78,192 71x18 | Rowan Hale
+text 227,113 25x18 | Title

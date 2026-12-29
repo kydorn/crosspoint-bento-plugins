@@ -16,10 +16,20 @@ use crate::device::Cover;
 use crate::entries::{Entry, Glyph};
 use crate::layout::{
     self, COVER_FRAME, HERO_COVER_W, HomeLayout, HomeSpec, MODULE_BOOK, MODULE_LIBRARY,
-    MODULE_STATS, Metrics, RectI,
+    MODULE_STATS, Metrics,
 };
 use crate::stats_view::StatsState;
 use crate::text;
+use crate::text::OptionalCountLeft as _;
+use dessen_data::library::{ProgressMark, progress_mark};
+use dessen_ui::geometry::{RectI, inset_rect, rect, rect_i};
+use dessen_ui::glyph::{
+    BuiltinGlyph, CHECKMARK_H, CHECKMARK_W, FLAME_H, FLAME_W, bg_for, chevron_right, chevron_up,
+    draw_back_arrow, draw_book_glyph, draw_builtin, draw_centered, draw_centered_padded,
+    draw_centered_x, draw_checkmark, draw_dash, draw_flame, draw_text, draw_text_raw, lock_glyph,
+    outline_rounded, pencil_glyph, sliders_glyph,
+};
+use dessen_ui::tabs::draw_tabs;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -66,112 +76,13 @@ pub enum Msg {
     Swipe(i32),
 }
 
-pub const TABS: [&str; 3] = ["Recently Added", "Recent", "Pinned"];
+pub const TABS: [&str; 3] = ["New", "Recent", "Pinned"];
 pub const MODULE_LABELS: [&str; 3] = ["Current book", "Reading stats strip", "Built-in library"];
 pub const MODULE_HINTS: [&str; 3] = [
     "Now reading tile and cover",
     "Streak, today and this week",
-    "Recently Added, Recent and Pinned",
+    "New, Recent and Pinned",
 ];
-
-pub fn rect(r: RectI) -> Rect {
-    Rect::new(r.x, r.y, r.w.max(0), r.h.max(0))
-}
-
-fn rect_i(x: i32, y: i32, w: i32, h: i32) -> RectI {
-    RectI::new(x, y, w, h)
-}
-
-fn inset_rect(r: RectI, dx: i32, dy: i32) -> RectI {
-    RectI::new(
-        r.x + dx,
-        r.y + dy,
-        (r.w - 2 * dx).max(0),
-        (r.h - 2 * dy).max(0),
-    )
-}
-
-fn draw_text(x: i32, y: i32, text: &str, font: Font, max_w: i32, ink: Ink) {
-    if text.is_empty() || max_w <= 0 || y < 0 {
-        return;
-    }
-    Renderer::draw_truncated(Point::new(x, y), text, font, max_w, ink);
-}
-
-/// Draws text already known to fit its box without a second host measure.
-fn draw_text_raw(x: i32, y: i32, text: &str, font: Font, ink: Ink) {
-    if text.is_empty() || y < 0 {
-        return;
-    }
-    Renderer::draw_text_ink(Point::new(x, y), text, font.id(), font.style(), ink);
-}
-
-fn bg_for(ink: Ink) -> Ink {
-    if ink == Ink::Black {
-        Ink::White
-    } else {
-        Ink::Black
-    }
-}
-
-/// Rounded outline drawn as two solid fills (outer ink ring, inner paper or
-/// card fill) instead of row-by-row stroke spans: two host calls instead of
-/// dozens on a 2 px rounded outline.
-fn outline_rounded(area: RectI, radius: i32, width: i32, outline: Ink, inside: Ink) {
-    if area.w <= 0 || area.h <= 0 || width <= 0 {
-        return;
-    }
-    Renderer::fill_shape(rect(area), Shape::Rounded(radius.max(0)), outline);
-    if area.w > 2 * width && area.h > 2 * width {
-        Renderer::fill_shape(
-            rect(inset_rect(area, width, width)),
-            Shape::Rounded((radius - width).max(0)),
-            inside,
-        );
-    }
-}
-
-fn draw_centered_padded(area: RectI, text: &str, font: Font, ink: Ink, side_pad: i32) {
-    let room = (area.w - 2 * side_pad).max(0);
-    if text.is_empty() || room <= 0 || area.h <= 0 {
-        return;
-    }
-    let natural = font.text_width(text);
-    let width = natural.min(room);
-    let x = area.x + (area.w - width) / 2;
-    let y = area.y + (area.h - font.line_height()).max(0) / 2;
-    if natural <= room {
-        draw_text_raw(x, y, text, font, ink);
-    } else {
-        draw_text(x, y, text, font, room, ink);
-    }
-}
-
-fn draw_centered_x(
-    origin_x: i32,
-    width: i32,
-    y: i32,
-    text: &str,
-    font: Font,
-    max_w: i32,
-    ink: Ink,
-) {
-    if text.is_empty() || max_w <= 0 || y < 0 || width <= 0 {
-        return;
-    }
-    let natural = font.text_width(text);
-    let drawn_w = natural.min(max_w);
-    let x = origin_x + (width - drawn_w) / 2;
-    if natural <= max_w {
-        draw_text_raw(x, y, text, font, ink);
-    } else {
-        draw_text(x, y, text, font, max_w, ink);
-    }
-}
-
-fn draw_centered(area: RectI, text: &str, font: Font, ink: Ink) {
-    draw_centered_padded(area, text, font, ink, 4);
-}
 
 /// Chooses the full label when it fits, otherwise a short clear built-in
 /// label (and regular weight if the bold one is still too wide). The full
@@ -193,41 +104,6 @@ fn fitted_label(label: &str, bold: Font, room: i32) -> (&str, Font) {
     // Never fall back to regular/medium weight: draw_truncated keeps the bold
     // face and appends an ellipsis within the available room.
     (label, bold)
-}
-
-/// Stats/Preview/Customize leading back arrow: three 3 px strokes, drawn in
-/// `ink` (white when inverted on a focused black target).
-fn draw_back_arrow(square: RectI, ink: Ink) {
-    let edge = square.w.min(square.h);
-    if edge < 8 {
-        return;
-    }
-    let width = ((edge + 4) / 9).max(if edge >= 12 { 3 } else { 2 });
-    let shaft = edge * 3 / 4;
-    let head = shaft / 2;
-    let inset = (edge - shaft) / 2 + width / 2;
-    let tip = Point::new(square.x + inset, square.y + edge / 2);
-    let tail = Point::new(tip.x + shaft - width / 2, tip.y);
-    Renderer::draw_thick_line(tip, tail, width, ink);
-    Renderer::draw_thick_line(tip, Point::new(tip.x + head, tip.y - head), width, ink);
-    Renderer::draw_thick_line(tip, Point::new(tip.x + head, tip.y + head), width, ink);
-}
-
-/// Compact 24 px pencil/edit glyph centred in a 56x56 Customize action.
-fn pencil_glyph(area: RectI, ink: Ink) {
-    let x = area.x + (area.w - 24) / 2;
-    let y = area.y + (area.h - 24) / 2;
-    // Diagonal pencil body, eraser end and tip in crisp solid strokes.
-    Renderer::draw_thick_line(Point::new(x + 7, y + 18), Point::new(x + 18, y + 7), 3, ink);
-    Renderer::draw_thick_line(Point::new(x + 5, y + 20), Point::new(x + 7, y + 18), 3, ink);
-    Renderer::draw_thick_line(Point::new(x + 4, y + 21), Point::new(x + 6, y + 21), 2, ink);
-    Renderer::draw_thick_line(Point::new(x + 16, y + 4), Point::new(x + 20, y + 8), 3, ink);
-    Renderer::draw_thick_line(
-        Point::new(x + 10, y + 14),
-        Point::new(x + 15, y + 9),
-        1,
-        ink,
-    );
 }
 
 /// Draws `left`, a small vector dot, then `right`, truncating cleanly inside
@@ -274,9 +150,9 @@ fn draw_meta_segment(x: i32, y: i32, width: i32, text: &str, font: Font, ink: In
     }
 }
 
-/// Draws one right-hand meta segment (`Series` or `Series · Book N`) with a
+/// Draws one right-hand meta segment (`Series` or `Series · #N`) with a
 /// drawn vector dot for any internal separator so golden fonts never render
-/// a missing-glyph box; keeps the compact `Book N` suffix when it fits.
+/// a missing-glyph box; keeps the compact `#N` suffix when it fits.
 fn draw_meta_right(x: i32, y: i32, width: i32, right: &str, font: Font, ink: Ink) {
     let (first, second) = split_meta_right(right);
     if second.is_empty() {
@@ -336,47 +212,6 @@ fn draw_meta_line(x: i32, y: i32, width: i32, left: &str, right: &str, font: Fon
     let right_x = dot_x + dot_side + 4;
     let remaining = (x + width - right_x).max(0);
     draw_meta_right(right_x, y, remaining, right, font, ink);
-}
-
-/// 20x26 1-bit flame glyph for the unified reading-pulse strip: 0 = ink,
-/// 1 = paper, 3 bytes per row (24-bit padded). Flame is slightly taller than
-/// the body-font numeral ink so it never looks dwarfed.
-const FLAME_W: i32 = 20;
-const FLAME_H: i32 = crate::layout::PULSE_FLAME_H;
-const FLAME_ICON: [u8; 78] = [
-    0xff, 0x9f, 0xff, 0xff, 0x1f, 0xff, 0xff, 0x0f, 0xff, 0xfe, 0x0f, 0xff, 0xfc, 0x07, 0xff, 0xf8,
-    0x03, 0xff, 0xf8, 0x01, 0xff, 0xf0, 0x00, 0xff, 0xe0, 0x00, 0xff, 0xe0, 0x00, 0x7f, 0xc0, 0x00,
-    0x7f, 0xc0, 0x40, 0x3f, 0xc0, 0x60, 0x3f, 0x80, 0x60, 0x3f, 0x80, 0xe0, 0x1f, 0x80, 0xe0, 0x1f,
-    0x80, 0xf0, 0x1f, 0x80, 0xf0, 0x1f, 0x80, 0xf0, 0x3f, 0x80, 0xf0, 0x3f, 0xc0, 0xe0, 0x3f, 0xc0,
-    0xe0, 0x3f, 0xc0, 0x60, 0x7f, 0xe0, 0x40, 0xff, 0xf8, 0x01, 0xff, 0xfe, 0x07, 0xff,
-];
-
-fn draw_flame(x: i32, y: i32, ink: Ink) {
-    if ink != Ink::White {
-        Renderer::draw_image(Point::new(x, y), &FLAME_ICON, Size::new(FLAME_W, FLAME_H));
-        return;
-    }
-    for row in 0..FLAME_H as usize {
-        let bits = &FLAME_ICON[row * 3..row * 3 + 3];
-        let is_ink = |col: usize| ((bits[col / 8] >> (7 - (col % 8))) & 1) == 0;
-        let mut col = 0usize;
-        while col < FLAME_W as usize {
-            while col < FLAME_W as usize && !is_ink(col) {
-                col += 1;
-            }
-            let start = col;
-            while col < FLAME_W as usize && is_ink(col) {
-                col += 1;
-            }
-            if col > start {
-                Renderer::fill_shape(
-                    Rect::new(x + start as i32, y + row as i32, (col - start) as i32, 1),
-                    Shape::Rect,
-                    Ink::White,
-                );
-            }
-        }
-    }
 }
 
 fn centered_room(zone: RectI, max_room: i32) -> RectI {
@@ -515,18 +350,6 @@ fn pulse_description(state: &StatsState, out: &mut text::Buf<256>) {
     }
 }
 
-fn draw_dash(area: RectI, ink: Ink) {
-    let width = 20.min((area.w - 4).max(6));
-    let cx = area.x + area.w / 2;
-    let cy = area.y + area.h / 2;
-    Renderer::draw_thick_line(
-        Point::new(cx - width / 2, cy),
-        Point::new(cx + width / 2, cy),
-        3,
-        ink,
-    );
-}
-
 fn progress_bar(area: RectI, percent: i32, ink: Ink) {
     if area.w <= 0 || area.h <= 0 {
         return;
@@ -542,258 +365,17 @@ fn progress_bar(area: RectI, percent: i32, ink: Ink) {
     }
 }
 
-fn chevron_up(rect: RectI, ink: Ink, down: bool) {
-    let cx = rect.x + rect.w / 2;
-    let cy = rect.y + rect.h / 2;
-    let half = (rect.w.min(rect.h) / 5).max(4);
-    if down {
-        Renderer::draw_thick_line(
-            Point::new(cx - half, cy - half / 2),
-            Point::new(cx, cy + half / 2),
-            3,
-            ink,
-        );
-        Renderer::draw_thick_line(
-            Point::new(cx, cy + half / 2),
-            Point::new(cx + half, cy - half / 2),
-            3,
-            ink,
-        );
-    } else {
-        Renderer::draw_thick_line(
-            Point::new(cx - half, cy + half / 2),
-            Point::new(cx, cy - half / 2),
-            3,
-            ink,
-        );
-        Renderer::draw_thick_line(
-            Point::new(cx, cy - half / 2),
-            Point::new(cx + half, cy + half / 2),
-            3,
-            ink,
-        );
-    }
-}
-
-fn chevron_right(rect: RectI, ink: Ink) {
-    let cx = rect.x + rect.w / 2;
-    let cy = rect.y + rect.h / 2;
-    let half = (rect.w.min(rect.h) / 5).max(4);
-    Renderer::draw_thick_line(
-        Point::new(cx - half / 2, cy - half),
-        Point::new(cx + half / 2, cy),
-        3,
-        ink,
-    );
-    Renderer::draw_thick_line(
-        Point::new(cx + half / 2, cy),
-        Point::new(cx - half / 2, cy + half),
-        3,
-        ink,
-    );
-}
-
-/// 32x32 firmware settings gear bitmap (CrossPoint `icon_settings_32`,
-/// lucide settings; same constant as `library/src/views.rs`).
-/// 0 = ink, 1 = paper; 4 bytes per row.
-const SETTINGS_ICON: [u8; 128] = [
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xf8, 0x1f, 0xff, 0xff, 0xf0, 0x0f, 0xff,
-    0xff, 0xf1, 0x8f, 0xff, 0xff, 0xf3, 0xcf, 0xff, 0xff, 0xe3, 0xc7, 0xff, 0xf0, 0x03, 0xc0, 0x0f,
-    0xf0, 0x07, 0xe0, 0x0f, 0xe3, 0x9f, 0xf9, 0xc7, 0xe7, 0xff, 0xff, 0xe7, 0xe7, 0xf8, 0x1f, 0xe7,
-    0xe3, 0xf0, 0x0f, 0xc7, 0xf1, 0xe1, 0x87, 0x8f, 0xf8, 0xe3, 0xc7, 0x1f, 0xf8, 0xe7, 0xe7, 0x1f,
-    0xf8, 0xe7, 0xe7, 0x1f, 0xf8, 0xe3, 0xc7, 0x1f, 0xf1, 0xe1, 0x87, 0x8f, 0xe3, 0xf0, 0x0f, 0xc7,
-    0xe7, 0xf8, 0x1f, 0xe7, 0xe7, 0xff, 0xff, 0xe7, 0xe3, 0x9f, 0xf9, 0xc7, 0xf0, 0x07, 0xe0, 0x0f,
-    0xf0, 0x03, 0xc0, 0x1f, 0xff, 0xe3, 0xc7, 0xff, 0xff, 0xf3, 0xcf, 0xff, 0xff, 0xf1, 0x8f, 0xff,
-    0xff, 0xf0, 0x0f, 0xff, 0xff, 0xf8, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-];
-
-/// Draws the native settings gear at `(x, y)`: `Renderer::draw_image` paints
-/// its mask bit-0 ink in black only, so a focused tile's white ink is drawn as
-/// the same bitmap's ink runs in white 1 px fills.
-fn draw_settings_gear(x: i32, y: i32, ink: Ink) {
-    if ink != Ink::White {
-        Renderer::draw_image(Point::new(x, y), &SETTINGS_ICON, Size::new(32, 32));
-        return;
-    }
-    for row in 0..32 {
-        let bits = &SETTINGS_ICON[row * 4..row * 4 + 4];
-        let is_ink = |col: usize| ((bits[col / 8] >> (7 - (col % 8))) & 1) == 0;
-        let mut col = 0usize;
-        while col < 32 {
-            while col < 32 && !is_ink(col) {
-                col += 1;
-            }
-            let start = col;
-            while col < 32 && is_ink(col) {
-                col += 1;
-            }
-            if col > start {
-                Renderer::fill_shape(
-                    Rect::new(x + start as i32, y + row as i32, (col - start) as i32, 1),
-                    Shape::Rect,
-                    Ink::White,
-                );
-            }
-        }
-    }
-}
-
 pub fn draw_glyph(glyph: Glyph, area: RectI, ink: Ink) {
-    let cx = area.x + area.w / 2;
-    let cy = area.y + area.h / 2;
-    let s = area.w.min(area.h).clamp(12, 32);
-    let h = s / 2;
-    match glyph {
-        Glyph::Settings => {
-            // Canonical CrossPoint firmware settings gear (`icon_settings_32`,
-            // lucide settings), copied from the Library plugin; 32x32 at the
-            // deck's icon box, inverted by run for a solid-black focused tile.
-            draw_settings_gear(cx - 16, cy - 16, ink);
-        }
-        Glyph::Transfer => {
-            Renderer::draw_thick_line(
-                Point::new(cx - h / 2, cy - h),
-                Point::new(cx - h / 2, cy + h),
-                2,
-                ink,
-            );
-            Renderer::fill_triangle(
-                Point::new(cx - h / 2 - 4, cy - h + 4),
-                Point::new(cx - h / 2 + 4, cy - h + 4),
-                Point::new(cx - h / 2, cy - h - 2),
-                ink,
-            );
-            Renderer::draw_thick_line(
-                Point::new(cx + h / 2, cy - h),
-                Point::new(cx + h / 2, cy + h),
-                2,
-                ink,
-            );
-            Renderer::fill_triangle(
-                Point::new(cx + h / 2 - 4, cy + h - 4),
-                Point::new(cx + h / 2 + 4, cy + h - 4),
-                Point::new(cx + h / 2, cy + h + 2),
-                ink,
-            );
-        }
-        Glyph::Explorer => {
-            outline_rounded(rect_i(cx - h, cy - h + 3, s, s - 6), 3, 2, ink, bg_for(ink));
-            Renderer::draw_thick_line(
-                Point::new(cx - h + 2, cy - h + 3),
-                Point::new(cx - h + s / 2 - 1, cy - h + 3),
-                2,
-                ink,
-            );
-            Renderer::draw_thick_line(
-                Point::new(cx - h + s / 2 - 1, cy - h + 3),
-                Point::new(cx - h + s / 2 + 2, cy - h + 6),
-                2,
-                ink,
-            );
-            Renderer::draw_thick_line(
-                Point::new(cx - h + s / 2 + 2, cy - h + 6),
-                Point::new(cx + h, cy - h + 6),
-                2,
-                ink,
-            );
-        }
-        Glyph::Plugins => {
-            let cell = (s - 4) / 2;
-            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                outline_rounded(
-                    rect_i(
-                        cx - h + dx * (cell + 2),
-                        cy - h + dy * (cell + 2),
-                        cell,
-                        cell,
-                    ),
-                    3,
-                    2,
-                    ink,
-                    bg_for(ink),
-                );
-            }
-        }
-        Glyph::Library => {
-            outline_rounded(rect_i(cx - h + 2, cy - h, s - 4, s), 2, 2, ink, bg_for(ink));
-            Renderer::draw_thick_line(
-                Point::new(cx - h + 2 + s / 4, cy - h),
-                Point::new(cx - h + 2 + s / 4, cy + h),
-                2,
-                ink,
-            );
-            Renderer::draw_thick_line(
-                Point::new(cx - h + 2 + s / 2, cy - h + s / 3),
-                Point::new(cx + h - 5, cy - h + s / 3),
-                2,
-                ink,
-            );
-        }
-        Glyph::Stats => {
-            let base = cy + h;
-            let bar_w = (s / 4).max(4);
-            for (i, height) in [s / 2, s * 3 / 4, s].into_iter().enumerate() {
-                let x = cx - h + i as i32 * (bar_w + 2);
-                Renderer::fill_shape(
-                    Rect::new(x, base - height, bar_w, height),
-                    Shape::Rounded(1),
-                    ink,
-                );
-            }
-        }
-        Glyph::Plugin => {
-            outline_rounded(
-                rect_i(cx - h + 2, cy - h + 2, s - 4, s - 4),
-                4,
-                2,
-                ink,
-                bg_for(ink),
-            );
-            Renderer::fill_shape(Rect::new(cx - 3, cy - 3, 6, 6), Shape::Circle, ink);
-        }
-    }
-}
-
-fn sliders_glyph(area: RectI, ink: Ink) {
-    let x0 = area.x + 14;
-    let x1 = area.x + area.w - 14;
-    let cy = area.y + area.h / 2;
-    for (i, offset) in [-10i32, 0, 10].into_iter().enumerate() {
-        let y = cy + offset;
-        Renderer::draw_thick_line(Point::new(x0, y), Point::new(x1, y), 2, ink);
-        let knob_x = if i == 0 {
-            x0 + (x1 - x0) / 4
-        } else if i == 1 {
-            x0 + (x1 - x0) * 3 / 4
-        } else {
-            x0 + (x1 - x0) / 2
-        };
-        Renderer::fill_shape(Rect::new(knob_x - 3, y - 3, 6, 6), Shape::Circle, ink);
-    }
-}
-
-fn lock_glyph(area: RectI, ink: Ink) {
-    let cx = area.x + area.w / 2;
-    let cy = area.y + area.h / 2;
-    Renderer::fill_shape(Rect::new(cx - 6, cy - 1, 12, 9), Shape::Rounded(2), ink);
-    Renderer::draw_thick_line(
-        Point::new(cx - 4, cy - 1),
-        Point::new(cx - 4, cy - 5),
-        2,
-        ink,
-    );
-    Renderer::draw_thick_line(
-        Point::new(cx + 4, cy - 1),
-        Point::new(cx + 4, cy - 5),
-        2,
-        ink,
-    );
-    Renderer::draw_thick_line(
-        Point::new(cx - 4, cy - 5),
-        Point::new(cx + 4, cy - 5),
-        2,
-        ink,
-    );
+    let shared = match glyph {
+        Glyph::Settings => BuiltinGlyph::Settings,
+        Glyph::Transfer => BuiltinGlyph::Transfer,
+        Glyph::Explorer => BuiltinGlyph::Explorer,
+        Glyph::Plugins => BuiltinGlyph::Plugins,
+        Glyph::Library => BuiltinGlyph::Library,
+        Glyph::Stats => BuiltinGlyph::Stats,
+        Glyph::Plugin => BuiltinGlyph::Plugin,
+    };
+    draw_builtin(shared, area, ink);
 }
 
 fn check_mark(box_rect: RectI, ink: Ink) {
@@ -971,29 +553,6 @@ fn draw_cover_slot(inner: RectI, cover: Option<&Cover>, _tried: bool, on_dark: b
             Point::new(cx + w / 4, cy + h / 4),
             2,
             Ink::Black,
-        );
-    }
-}
-
-/// Small 1-bit closed-book glyph for shelf rows: 2 px rounded cover outline
-/// with a spine line and a short page line, inverting cleanly on black.
-fn draw_book_glyph(area: RectI, ink: Ink) {
-    if area.w <= 2 || area.h <= 4 {
-        return;
-    }
-    let body = RectI::new(area.x + 1, area.y, area.w - 2, area.h);
-    outline_rounded(body, 3, 2, ink, bg_for(ink));
-    Renderer::fill_shape(
-        Rect::new(body.x + 5, body.y + 3, 2, (body.h - 6).max(0)),
-        Shape::Rounded(1),
-        ink,
-    );
-    let line_w = (body.w - 12).clamp(0, 5);
-    if line_w > 0 {
-        Renderer::fill_shape(
-            Rect::new(body.x + 9, body.y + 6, line_w, 2),
-            Shape::Rounded(1),
-            ink,
         );
     }
 }
@@ -1243,7 +802,12 @@ impl Node<Msg> for HomeView<'_> {
                 let mut pct_buf = text::Buf::<24>::new();
                 pct_buf.progress(book.percent);
                 let pct = pct_buf.as_str();
-                let pct_w = body_bold.text_width(pct).min(text_w);
+                let mark = progress_mark(book.percent);
+                let pct_w = if mark == ProgressMark::Read {
+                    CHECKMARK_W.min(text_w)
+                } else {
+                    body_bold.text_width(pct).min(text_w)
+                };
                 let pct_area = rect_i(
                     hero.right() - layout.hero_pad - pct_w,
                     top_y,
@@ -1252,6 +816,16 @@ impl Node<Msg> for HomeView<'_> {
                 );
                 if book.percent < 0 {
                     draw_dash(pct_area, Ink::White);
+                } else if mark == ProgressMark::Read {
+                    draw_checkmark(
+                        rect_i(
+                            pct_area.x,
+                            top_y + (body_bold.line_height() - CHECKMARK_H).max(0) / 2,
+                            pct_w,
+                            CHECKMARK_H,
+                        ),
+                        Ink::White,
+                    );
                 } else {
                     draw_text(pct_area.x, top_y, pct, body_bold, pct_w, Ink::White);
                 }
@@ -1342,25 +916,22 @@ impl Node<Msg> for HomeView<'_> {
             let tabs = layout::shelf_tabs_geometry_with_inset(layout.tabs, layout.tabs_top_inset);
             // Radius 18/14 keeps the pill look while staying just below the
             // capsule heuristic (the real 56 px hit rects are declared below).
-            outline_rounded(tabs.outer, 18, 2, Ink::Black, Ink::White);
             let tab_font = small.bold();
-            for (i, seg) in tabs.segments.iter().enumerate() {
-                let active = self.shelf_tab == i as u8;
-                let focused = self.focus == Some(Focus::ShelfTab(i as u8));
-                let (label, label_font) = fitted_label(TABS[i], tab_font, (seg.w - 8).max(0));
-                if active {
-                    Renderer::fill_shape(rect(*seg), Shape::Rounded(14), Ink::Black);
-                    if focused {
-                        outline_rounded(inset_rect(*seg, 3, 3), 11, 2, Ink::White, Ink::Black);
-                    }
-                    draw_centered(*seg, label, label_font, Ink::White);
-                } else {
-                    if focused {
-                        outline_rounded(inset_rect(*seg, 2, 2), 12, 2, Ink::Black, Ink::White);
-                    }
-                    draw_centered(*seg, label, label_font, Ink::Black);
-                }
-            }
+            let labels: [&str; 3] = core::array::from_fn(|i| {
+                let seg = tabs.segments[i];
+                fitted_label(TABS[i], tab_font, (seg.w - 8).max(0)).0
+            });
+            let focused = match self.focus {
+                Some(Focus::ShelfTab(i)) => Some(usize::from(i)),
+                _ => None,
+            };
+            draw_tabs(
+                &tabs,
+                &labels,
+                tab_font,
+                usize::from(self.shelf_tab),
+                focused,
+            );
             xpui::describe!(
                 "tabs",
                 rect(layout.tabs),
@@ -1445,11 +1016,13 @@ impl Node<Msg> for HomeView<'_> {
                     draw_book_glyph(glyph_area, ink);
                     xpui::describe!("image", rect(glyph_area), "Book", "state" => "glyph");
                     let progress_font = body_bold;
-                    let has_progress = !row.badge.is_empty();
-                    let progress_natural = if has_progress {
-                        progress_font.text_width(&row.badge)
-                    } else {
+                    let has_progress = row.mark != ProgressMark::None;
+                    let progress_natural = if !has_progress {
                         0
+                    } else if row.mark == ProgressMark::Read {
+                        CHECKMARK_W
+                    } else {
+                        progress_font.text_width(&row.badge)
                     };
                     let progress_w = progress_natural.min((row_rect.w / 3).max(0));
                     let (text_x, title_w, subtitle_w, progress_x) =
@@ -1479,8 +1052,19 @@ impl Node<Msg> for HomeView<'_> {
                     }
                     if has_progress && progress_w > 0 {
                         // Plain right-floating progress on the title line, no
-                        // border/pill/padding/background.
-                        if progress_natural <= progress_w {
+                        // border/pill/padding/background; finished books use
+                        // the compact vector checkmark instead of "Read".
+                        if row.mark == ProgressMark::Read {
+                            draw_checkmark(
+                                rect_i(
+                                    progress_x,
+                                    y_title + (body_bold.line_height() - CHECKMARK_H).max(0) / 2,
+                                    progress_w,
+                                    CHECKMARK_H,
+                                ),
+                                ink,
+                            );
+                        } else if progress_natural <= progress_w {
                             draw_text_raw(progress_x, y_title, &row.badge, progress_font, ink);
                         } else {
                             draw_text(
@@ -2191,25 +1775,18 @@ impl Node<Msg> for CustomizeView<'_> {
             "focus" => if done_focused { "yes" } else { "no" }
         );
 
-        outline_rounded(layout.tab_pill, 18, 2, Ink::Black, Ink::White);
         let tab_font = Font::ui_small().bold();
-        for (i, seg) in layout.tab_segments.iter().enumerate() {
-            let label = if i == 0 { "Modules" } else { "Shortcuts" };
-            let active = self.tab == i as u8;
-            let focused = self.focus == Some(Focus::CustomizeTab(i as u8));
-            if active {
-                Renderer::fill_shape(rect(*seg), Shape::Rounded(14), Ink::Black);
-                if focused {
-                    outline_rounded(inset_rect(*seg, 3, 3), 11, 2, Ink::White, Ink::Black);
-                }
-                draw_centered(*seg, label, tab_font, Ink::White);
-            } else {
-                if focused {
-                    outline_rounded(inset_rect(*seg, 2, 2), 12, 2, Ink::Black, Ink::White);
-                }
-                draw_centered(*seg, label, tab_font, Ink::Black);
-            }
-        }
+        let labels = ["Modules", "Shortcuts"];
+        let focused = match self.focus {
+            Some(Focus::CustomizeTab(i)) => Some(usize::from(i)),
+            _ => None,
+        };
+        let geo = dessen_ui::tabs::TabsGeometry {
+            outer: layout.tab_pill,
+            segments: layout.tab_segments,
+            hits: layout.tab_rects,
+        };
+        draw_tabs(&geo, &labels, tab_font, usize::from(self.tab), focused);
         xpui::describe!(
             "tabs",
             rect(layout.tabs),
@@ -2554,29 +2131,36 @@ impl<'a> PreviewView<'a> {
         let mut pct_buf = text::Buf::<24>::new();
         pct_buf.progress(book.percent);
         let pct = pct_buf.as_str();
-        let pct_w = body_bold.text_width(pct).min(text_w / 2);
+        let mark = progress_mark(book.percent);
+        let pct_w = if mark == ProgressMark::Read {
+            CHECKMARK_W.min(text_w / 2)
+        } else {
+            body_bold.text_width(pct).min(text_w / 2)
+        };
+        let pct_area = rect_i(
+            slot.right() - 12 - pct_w,
+            top_y,
+            pct_w,
+            body_bold.line_height(),
+        );
         if book.percent < 0 {
-            draw_dash(
+            draw_dash(pct_area, Ink::White);
+        } else if mark == ProgressMark::Read {
+            draw_checkmark(
                 rect_i(
-                    slot.right() - 12 - pct_w,
-                    top_y,
+                    pct_area.x,
+                    top_y + (body_bold.line_height() - CHECKMARK_H).max(0) / 2,
                     pct_w,
-                    body_bold.line_height(),
+                    CHECKMARK_H,
                 ),
                 Ink::White,
             );
         } else {
-            draw_text(
-                slot.right() - 12 - pct_w,
-                top_y,
-                pct,
-                body_bold,
-                pct_w,
-                Ink::White,
-            );
+            draw_text(pct_area.x, top_y, pct, body_bold, pct_w, Ink::White);
         }
         let title_y = top_y + small.line_height() + 2;
-        draw_text(text_x, title_y, &book.title, body_bold, text_w, Ink::White);
+        let title_w = (text_w - pct_w - 8).max(0);
+        draw_text(text_x, title_y, &book.title, body_bold, title_w, Ink::White);
         let meta_y = title_y + body_bold.line_height() + 2;
         if !book.author.is_empty() || !book.series.is_empty() {
             draw_meta_line(
@@ -2644,17 +2228,17 @@ impl<'a> PreviewView<'a> {
             56,
         );
         let tabs = layout::shelf_tabs_geometry(tabs_deck);
-        outline_rounded(tabs.outer, 18, 2, Ink::Black, Ink::White);
-        for (i, seg) in tabs.segments.iter().enumerate() {
-            let active = self.shelf_tab == i as u8;
-            let (label, font) = fitted_label(TABS[i], small_bold, (seg.w - 8).max(0));
-            if active {
-                Renderer::fill_shape(rect(*seg), Shape::Rounded(14), Ink::Black);
-                draw_centered(*seg, label, font, Ink::White);
-            } else {
-                draw_centered(*seg, label, font, Ink::Black);
-            }
-        }
+        let labels: [&str; 3] = core::array::from_fn(|i| {
+            let seg = tabs.segments[i];
+            fitted_label(TABS[i], small_bold, (seg.w - 8).max(0)).0
+        });
+        draw_tabs(
+            &tabs,
+            &labels,
+            small_bold,
+            usize::from(self.shelf_tab),
+            None,
+        );
     }
 
     fn draw_shortcuts(&self, layout: &PreviewLayout) {

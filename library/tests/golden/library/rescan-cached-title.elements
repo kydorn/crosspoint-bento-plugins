@@ -1,14 +1,14 @@
-text 397,773 59x18 | 1/3 books
-text 40,137 8x18 | A
-text 40,176 129x34 | Alpha Book
-text 310,78 79x34 | Author
-text 40,210 70x18 | Author One
-text 40,322 70x18 | Author Two
-text 40,434 70x18 | Author Two
-text 40,249 8x18 | B
-text 40,288 117x34 | Beta Book
-text 40,361 9x18 | G
-text 40,400 152x34 | Gamma Book
-text 58,16 79x34 | Library
-text 46,78 79x34 | Recent
-text 189,78 48x34 | Title
+text 397,774 59x18 | 1/3 books
+text 20,157 8x18 | A
+text 40,190 129x34 | Alpha Book
+text 363,113 42x18 | Author
+text 40,224 70x18 | Author One
+text 40,324 70x18 | Author Two
+text 40,424 70x18 | Author Two
+text 20,257 8x18 | B
+text 40,290 117x34 | Beta Book
+text 20,357 9x18 | G
+text 40,390 152x34 | Gamma Book
+text 58,45 79x34 | Library
+text 75,113 41x18 | Recent
+text 222,113 25x18 | Title

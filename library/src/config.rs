@@ -183,21 +183,4 @@ pub fn push_u8(out: &mut String, value: u8) {
     push_u32(out, u32::from(value));
 }
 
-pub fn push_u32(out: &mut String, value: u32) {
-    let divisors: [u32; 9] = [
-        100_000_000,
-        10_000_000,
-        1_000_000,
-        100_000,
-        10_000,
-        1_000,
-        100,
-        10,
-        1,
-    ];
-    for divisor in divisors {
-        if divisor == 1 || value >= divisor {
-            out.push((b'0' + ((value / divisor) % 10) as u8) as char);
-        }
-    }
-}
+pub use dessen_data::library::push_u32;

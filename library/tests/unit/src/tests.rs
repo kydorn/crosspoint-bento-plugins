@@ -1,5 +1,6 @@
 use alloc::vec::Vec;
 
+use crate::catalog;
 use crate::config::*;
 use crate::pins;
 use crate::recents;
@@ -281,6 +282,12 @@ fn recent_progress_badges_parse_signed_percent_and_keep_only_1_to_100() {
     assert_eq!(recents::progress_badge(-1), None);
     assert_eq!(recents::progress_badge(0), None);
     assert_eq!(recents::progress_badge(101), None);
+    assert_eq!(recents::progress_mark(-1), recents::ProgressMark::None);
+    assert_eq!(recents::progress_mark(0), recents::ProgressMark::None);
+    assert_eq!(recents::progress_mark(1), recents::ProgressMark::Percent);
+    assert_eq!(recents::progress_mark(99), recents::ProgressMark::Percent);
+    assert_eq!(recents::progress_mark(100), recents::ProgressMark::Read);
+    assert_eq!(recents::progress_mark(101), recents::ProgressMark::None);
 }
 
 #[test]
@@ -427,4 +434,112 @@ fn pins_parse_encode_toggle_and_limit() {
         huge.push_str(&alloc::format!("/b{i}.epub\n"));
     }
     assert_eq!(pins::parse(huge.as_bytes()).len(), pins::MAX_PINS);
+}
+
+#[test]
+fn wrapping_fits_one_two_and_overflowing_lines() {
+    // Monospace metric: 10 px per character.
+    let measure = |text: &str| text.chars().count() as i32 * 10;
+
+    let one = wrap_two_lines("Short title", 200, measure);
+    assert_eq!(one.lines, 1);
+    assert_eq!(one.first("Short title"), "Short title");
+    assert_eq!(one.second("Short title"), "");
+    assert!(!one.truncated);
+
+    let two_text = "Return of the Runebound Prophet";
+    let two = wrap_two_lines(two_text, 200, measure);
+    assert_eq!(two.lines, 2);
+    assert_eq!(two.first(two_text), "Return of the");
+    assert_eq!(two.second(two_text), "Runebound Prophet");
+    assert!(!two.truncated);
+
+    let long_text = "The Remarkably Long Chronicle of Lanterns and Tides";
+    let crew = wrap_two_lines(long_text, 200, measure);
+    assert_eq!(crew.lines, 2);
+    assert_eq!(crew.first(long_text), "The Remarkably Long");
+    assert_eq!(crew.second(long_text), "Chronicle of");
+    assert!(crew.truncated);
+
+    let word = "ABCDEFGHIJKLMNOPQRSTUVWXY";
+    let split = wrap_two_lines(word, 100, measure);
+    assert_eq!(split.lines, 2);
+    assert_eq!(split.first(word), "ABCDEFGHIJ");
+    assert_eq!(split.second(word), "KLMNOPQR");
+    assert!(split.truncated);
+
+    let fitting_word = "ABCDEFGHIJKLMNOPQRST";
+    let full = wrap_two_lines(fitting_word, 100, measure);
+    assert_eq!(full.lines, 2);
+    assert_eq!(full.first(fitting_word), "ABCDEFGHIJ");
+    assert_eq!(full.second(fitting_word), "KLMNOPQRST");
+    assert!(!full.truncated);
+}
+
+#[test]
+fn cat3_and_recents_shared_format_guard_matches_fixture_bytes() {
+    const META: &[u8] =
+        include_bytes!("../../../../crates/dessen-data/tests/fixtures/cat3/catalog-meta");
+    const SHARD0: &[u8] =
+        include_bytes!("../../../../crates/dessen-data/tests/fixtures/cat3/cat-rec-0");
+    const PINS: &[u8] = include_bytes!("../../../../crates/dessen-data/tests/fixtures/cat3/pins");
+    const DELETED: &[u8] =
+        include_bytes!("../../../../crates/dessen-data/tests/fixtures/cat3/deleted");
+
+    let meta = catalog::decode_meta(META).expect("32-byte CAT3 v3 meta");
+    assert_eq!(
+        meta,
+        catalog::CatalogMeta {
+            book_count: 3,
+            next_first_seen: 9,
+            tree_hash: 0x1122_3344_5566_7788,
+        }
+    );
+    let mut meta_bytes = [0u8; catalog::META_BYTES];
+    catalog::encode_meta(&meta, &mut meta_bytes);
+    assert_eq!(meta_bytes.as_slice(), META);
+    // Strict shared decode rejects extra bytes; the device reader always
+    // truncates catalog-meta to META_BYTES before calling it.
+    let mut extended = [0u8; catalog::META_BYTES + 1];
+    extended[..catalog::META_BYTES].copy_from_slice(META);
+    assert_eq!(catalog::decode_meta(&extended), None);
+
+    let slot = &SHARD0[..catalog::SLOT_BYTES];
+    let book = catalog::decode_slot(slot).expect("first CAT3 slot");
+    assert_eq!(book.path, "/books/the-glass-tide.epub");
+    assert_eq!(book.name, "the-glass-tide.epub");
+    assert_eq!(book.title, "The Glass Tide");
+    assert_eq!(book.author, "Rowan Hale");
+    assert_eq!(book.series, "Tidefall");
+    assert_eq!(book.series_index, "1");
+    assert_eq!(
+        book.path_hash,
+        catalog::path_hash("/books/the-glass-tide.epub")
+    );
+    assert_eq!(book.first_seen, 1);
+    let mut encoded = [0u8; catalog::SLOT_BYTES];
+    catalog::encode_slot(&book, &mut encoded);
+    assert_eq!(encoded.as_slice(), slot);
+    let view = catalog::SlotView::parse(slot).unwrap();
+    assert_eq!(view.path(), "/books/the-glass-tide.epub");
+    assert_eq!(view.first_seen(), book.first_seen);
+    assert_eq!(catalog::slot_path_hash(slot), Some(book.path_hash));
+
+    let parsed_pins = pins::parse(PINS);
+    assert_eq!(pins::encode(&parsed_pins), PINS);
+    let parsed_deleted = pins::parse(DELETED);
+    assert_eq!(pins::encode(&parsed_deleted), DELETED);
+
+    let recents_bytes = b"/books/the-glass-tide.epub\tThe Glass Tide\tRowan Hale\t37\n/books/night-orchard.epub\tNight Orchard\tNell Okoro\t10\n";
+    let rows = recents::parse(recents_bytes);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].path, "/books/the-glass-tide.epub");
+    assert_eq!(rows[0].title, "The Glass Tide");
+    assert_eq!(rows[0].author, "Rowan Hale");
+    assert_eq!(rows[0].percent, 37);
+    assert_eq!(
+        recents::progress_badge(rows[0].percent).as_deref(),
+        Some("37%")
+    );
+    assert_eq!(rows[1].percent, 10);
 }

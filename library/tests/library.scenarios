@@ -47,7 +47,7 @@ check row "The Remarkably Long Chronicle of Lanterns and Tides" inside selected
 
 walk recent-scroll fs=fixtures/full expect="Glasshouse Morning" : n n n n n n n n n n
 check row "Glasshouse Morning" inside selected
-check row "Glasshouse Morning" is subtitle="Mira Vell"
+check row "Glasshouse Morning" is subtitle="#1 · Mira Vell"
 check "Glasshouse Evening" below "Glasshouse Morning"
 check text "11/20 books" is font=small
 
@@ -68,7 +68,7 @@ check text "Title" is bold=yes
 
 walk recent-back-key-exits fs=fixtures/full : b
 walk recent-back-from-tabs-exits fs=fixtures/full : p b
-walk recent-back-arrow-exits fs=fixtures/full : t30,30
+walk recent-back-arrow-exits fs=fixtures/full : t30,60
 
 walk recent-open fs=fixtures/full : c c
 walk recent-tap-open fs=fixtures/full : @Tidewright c
@@ -87,7 +87,7 @@ check tabs "Recent" is direction=desc focus=list
 check text "RECENTLY OPENED" is shown
 check text "RECENTLY ADDED" is shown
 check row "The Glass Tide" #1 inside selected
-check row "The Glass Tide" #1 is subtitle="Rowan Hale"
+check row "The Glass Tide" #1 is subtitle="#3 · Rowan Hale"
 check row "The Glass Tide" #1 is badge="42%"
 check row "Night Orchard" #1 is subtitle="Nell Okoro"
 check row "Night Orchard" #1 is badge="10%"
@@ -95,7 +95,7 @@ check row "Lantern Coast Stories" #1 is subtitle="Rowan Hale"
 check row "Lantern Coast Stories" #1 is badge="Read"
 check text "42%" is shown
 check text "10%" is shown
-check text "Read" is shown
+check not text "Read" is shown
 check "Night Orchard" below "The Glass Tide"
 check "Lantern Coast Stories" below "Night Orchard"
 check "The Cartographer's Debt" below "Lantern Coast Stories"
@@ -111,7 +111,7 @@ walk recent-pins-asc fs=fixtures/recent-full expect="A Map of Quiet Places" : @R
 check tabs "Recent" is direction=asc focus=list
 check text "RECENTLY OPENED" is shown
 check text "RECENTLY ADDED" is shown
-check row "The Glass Tide" #1 is subtitle="Rowan Hale"
+check row "The Glass Tide" #1 is subtitle="#3 · Rowan Hale"
 check row "The Glass Tide" #1 is badge="42%"
 check row "Night Orchard" #1 is subtitle="Nell Okoro"
 check row "Night Orchard" #1 is badge="10%"
@@ -126,7 +126,7 @@ check text "1/4 books" is font=small
 check not text "RECENTLY OPENED" is shown
 check not text "RECENTLY ADDED" is shown
 check row "The Glass Tide" inside selected
-check row "The Glass Tide" is subtitle="Rowan Hale"
+check row "The Glass Tide" is subtitle="#3 · Rowan Hale"
 check row "Glasshouse Sketches" is subtitle="Mira Vell"
 check "Glasshouse Sketches" below "The Glass Tide"
 
@@ -190,7 +190,7 @@ check text "B" above "Between Tides"
 check text "D" above "Driftwood Map"
 check row "7 Lanterns" is subtitle="Nell Okoro"
 check row "A Map of Quiet Places" is subtitle="Tomas Ibarra"
-check row "Between Tides" is subtitle="Rowan Hale"
+check row "Between Tides" is subtitle="#3.5 · Rowan Hale"
 check row "7 Lanterns" inside selected
 check "A Map of Quiet Places" below "7 Lanterns"
 check "Between Tides" below "A Map of Quiet Places"
@@ -200,8 +200,8 @@ walk title-desc fs=fixtures/full expect="Tidewright" : @Title @Title
 check tabs "Title" is direction=desc
 check text "T" above "Tidewright"
 check row "Tidewright" inside selected
-check row "Tidewright" is subtitle="Rowan Hale"
-check row "The Salt Lantern" is subtitle="Rowan Hale"
+check row "Tidewright" is subtitle="#2 · Rowan Hale"
+check row "The Salt Lantern" is subtitle="#1 · Rowan Hale"
 check "The Salt Lantern" below "Tidewright"
 check "The Remarkably Long Chronicle of Lanterns and Tides" below "The Salt Lantern"
 check text "1/20 books" is font=small
@@ -231,10 +231,10 @@ check tabs "Author" is direction=asc focus=list
 check text "Author" is bold=yes
 check text "DUFORT, EMILE" above "L'Eneide des Sables"
 check text "HALE, ROWAN" above "Between Tides"
-check not "Rowan Hale" is shown
-check row "L'Eneide des Sables" is subtitle=""
+check "Rowan Hale" is shown
+check row "L'Eneide des Sables" is subtitle="Emile Dufort"
 check row "L'Eneide des Sables" inside selected
-check row "Between Tides" is subtitle=""
+check row "Between Tides" is subtitle="#3.5 · Rowan Hale"
 check "HALE, ROWAN" below "L'Eneide des Sables"
 check "Driftwood Map" below "Between Tides"
 check text "1/20 books" is font=small
@@ -458,19 +458,19 @@ check button "Clear" is shown
 check text "1/9 books" is font=small
 check row "The Remarkably Long Chronicle of Lanterns and Tides" inside selected
 check row "The Remarkably Long Chronicle of Lanterns and Tides" is subtitle="Nell Okoro"
-check row "Tidewright" is subtitle="Rowan Hale"
+check row "Tidewright" is subtitle="#2 · Rowan Hale"
 check "Tidewright" below "The Remarkably Long Chronicle of Lanterns and Tides"
-check row "The Salt Lantern" is subtitle="Rowan Hale"
+check row "The Salt Lantern" is subtitle="#1 · Rowan Hale"
 check "The Salt Lantern" below "Tidewright"
-check row "The Glass Tide" is subtitle="Rowan Hale"
+check row "The Glass Tide" is subtitle="#3 · Rowan Hale"
 check "Night Orchard" is missing
 
 walk search-scroll-last fs=fixtures/full expect="Between Tides" : @Search type:lantern ^
 check row "Between Tides" inside selected
-check row "Between Tides" is subtitle="Rowan Hale"
+check row "Between Tides" is subtitle="#3.5 · Rowan Hale"
 check text "9/9 books" is font=small
 
-walk search-clear-button fs=fixtures/full expect="The Cartographer's Debt" : @Search type:lantern t439,33
+walk search-clear-button fs=fixtures/full expect="The Cartographer's Debt" : @Search type:lantern t376,55
 check bar "Library" is pushed=yes
 check button "Clear" is missing
 check text "1/20 books" is font=small
@@ -488,7 +488,7 @@ walk search-back-clears-then-exits fs=fixtures/full : @Search type:lantern b b
 walk search-author fs=fixtures/full expect="Tidewright" : @Search type:hale
 check text "1/7 books" is font=small
 check row "Tidewright" inside selected
-check row "Tidewright" is subtitle="Rowan Hale"
+check row "Tidewright" is subtitle="#2 · Rowan Hale"
 check row "The Salt Lantern" below "Tidewright"
 check row "The Glass Tide" below "The Salt Lantern"
 check row "The Far Beacon" below "The Glass Tide"
@@ -500,12 +500,12 @@ check "Night Orchard" is missing
 walk search-series-whole-group fs=fixtures/full expect="Tidewright" : @Search type:coast
 check text "1/7 books" is font=small
 check row "Tidewright" inside selected
-check row "Tidewright" is subtitle="Rowan Hale"
-check row "The Salt Lantern" is subtitle="Rowan Hale"
+check row "Tidewright" is subtitle="#2 · Rowan Hale"
+check row "The Salt Lantern" is subtitle="#1 · Rowan Hale"
 check "The Salt Lantern" below "Tidewright"
-check row "The Glass Tide" is subtitle="Rowan Hale"
+check row "The Glass Tide" is subtitle="#3 · Rowan Hale"
 check "The Glass Tide" below "The Salt Lantern"
-check row "The Far Beacon" is subtitle="Rowan Hale"
+check row "The Far Beacon" is subtitle="#4 · Rowan Hale"
 check "The Far Beacon" below "The Glass Tide"
 check row "Lantern Coast Stories" is subtitle="Rowan Hale"
 check "Lantern Coast Stories" below "The Far Beacon"
@@ -538,7 +538,7 @@ check button "Clear" is shown
 check row is missing
 check row is missing
 
-walk search-no-results-clear fs=fixtures/full expect="The Cartographer's Debt" : @Search type:zzzz t439,33
+walk search-no-results-clear fs=fixtures/full expect="The Cartographer's Debt" : @Search type:zzzz t376,55
 check bar "Library" is pushed=yes
 check text "1/20 books" is font=small
 check row "The Remarkably Long Chronicle of Lanterns and Tides" inside selected
@@ -667,9 +667,9 @@ check text "MERRIN, ADA" above "Copper Orchard"
 check text "OSEI, BRAM" above "Paper Lanterns"
 check text "VALE, CORA" above "Winter Ledger"
 check text "UNKNOWN AUTHOR" above "The Long Pier"
-check not "Bram Osei" is shown
+check "Bram Osei" is shown
 check row "Copper Orchard" inside selected
-check row "Copper Orchard" is subtitle=""
+check row "Copper Orchard" is subtitle="Ada Merrin"
 check "Quiet Harbors" below "Copper Orchard"
 check "Winter Ledger" below "Salt & Cedar"
 check text "1/6 books" is font=small
@@ -726,7 +726,7 @@ check not "Series" is shown
 check row "Open Field" inside selected
 check row "Open Field" is subtitle="Juno Reed"
 check "Moss House" below "Open Field"
-check row "Moss House" is subtitle="Juno Reed"
+check row "Moss House" is subtitle="#1 · Juno Reed"
 check row "alder-key.epub" is subtitle=""
 check "alder-key.epub" below "Moss House"
 check "Alder Gate" below "alder-key.epub"
@@ -1009,7 +1009,7 @@ check text "RECENTLY ADDED" is shown
 check not text "RECENTLY OPENED" is shown
 check heading "PINNED" above heading "RECENTLY ADDED"
 check row "Between Tides" #1 inside selected
-check row "Between Tides" #1 is subtitle="Rowan Hale"
+check row "Between Tides" #1 is subtitle="#3.5 · Rowan Hale"
 check text "1/21 books" is font=small
 
 walk pinned-startup fs=fixtures/pinned expect="PINNED" :
@@ -1020,9 +1020,9 @@ check text "RECENTLY ADDED" is shown
 check heading "PINNED" above heading "RECENTLY OPENED"
 check heading "RECENTLY OPENED" above heading "RECENTLY ADDED"
 check row "Between Tides" #1 inside selected
-check row "Between Tides" #1 is subtitle="Rowan Hale"
+check row "Between Tides" #1 is subtitle="#3.5 · Rowan Hale"
 check row "Between Tides" #1 is badge="42%"
-check row "Between Tides" #2 is subtitle="Rowan Hale"
+check row "Between Tides" #2 is subtitle="#3.5 · Rowan Hale"
 check row "Between Tides" #2 is badge="42%"
 check text "1/22 books" is font=small
 
@@ -1123,7 +1123,7 @@ check tabs "Recent" is direction=desc focus=list
 check text "RECENTLY OPENED" is shown
 check text "RECENTLY ADDED" is shown
 check row "Tidewright" #1 inside selected
-check row "Tidewright" #1 is subtitle="Rowan Hale"
+check row "Tidewright" #1 is subtitle="#2 · Rowan Hale"
 check row "Gone Book" is missing
 check text "1/21 books" is font=small
 

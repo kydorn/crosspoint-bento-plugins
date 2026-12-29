@@ -5,6 +5,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use dessen_data::hash::fnv1a_update;
+
 pub const MAX_ICON_SIDE: i32 = 32;
 /// Maximum stored/decoded icon bytes per entry (`ceil(32/8) * 32 = 128`,
 /// with a small margin matching the 132 B budget claim).
@@ -34,14 +36,6 @@ pub fn try_cache_name(folder: &str, id: &str, version: &str, icon: &str) -> Opti
     }
     out.push_str(".bmp");
     Some(out)
-}
-
-fn fnv1a_update(mut hash: u64, bytes: &[u8]) -> u64 {
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    hash
 }
 
 /// A decoded icon bitmap in XPUI's buffer format (clear bit = ink).

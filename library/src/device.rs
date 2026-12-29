@@ -6,9 +6,13 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use dessen_data::hash::fnv1a_update;
+use dessen_ui::status::Status;
+use dessen_ui::text::Clock;
 use xpui_dessen::system::{
-    dsn_book_cover, dsn_book_progress, dsn_fs_app_dir, dsn_fs_delete, dsn_fs_list, dsn_fs_read,
-    dsn_fs_read_at, dsn_fs_write, dsn_open_book, dsn_recents, dsn_text_input,
+    DSN_PWR_CHARGING, DSN_PWR_FULL, dsn_battery, dsn_book_cover, dsn_book_progress, dsn_clock,
+    dsn_device, dsn_fs_app_dir, dsn_fs_delete, dsn_fs_list, dsn_fs_read, dsn_fs_read_at,
+    dsn_fs_write, dsn_open_book, dsn_recents, dsn_text_input,
 };
 
 use crate::catalog::{
@@ -170,6 +174,35 @@ pub fn open_book(path: &[u8]) -> i32 {
     dsn_open_book(path)
 }
 
+/// Reads the device clock once at screen creation for the shared status line.
+pub fn load_clock() -> Option<Clock> {
+    let mut bytes = [0u8; 8];
+    let ok = dsn_clock(&mut bytes) >= 0;
+    Clock::from_bytes(&bytes, ok)
+}
+
+/// Builds the shared status line from the device clock and battery; the low
+/// battery byte is the percent and the high byte says whether external power
+/// is charging or full.
+pub fn load_status(clock: Option<Clock>) -> Status {
+    let raw = dsn_battery();
+    let power = if raw >= 0 { (raw >> 8) & 0xff } else { 0 };
+    let charging = power == DSN_PWR_CHARGING || power == DSN_PWR_FULL;
+    Status::from_device(clock, raw, charging)
+}
+
+/// Top bezel inset of the app's safe area (panel pixels), so the shared
+/// status strip lands on the native header row on a real device.
+pub fn inset_top() -> i32 {
+    let mut info = [0u8; 24];
+    let filled = dsn_device(&mut info) as usize;
+    if filled >= 10 {
+        i32::from(u16::from_le_bytes([info[8], info[9]]))
+    } else {
+        0
+    }
+}
+
 fn has_epub_extension(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 5 && bytes[bytes.len() - 5..].eq_ignore_ascii_case(b".epub")
@@ -213,14 +246,6 @@ fn resource_folder(name: &str) -> bool {
     ["fonts", "dictionaries", "plugins", "sleep", "sleep-overlay"]
         .iter()
         .any(|folder| name.eq_ignore_ascii_case(folder))
-}
-
-fn fnv1a_update(mut hash: u64, bytes: &[u8]) -> u64 {
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
-    }
-    hash
 }
 
 fn shard_suffix(prefix: &[u8], shard: u16, out: &mut [u8; 24]) -> usize {
