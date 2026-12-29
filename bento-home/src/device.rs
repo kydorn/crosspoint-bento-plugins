@@ -6,11 +6,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use dessen_data::library::{RECENTS_BUFFER, SLOT_BYTES, fnv1a};
-use dessen_data::reading::{
-    LogLoad, LogParse, ReadingSummary, STATS_CACHE_BYTES, STATS_FINGERPRINT_BYTES, StatsCache,
-    Tally, decode_stats_cache_into, encode_stats_cache, read_log_extend_into, read_log_parse_into,
-};
+use dessen_data::library::{RECENTS_BUFFER, SLOT_BYTES};
+use dessen_data::reading::{LogLoad, load_stats_with_cache};
 use xpui_dessen::Device;
 use xpui_dessen::system::{
     DSN_PWR_CHARGING, DSN_PWR_FULL, dsn_battery, dsn_book_cover, dsn_book_progress, dsn_clock,
@@ -35,13 +32,6 @@ pub struct Cover {
     pub data: Vec<u8>,
     pub width: i32,
     pub height: i32,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StatsLoad {
-    Empty,
-    Unavailable,
-    Ready(ReadingSummary),
 }
 
 fn alloc_bytes(len: usize) -> Option<Vec<u8>> {
@@ -310,107 +300,16 @@ pub fn load_dashboard(library_dir: Option<&str>) -> HomeData {
 
 const STATS_CACHE_PATH: &[u8] = b"/stats.cache";
 
-fn stats_from_load(load: LogLoad) -> StatsLoad {
-    match load {
-        LogLoad::Empty => StatsLoad::Empty,
-        LogLoad::Unavailable => StatsLoad::Unavailable,
-        LogLoad::Ready(summary) => StatsLoad::Ready(summary),
-    }
-}
-
-fn log_fingerprint(offset: u32, out: &mut [u8; STATS_FINGERPRINT_BYTES]) -> Option<u64> {
-    let got = dsn_fs_read_at(LOG_PATH, offset, out);
-    if got != STATS_FINGERPRINT_BYTES as i32 {
-        return None;
-    }
-    Some(fnv1a(out))
-}
-
-fn write_stats_cache(cache: &StatsCache, tally: &Tally) {
-    let Some(mut out) = alloc_bytes(STATS_CACHE_BYTES) else {
-        return;
-    };
-    if encode_stats_cache(cache, tally, &mut out) {
-        let _ = write_app_file(STATS_CACHE_PATH, &out);
-    }
-}
-
-/// Tries the own-app-folder incremental tally cache: a valid record is
-/// revalidated against the log's prefix, tail and cached offset (no mtime),
-/// then only bytes appended after that offset are parsed. Any missing,
-/// corrupt, truncated, mismatched, clock/today-changed or read-error case
-/// returns `None` so the caller does a full stream parse.
-fn cached_stats(today: Option<i32>, tally: &mut Tally) -> Option<StatsLoad> {
-    let mut buf = alloc_bytes(STATS_CACHE_BYTES + 1)?;
-    if read_app_file(STATS_CACHE_PATH, &mut buf) != STATS_CACHE_BYTES as i32 {
-        return None;
-    }
-    let cache = decode_stats_cache_into(&buf[..STATS_CACHE_BYTES], today, tally)?;
-    if cache.consumed < STATS_FINGERPRINT_BYTES as u32 {
-        return None;
-    }
-    let mut head = [0u8; STATS_FINGERPRINT_BYTES];
-    if log_fingerprint(0, &mut head) != Some(cache.prefix_hash) {
-        return None;
-    }
-    let mut tail = [0u8; STATS_FINGERPRINT_BYTES];
-    let tail_off = cache.consumed - STATS_FINGERPRINT_BYTES as u32;
-    if log_fingerprint(tail_off, &mut tail) != Some(cache.tail_hash) {
-        return None;
-    }
-    let parsed = read_log_extend_into(
-        &mut |offset, out| dsn_fs_read_at(LOG_PATH, offset, out),
-        cache.consumed,
-        tally,
-    )?;
-    if parsed.consumed != cache.consumed && parsed.consumed >= STATS_FINGERPRINT_BYTES as u32 {
-        let mut new_tail = [0u8; STATS_FINGERPRINT_BYTES];
-        let new_tail_off = parsed.consumed - STATS_FINGERPRINT_BYTES as u32;
-        if let Some(tail_hash) = log_fingerprint(new_tail_off, &mut new_tail) {
-            let updated = StatsCache {
-                today,
-                consumed: parsed.consumed,
-                prefix_hash: cache.prefix_hash,
-                tail_hash,
-            };
-            write_stats_cache(&updated, tally);
-        }
-    }
-    Some(stats_from_load(parsed.load))
-}
-
-/// Streams the reading log in 2 KiB chunks, classifying first-read and
-/// mid-stream errors per the spec; a valid incremental cache avoids reparsing
-/// unchanged or already-counted log bytes.
-pub fn load_stats(today: Option<i32>) -> StatsLoad {
-    let mut tally = Tally::new(today);
-    if let Some(load) = cached_stats(today, &mut tally) {
-        return load;
-    }
-    let parsed: LogParse = read_log_parse_into(
-        &mut |offset, out| dsn_fs_read_at(LOG_PATH, offset, out),
+/// Streams the reading log in 2 KiB chunks through the shared dessen-data
+/// incremental BTS1 v2 cache; the device edge only supplies the ranged log
+/// read and app-folder cache read/write callbacks.
+pub fn load_stats(today: Option<i32>) -> LogLoad {
+    load_stats_with_cache(
+        |offset, out| dsn_fs_read_at(LOG_PATH, offset, out),
+        |out| read_app_file(STATS_CACHE_PATH, out),
+        |data| write_app_file(STATS_CACHE_PATH, data),
         today,
-        &mut tally,
-    );
-    let consumed = parsed.consumed;
-    if consumed >= STATS_FINGERPRINT_BYTES as u32 {
-        let mut head = [0u8; STATS_FINGERPRINT_BYTES];
-        let mut tail = [0u8; STATS_FINGERPRINT_BYTES];
-        let tail_off = consumed - STATS_FINGERPRINT_BYTES as u32;
-        if let (Some(prefix_hash), Some(tail_hash)) = (
-            log_fingerprint(0, &mut head),
-            log_fingerprint(tail_off, &mut tail),
-        ) {
-            let cache = StatsCache {
-                today,
-                consumed,
-                prefix_hash,
-                tail_hash,
-            };
-            write_stats_cache(&cache, &tally);
-        }
-    }
-    stats_from_load(parsed.load)
+    )
 }
 
 /// Loads the current book's cover at `height` (132 hero, 96 stats/preview)

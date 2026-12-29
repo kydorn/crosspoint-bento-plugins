@@ -1,6 +1,6 @@
 [package]
 name = "bento-home"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -57,8 +57,8 @@ panic = "abort"
 # The memory the app may use, in bytes: `dsn check` fails when one of them
 # grows past its number plus the slack. `dsn report --update-budget` writes it.
 [package.metadata.dessen.budget]
-asks = 203008
-code = 153584
-heap_peak = 35144
-stack_peak = 4276
+asks = 186016
+code = 137148
+heap_peak = 35240
+stack_peak = 4516
 slack = 256

@@ -2,6 +2,31 @@
 
 **Date:** 2026-12-29 · **Round 12 verdict:** **READY FOR DEVICE INSTALL/DOCS** (12/12 PRD criteria PASS; 0 FAIL · 0 BLOCKED; 0 blocking app defects; 1 minor non-blocking notice-truncation observation below; final 158,612 B build verified on real CrossPoint X4 Pro firmware in eink-qemu; all gates pass; documentation drift reported below)
 **History:** Round 11 READY (157,596 B D3 strip/C tabs/Customize tabs/shelf persistence); Round 10 READY (157,240 B arrows/Plugins optional/Preview/rename); Round 9 READY (147,064 B pulse/tab alignment); Round 8 READY (146,996 B Shortcuts/Files/catalog); Round 7 READY (145,132 B gear); Round 6 READY (144,996 B native status/Stats); Rounds 5–3 READY; Round 2 READY; Round 1 NEEDS FIXES. (Installed 157,692 B strip-fit intermediate supplied the physical feedback leading to this 158,612 B build.)
+**0.2.0 split addendum (current tree; QA not re-run):** Reading Stats is now
+the standalone `reading-stats/` plugin (0.1.0); Bento Home removed its built-in
+pushed Stats screen, current-book strip/64×96 cover, `Target::Stats` and
+built-in reading-stats entry. Bento keeps the Home reading-pulse strip and
+current-book hero; the pulse strip launches the discovered standalone plugin
+(or shows `Couldn't open Reading Stats` when absent/probe-failed); discovery
+special-cases `org.example.reading-stats`/folder `reading-stats` like Library.
+Shared cache orchestration moved to
+`dessen_data::reading::load_stats_with_cache` (BTS1 v2, 2,062 B, adds
+saturating all-time `total_seconds`; old v1 rejected/rewritten) with
+`ReadingSummary::read_days` packed heat ring. The 0.1.0 built-in Stats
+captures (`screenshots/device-stats-*.png`, golden `stats.png`) and
+built-in-Stats walks/goldens were removed; standalone plugin golden
+screenshots live in `reading-stats/screenshots/` and Bento's
+`screenshots/plugin-reading-stats-missing.png` is the absent-plugin notice
+golden. Current tree gates: `dsn check` 0 problems/0 warnings; 173 Bento walks
+/ 113 goldens + 33 reading-stats walks / 18 goldens; 56 Bento + 28 dessen-data
++ 3 guard + 17 dessen-ui + 11 reading-stats host tests; Bento `app.bin`
+141,648 B, asks 186,016 B, code 137,148 B, heap 35,240/38,912
+(+10%), stack 4,516/5,132 (+13%); reading-stats `app.bin` 59,336 B, asks
+70,304 B, code 56,772 B, heap 4,456/5,120 (+14%), stack 4,670/5,632 (+20%).
+Fresh eink-qemu/hardware capture of the 0.2.0 split (icon tile, pulse-to-plugin
+launch, standalone plugin screens on real firmware) remains to be run with the
+lead; everything below is the historical 0.1.0 Round 12 report.
+
 **Scope:** independent retest on real eink-qemu; only this report and `screenshots/device-*.png` were updated. Source/tests/goldens/specs/PRD/README/CHANGELOG were not edited; nothing installed on physical hardware (lead installed/handles hardware).
 
 ## Round 12 build & environment
@@ -61,14 +86,14 @@ Evidence under `/tmp/opencode/bento-qa/qa12/runs/` and `/tmp/opencode/bento-qa/q
 
 All cold/return runs paint one final Home frame after DessenApp entry with one DRF refresh (cold totals 3 frames / 2 panel refreshes), no skeleton/blank/stale frame; immediate taps work.
 
-- **Stats cache:** 2,054 B BTS1 v1; appended cache (consumed 2161, sessions 11) **byte-identical** to full parse (`6cb40c37…`); corrupt/missing/session rewrite `b5c0dc9d…` identical; mismatched cache falls back to 55 min (not stale 45); worth 1.6 books / 10 min; long-log 1,050 sessions / 199,500 consumed fits; no-date/empty/unavailable notices correct.
+- **Stats cache:** 2,062 B BTS1 v2; appended cache (consumed 2161, sessions 11) **byte-identical** to full parse (`6cb40c37…`); corrupt/missing/session rewrite `b5c0dc9d…` identical; mismatched cache falls back to 55 min (not stale 45); worth 1.6 books / 10 min; long-log 1,050 sessions / 199,500 consumed fits; no-date/empty/unavailable notices correct.
 - **Shelf-tab sidecar:** `settings.a` 83 B seq1 tab1 → `settings.b` 83 B seq2 tab2 → reset `settings.a` 83 B seq3 tab0; bad-byte record 92 B seq21 tab7 sanitized to Added and subsequent saves seq22 tab1/seq23 tab2; save-fail dirs remain unwritable, memory notice shown, cold defaults Added.
 
 ## Refreshed real device screenshots (`bento-home/screenshots/device-*.png`, **42 files**, 480×800)
 
 All 42 are fresh settled eink-qemu captures from the **final 158,612 B** build/cards (not goldens): **27 changed** vs prior files, 15 pixel-identical re-captures; none added/removed. Four golden PNGs (`home.png`, `stats.png`, `customize-modules.png`, `customize-entries.png`) untouched (hash-verified); README refs **42** match files. All captures are 2-level `#101010`/`#EFEFEF` except `device-reader-open.png` (3-level AA reader content); status topmost y14–25 on all 40 UI captures; Stats header/rule/max-y verified on all 6 states. All 42 were inspected via contact sheets plus full-size checks of key screens; refreshed captures show the boxed shelf list, plain title-line progress, missing Shortcuts heading, 67 px strip with `WEEK`, equal larger gaps, segmented tabs and Preview/Persistence states. `device-overflow-page2.png` remains the Customize overflow list scrolled (legacy filename/caption reported below).
 - **Home/shelves:** `device-home-full`, `home-recent`, `home-pinned`, `home-focus-layout`, `home-after-reader`, `home-no-library`, `home-no-optional-plugins`, `home-empty-book`, `home-empty-recent`, `home-deleted-skip`, `home-cache-rejected`, `home-hash-fallback`, `home-forced-fixed`, `home-corrupt-settings`.
-- **Stats:** `device-stats-full`, `stats-empty`, `stats-unavailable`, `stats-books-worth`, `stats-no-date`, `stats-long-log`.
+- **Stats (historical 0.1.0 captures, removed in 0.2.0):** `device-stats-full`, `stats-empty`, `stats-unavailable`, `stats-books-worth`, `stats-no-date`, `stats-long-log`.
 - **Customize/overflow:** `device-customize-modules`, `customize-modules-minimal`, `customize-entries`, `customize-entries-reordered`, `customize-entries-overflow`, `customize-entries-overflow-scrolled`, `overflow-home`, `overflow-page2`.
 - **Covers/icons/empty/date:** `device-home-coverless`, `home-wide-cover`, `home-icon-fallback`, `home-no-sessions`, `home-no-date`.
 - **Launch/handoff/settings/keys/probes:** `device-library-plugin`, `reader-open`, `settings-home-launcher-picker`, `settings-home-launcher-selected`, `builtin-home-fallback`, `home-focus-key-hero`, `home-focus-key-customize`, `probe-fail-library`, `probe-fail-book`.

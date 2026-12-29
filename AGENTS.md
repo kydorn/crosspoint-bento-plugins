@@ -2,18 +2,24 @@
 
 Dessen plugins (apps) for CrossPoint Reader, written in Rust on
 [XPUI](https://github.com/XPUI-Framework/xpui-framework) and built with
-[dsn](https://github.com/Free-Ink/dessen-cli). Three plugins, all for PSRAM
+[dsn](https://github.com/Free-Ink/dessen-cli). Four plugins, all for PSRAM
 boards such as the Xteink X4 Pro:
 [`library/`](library/) (Library app), [`firmware/`](firmware/) (Firmware
-Downloader) and [`bento-home/`](bento-home/) (Bento Home launcher).
+Downloader), [`bento-home/`](bento-home/) (Bento Home launcher) and
+[`reading-stats/`](reading-stats/) (standalone Reading Stats plugin with
+Overview / Reading days pages, flexible weekly bars and a calendar reading-days
+grid with Month / 3 months / Year ranges).
 
 Each plugin is an app folder in the `dsn new` layout: its manifest (`app.json`)
 and icon, `dsn.toml`, `Cargo.toml`, `src/`, `tests/` (scenarios, goldens,
 fixtures, unit tests), tools, screenshots, README and CHANGELOG. Shared
 host-testable crates live at the repo root in `crates/dessen-data` (pure
 `no_std` + `alloc` formats: CAT3 Library parser/recents/pins, reading-session
-stats, JSON slice and streaming parsers, hash/fmt helpers and
-`ProgressMark`/`progress_mark`; 25 unit + 3 guard tests) and
+stats, shared callback-driven BTS1 cache orchestration
+(`load_stats_with_cache`), saturating all-time `total_seconds` totals, BTS1
+v2 cache (`2,062 B`; old v1 rejected/rebuilt), packed 371-day `ReadingDays`
+heat ring, JSON slice and streaming parsers, hash/fmt helpers and
+`ProgressMark`/`progress_mark`; 28 unit + 3 guard tests) and
 `crates/dessen-ui` (shared XPUI/dessen UI primitives: status strip, Bento-style
 header, segmented pill tabs, generic glyphs including the compact 12 px
 finished checkmark, text/date/duration helpers; 17 unit tests). There is no
@@ -33,7 +39,7 @@ built card folders under `build/plugin/<app>/` remain self-contained (the
 release workflow checks out the full repo and zips the card folder). `dsn
 check`, `dsn build` and `dsn test` work from inside a plugin folder. Keep one
 `.github/workflows/` at the repo root (test matrix: `library`, `firmware`,
-`bento-home` plus a `shared-crates` lint matrix; release tags
+`bento-home`, `reading-stats` plus a `shared-crates` lint matrix; release tags
 `<app>-v<version>` or legacy `v<version>` when unique).
 
 ## References (read these before changing an app)
@@ -55,7 +61,8 @@ source on their `main`/`master` branch rather than relying on memory.
 | Reference XPUI apps, test setup, app guide | [dessen-apps/AGENTS.md](https://github.com/Free-Ink/dessen-apps/blob/main/AGENTS.md) · [docs/xpui-apps.md](https://github.com/Free-Ink/dessen-apps/blob/main/docs/xpui-apps.md) · [tests/xpui/README.md](https://github.com/Free-Ink/dessen-apps/blob/main/tests/xpui/README.md) |
 | Shared crates (pure data formats, shared UI primitives, host tests) | [`crates/dessen-data/README.md`](crates/dessen-data/README.md) · [`crates/dessen-ui/README.md`](crates/dessen-ui/README.md) |
 | Our Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
-| Our Bento Home internals (home launcher, CAT3 read-only adapter, streaming Stats, discovery, A/B settings, device QA) | [`bento-home/README.md`](bento-home/README.md) · [`bento-home/docs/PRD.md`](bento-home/docs/PRD.md) · [`bento-home/docs/TECH-SPEC.md`](bento-home/docs/TECH-SPEC.md) · [`bento-home/docs/QA-REPORT.md`](bento-home/docs/QA-REPORT.md) |
+| Our Bento Home internals (home launcher, CAT3 read-only adapter, reading pulse, discovery, A/B settings, device QA) | [`bento-home/README.md`](bento-home/README.md) · [`bento-home/docs/PRD.md`](bento-home/docs/PRD.md) · [`bento-home/docs/TECH-SPEC.md`](bento-home/docs/TECH-SPEC.md) · [`bento-home/docs/QA-REPORT.md`](bento-home/docs/QA-REPORT.md) |
+| Our Reading Stats plugin internals (standalone Stats screen, shared status/header + page/range tabs, Overview totals/flexible bars, Reading days Month/3-month/Year calendar grid, ink-only levels, states/cache v2, fixtures, screenshots) | [`reading-stats/README.md`](reading-stats/README.md) · [`reading-stats/CHANGELOG.md`](reading-stats/CHANGELOG.md) |
 | Plugin demo videos (eink-qemu captures, shared renderer, verification, GitHub inline embed) | [`.agents/skills/plugin-demo-video/SKILL.md`](.agents/skills/plugin-demo-video/SKILL.md) |
 
 Reference app examples in
@@ -69,7 +76,8 @@ Reference app examples in
 | `minimal`, `home` | home launchers (`"home": true`, `App::keep_root()`) |
 | `readstats` | PSRAM app, data/log parsing, network sync fixture, host unit-test workspace |
 | `library` (here) | custom drawing/Node views, streaming SD reads, tabs/grouping/collapse/picker/search, PSRAM memory budget, real-firmware screenshots |
-| `bento-home` (here) | home launcher (`home: true`, `keep_root`), Customize sheet, read-only CAT3 adapter, streaming log stats, A/B persistence, DSN1 plugin discovery |
+| `bento-home` (here) | home launcher (`home: true`, `keep_root`), Customize sheet, read-only CAT3 adapter, reading-pulse strip, A/B persistence, DSN1 plugin discovery |
+| `reading-stats` (here) | standalone root plugin (no `home: true`), shared status/header/tabs chrome, totals + duration format helpers, pure calendar/range/layout host tests, ink-only Month/3-month/Year calendar grid, `.no-clock`/`.loading-hold` inspect hooks |
 
 `dsn new <name>` makes a fresh XPUI app that already builds and passes `dsn
 check`; use it as the baseline, then match this repo's layout (`<plugin>/` at
@@ -85,8 +93,7 @@ the root, tests and screenshots inside the plugin, one root `.github`).
 2. **Cargo layout**: each plugin has its own `[workspace]` with itself and
    `tests/unit` (see `library/Cargo.toml`), `xpui` (git `main`), `xpui-dessen`
    (git `main`) and, when used, the shared crates as workspace path deps
-   `../crates/dessen-data` / `../crates/dessen-ui` (library, firmware and
-   bento-home all use both); `inspect = ["xpui/inspect",
+   `../crates/dessen-data` / `../crates/dessen-ui` (all four plugins use both); `inspect = ["xpui/inspect",
    "xpui-dessen/inspect", "dessen-ui/inspect"]` (forward `dessen-ui/inspect`
    when the app depends on `dessen-ui`), `unsafe_code = "forbid"`, release
    profile `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic =
@@ -168,7 +175,7 @@ the root, tests and screenshots inside the plugin, one root `.github`).
 
 ## Build, test and delivery
 
-Run from a plugin folder (`cd library`, `cd firmware` or `cd bento-home`):
+Run from a plugin folder (`cd library`, `cd firmware`, `cd bento-home` or `cd reading-stats`):
 
 ```sh
 dsn check                          # manifest, link settings, image, memory budget
@@ -318,15 +325,23 @@ a substitute for the human's hardware check.
   are not deliverables; close/link real files in the repo.
 - **Shared data crate (`crates/dessen-data`):** pure `no_std` + `alloc`
   host-testable formats: CAT3 Library parser/recents/pins with byte guard
-  fixtures, `reading_sessions` stats parser/math, JSON slice helpers and
-  `json::stream` streaming ranged-read parser, neutral hash/fmt helpers, and
-  `ProgressMark { None, Percent, Read }`/`progress_mark(percent)` (25 unit + 3
-  guard tests; `progress_badge` keeps its `"N%"`/`"Read"` strings), no
-  `unsafe` and no device calls. Bento Home, Library and Firmware consume it via
-  path deps; CAT3 v3 is frozen (a format bump changes the crate and both
-  consumers: Home rejects mismatches and falls back, Library rebuilds its own
-  cache). Library's guard test checks shared CAT3/recents/pins bytes
-  byte-for-byte.
+  fixtures, `reading_sessions` stats parser/math, callback-driven
+  `load_stats_with_cache` BTS1 **v2** storage orchestration (Bento Home +
+  Reading Stats device edges supply only log read/cache read/write callbacks;
+  v2 is 2,062 B and encodes saturating all-time `total_seconds` counting every
+  valid session including days older than the 371-day ring; old v1 caches are
+  rejected -> full parse and rewritten; prefix/tail fingerprint + append
+  behavior kept), compact packed 2-bit 371-day `ReadingDays`
+  (`ReadingSummary::read_days`, `reading_level(secs)` = 0 none / 1 any
+  positive reading under 15 min (including sub-minute days) / 2 15–44 min /
+  3 45+ min), JSON slice helpers and `json::stream` streaming ranged-read
+  parser, neutral hash/fmt helpers, and `ProgressMark { None, Percent,
+  Read }`/`progress_mark(percent)` (28 unit + 3 guard tests; `progress_badge`
+  keeps its `"N%"`/`"Read"` strings), no `unsafe` and no device calls. Bento
+  Home, Reading Stats, Library and Firmware consume it via path deps; CAT3 v3
+  is frozen (a format bump changes the crate and both consumers: Home rejects
+  mismatches and falls back, Library rebuilds its own cache). Library's guard
+  test checks shared CAT3/recents/pins bytes byte-for-byte.
 - **Shared UI crate (`crates/dessen-ui`):** shared XPUI/dessen primitives:
   native-matched status strip (Ubuntu 8 masks/geometry, charging and unknown
   battery), shared Bento-style status+back+title+rule header (56 px
@@ -336,8 +351,10 @@ a substitute for the human's hardware check.
   preserved (no plugin icons; manifest-bound icons stay in apps), including
   the compact 12 px finished-book checkmark (`CHECKMARK_W`/`CHECKMARK_H=12`,
   `checkmark_strokes`, `draw_checkmark`), and text/date/duration helpers (17
-  unit tests). All three plugins use its status/header chrome; Library uses
-  tabs/glyphs (including the finished checkmark), Bento uses tabs/glyphs/text.
+  unit tests). All four plugins use its status/header chrome; Library uses
+  tabs/glyphs (including the finished checkmark), Bento uses tabs/glyphs/text,
+  Reading Stats uses status/header + tabs (top-level page tabs and Reading
+  days range pills) + text helpers.
 - **RoundedRaff in XPUI apps:** XPUI's standard `List` uses a light-grey
   Lyra-style highlight and 16 px content inset, not RoundedRaff. Compose rows
   with `.when_focused(look)` (same layout in both looks): 4 px extra content
@@ -356,8 +373,9 @@ a substitute for the human's hardware check.
   author headings). Bento formats series as `Series · #N` and accepts existing
   `· Book N` / `· #N` markers without duplication. Finished read marks draw the
   shared compact 12 px checkmark instead of `Read` text in Library row badges
-  and the action-sheet progress and in Bento shelf rows, hero, Stats
-  current-book strip and Preview; percentages stay `N%` and inspect/
+  and the action-sheet progress and in Bento shelf rows, hero and Preview
+  (Reading Stats removed its current-book strip entirely); percentages stay
+  `N%` and inspect/
   accessibility descriptions still report `Read`. Library's bare shared 32 px
   gear sits in the title bar (solid black rounded-square focus card) and at
   most three 56 px toolbar icons show at once; Bento's shelf tabs are
@@ -366,5 +384,54 @@ a substitute for the human's hardware check.
 - **PSRAM floor:** XPUI `Modal` + `ScrollView` + wrapped text plus
   network/JSON code measured ~85 KB of app memory in `firmware/`; non-PSRAM
   boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app
-  cannot fit (all three plugins — `library/`, `firmware/` and `bento-home/` —
-  do). `dsn report` lists the supported boards.
+  cannot fit (all four plugins — `library/`, `firmware/`, `bento-home/` and
+  `reading-stats/` — do). `dsn report` lists the supported boards.
+- **Reading Stats split (Bento 0.2.0 / reading-stats 0.1.0):** `reading-stats/`
+  is a standalone non-home plugin owning the full Stats UI (no Current book,
+  no "Now reading", no cover, no progress bar). Bento removed
+  `stats_screen.rs`/`stats_view.rs`, `Target::Stats` and the internal
+  open/present/pending stats flow, but keeps the Home reading-pulse strip +
+  Home current-book hero (`StatsState` lives in `views.rs`). Bento discovery
+  special-cases the standalone plugin like Library (manifest id
+  `org.example.reading-stats` or no-id folder `reading-stats`; fixed id
+  `reading-stats`, same default order after File Transfer, `Reading Stats`
+  label, `Glyph::Stats` fallback, `Target::PluginApp`; reserved folder with
+  another id gets `plugin:`). Pulse tap launches the installed plugin via the
+  DSN1 probe; absent or failed probe shows the inline `Couldn't open Reading
+  Stats` notice (documented choice, not a no-op). Two top-level pages via
+  shared segmented tabs: **Overview** (tiles/boxes/totals/flexible Mon–Sun
+  bars filling to the 8 px bottom margin) and **Reading days** (one calendar
+  card: Month / 3 months / Year range pills, centered title + 56 px
+  Previous/Next chevrons omitted at bounds, `N Reading Days` count, Year-only
+  `Page N of 4`, Mon–Sun header, large square ink-only cells and `Less [4
+  swatches] More` legend with inspect thresholds `0 / under 15 min / 15-44
+  min / 45+ min`). Empty/loading/unavailable states hide the tabs and show
+  only the eyebrow/date + honest card. Month = calendar month containing the
+  anchor (4–6 rows, ~54–56 px cells/5 px gaps, blanks for outside-month,
+  future and out-of-ring days), clamp from anchor month back to the month
+  containing the oldest ring day (`today - 370`). 3 months = 13-week window
+  ending the current week, offsets clamped 0..=3 (four full 13-week windows
+  in the 371-day ring), latest/oldest Sep–Nov 2025 / Dec 2024–Mar 2025. Year =
+  last 52 weeks split into four fixed 13-week pages (page 4/4 default), Page
+  N of 4 shown. 13-week grids are 13×7 with week-start date labels at the
+  left, 14 px horizontal / 2 px vertical gaps, cells 30/29 px golden
+  normal/no-date and 28/26 px device normal/no-date; 26–30 px no clipping.
+  Ink-only invariant: cells/legend levels use solid black / outlined paper /
+  partial solid shapes (0 outline, 1 outline+dot = any positive reading under
+  15 min including sub-minute days, 2 outline+bottom half = 15–44 min, 3 solid
+  black = 45+ min); never `Ink::Grey`/`LightGrey` or dither. Keys: Back exits
+  from either page; Up = Overview, Down = Reading days; Left/PageBack and
+  Right/PageForward step older/newer on Reading days (clamped) and switch
+  pages on Overview. Stats plugin layout/logo: `format.rs`/`heat.rs`/
+  `layout.rs` pure host-tested, `device.rs` only system calls, inspect-only
+  `.no-clock` and `.loading-hold` markers for no-date/loading goldens, root
+  Back exits via `dismiss()`. Memory measured: reading-stats heap 4,456 B of
+  `heap!(5120)` (+14%), stack 4,670 B of `stack!(5632)` (+20%), `app.bin`
+  59,336 B, asks 70,304 B, code 56,772 B, 33 walks / 18 goldens / 11 unit tests;
+  Bento 0.2.0 heap 35,240 B of `heap!(38912)` (+10%), stack 4,516 B of
+  `stack!(5120)` (+13%), `app.bin` 141,648 B, asks 186,016 B, code 137,148 B,
+  173 walks / 113 goldens / 56 unit tests. Bento `full` and
+  copied fixtures include a `reading-stats` plugin stub (no icon so goldens
+  keep the glyph fallback); `no-reading-stats` and `probe-fail` cover
+  absence/probe-failure. Docs: root README/AGENTS, Bento README/CHANGELOG/
+  PRD/TECH-SPEC/QA-REPORT addenda and `reading-stats/README.md` + CHANGELOG.

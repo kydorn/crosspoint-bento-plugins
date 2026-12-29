@@ -18,7 +18,6 @@ use crate::layout::{
     self, COVER_FRAME, HERO_COVER_W, HomeLayout, HomeSpec, MODULE_BOOK, MODULE_LIBRARY,
     MODULE_STATS, Metrics,
 };
-use crate::stats_view::StatsState;
 use crate::text;
 use crate::text::OptionalCountLeft as _;
 use dessen_data::library::{ProgressMark, progress_mark};
@@ -30,6 +29,16 @@ use dessen_ui::glyph::{
     outline_rounded, pencil_glyph, sliders_glyph,
 };
 use dessen_ui::tabs::draw_tabs;
+
+/// Bento Home's reading-pulse data state (loaded from `dessen-data::reading`).
+#[derive(Clone, Debug, Default)]
+pub enum StatsState {
+    #[default]
+    Loading,
+    Empty,
+    Unavailable,
+    Ready(dessen_data::reading::ReadingSummary),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -72,7 +81,6 @@ pub enum Msg {
     LoadStats,
     LoadCover,
     PrepareIcons,
-    OpenStatsReady,
     Swipe(i32),
 }
 

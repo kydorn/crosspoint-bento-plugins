@@ -40,7 +40,6 @@ pub enum Target {
     /// (the dessen ABI has no direct catalog-launch call), with a pre-launch
     /// probe of the folder's device.json and inline error on failure.
     NativePluginsCatalog(String),
-    Stats,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -132,7 +131,6 @@ fn clone_entry(entry: &Entry) -> Option<Entry> {
             Target::NativePluginsCatalog(dir) => {
                 Target::NativePluginsCatalog(text::copy_string(dir)?)
             }
-            Target::Stats => Target::Stats,
         },
         fixed: entry.fixed,
         visible: entry.visible,
@@ -161,8 +159,9 @@ fn try_push_entry(out: &mut Vec<Entry>, entry: Entry) -> bool {
 }
 
 /// Default discovery order: `library` (if present), `settings`,
-/// `file-transfer`, `reading-stats`, `file-explorer`, `plugins`, then other
-/// plugins in discovery order. Only Settings and File Transfer are fixed.
+/// `file-transfer`, the discovered Reading Stats plugin (if present),
+/// `file-explorer`, `plugins`, then other plugins in discovery order. Only
+/// Settings and File Transfer are fixed.
 pub fn default_entries(discovery: &Discovery) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     if out.try_reserve_exact(6 + discovery.plugins.len()).is_err() {
@@ -186,12 +185,17 @@ pub fn default_entries(discovery: &Discovery) -> Vec<Entry> {
             Target::Native(NATIVE_TRANSFER),
             Glyph::Transfer,
         ),
-        (
-            "reading-stats",
-            "Reading Stats",
-            Target::Stats,
-            Glyph::Stats,
-        ),
+    ] {
+        if let Some(entry) = basic_entry(id, label, target, true, glyph) {
+            out.push(entry);
+        }
+    }
+    if let Some(reading_stats) = discovery.reading_stats.as_ref()
+        && let Some(entry) = plugin_entry(reading_stats, Glyph::Stats)
+    {
+        out.push(entry);
+    }
+    for (id, label, target, glyph) in [
         (
             "file-explorer",
             "File Explorer",
@@ -205,13 +209,7 @@ pub fn default_entries(discovery: &Discovery) -> Vec<Entry> {
             Glyph::Plugins,
         ),
     ] {
-        if let Some(entry) = basic_entry(
-            id,
-            label,
-            target,
-            matches!(id, "settings" | "file-transfer"),
-            glyph,
-        ) {
+        if let Some(entry) = basic_entry(id, label, target, false, glyph) {
             out.push(entry);
         }
     }
@@ -500,7 +498,7 @@ mod tests {
         }
     }
 
-    fn discovery(library: bool, plugins: &[&str]) -> Discovery {
+    fn discovery(library: bool, reading_stats: bool, plugins: &[&str]) -> Discovery {
         let mut d = Discovery::default();
         if library {
             let mut c = candidate("library", "Library");
@@ -508,6 +506,13 @@ mod tests {
             c.id_hash = id_hash("library");
             c.manifest_id = String::from("org.example.library");
             d.library = Some(c);
+        }
+        if reading_stats {
+            let mut c = candidate("reading-stats", "Reading Stats");
+            c.id_string = String::from("reading-stats");
+            c.id_hash = id_hash("reading-stats");
+            c.manifest_id = String::from("org.example.reading-stats");
+            d.reading_stats = Some(c);
         }
         for p in plugins {
             d.plugins.push(candidate(p, p));
@@ -517,7 +522,7 @@ mod tests {
 
     #[test]
     fn default_order_and_fixed_policy() {
-        let d = discovery(true, &["sketchpad", "sudoku"]);
+        let d = discovery(true, true, &["sketchpad", "sudoku"]);
         let merged = merge_entries(&d, None);
         let labels: Vec<&str> = merged.entries.iter().map(|e| e.label.as_str()).collect();
         assert_eq!(
@@ -553,11 +558,29 @@ mod tests {
                 .any(|e| e.id == "file-explorer" && !e.fixed && e.visible)
         );
         assert!(merged.entries.iter().all(|e| e.visible));
+        let stats = merged
+            .entries
+            .iter()
+            .find(|e| e.id == "reading-stats")
+            .unwrap();
+        assert_eq!(stats.glyph, Glyph::Stats);
+        assert_eq!(
+            stats.target,
+            Target::PluginApp(String::from("/plugins/reading-stats"))
+        );
+        // Without an installed Reading Stats plugin no default entry invents
+        // one; the other defaults keep their order and counts.
+        let without = merge_entries(&discovery(false, false, &[]), None);
+        let ids: Vec<&str> = without.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["settings", "file-transfer", "file-explorer", "plugins"]
+        );
     }
 
     #[test]
     fn sanitize_drops_unknown_dupes_forces_fixed_and_appends_new() {
-        let d = discovery(true, &["sketchpad"]);
+        let d = discovery(true, true, &["sketchpad"]);
         let settings_hash = id_hash("settings");
         let transfer_hash = id_hash("file-transfer");
         let stats_hash = id_hash("reading-stats");
@@ -619,7 +642,7 @@ mod tests {
 
     #[test]
     fn cap_keeps_fixed_and_builtins() {
-        let mut many = discovery(true, &["p1", "p2", "p3", "p4", "p5"]);
+        let mut many = discovery(true, true, &["p1", "p2", "p3", "p4", "p5"]);
         for i in 0..50 {
             many.plugins.push(candidate(&alloc::format!("x{i}"), "X"));
         }
@@ -647,7 +670,7 @@ mod tests {
         .iter()
         .map(|s| String::from(*s))
         .collect();
-        let d = discovery(true, &["p1", "p2", "p4"]);
+        let d = discovery(true, true, &["p1", "p2", "p4"]);
         // Corrupt/old record marking 10 entries visible trims to 8 deterministically:
         // all fixed stay, earliest optional order survives, extras hidden.
         let stored: Vec<EntryFlag> = ids
@@ -706,7 +729,7 @@ mod tests {
         assert!(p3.visible, "new optional visible when a slot is free");
         assert_eq!(merged_free.entries.iter().filter(|e| e.visible).count(), 8);
         // Defaults themselves also cap at 8 visible (first optional order), extras hidden.
-        let many = discovery(false, &["a", "b", "c", "d", "e", "f"]);
+        let many = discovery(false, false, &["a", "b", "c", "d", "e", "f"]);
         let defaults = merge_entries(&many, None);
         assert_eq!(defaults.entries.iter().filter(|e| e.visible).count(), 8);
         assert!(defaults.entries.iter().any(|e| e.id == "f" && !e.visible));
@@ -745,7 +768,7 @@ mod tests {
 
     #[test]
     fn move_and_modules() {
-        let d = discovery(true, &["a", "b"]);
+        let d = discovery(true, true, &["a", "b"]);
         let mut entries = merge_entries(&d, None).entries;
         assert!(move_entry(&mut entries, 0, 2));
         assert_eq!(entries[0].label, "Settings");
@@ -759,7 +782,7 @@ mod tests {
 
     #[test]
     fn custom_labels_apply_reset_fallback_and_drop_unknown() {
-        let d = discovery(true, &["sketchpad"]);
+        let d = discovery(true, true, &["sketchpad"]);
         let mut merged = merge_entries(&d, None);
         let settings_hash = merged
             .entries

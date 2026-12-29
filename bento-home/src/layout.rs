@@ -66,8 +66,6 @@ pub const SHELF_GLYPH_GAP: i32 = 4;
 pub const SHELF_LEADING_W: i32 = SHELF_GLYPH_W + SHELF_GLYPH_GAP;
 pub const HERO_COVER_W: i32 = 88;
 pub const HERO_COVER_H: i32 = 132;
-pub const STRIP_COVER_W: i32 = 64;
-pub const STRIP_COVER_H: i32 = 96;
 pub const COVER_FRAME: i32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

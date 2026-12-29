@@ -57,6 +57,75 @@ pub enum BooksMetric {
     WorthTenths(u32),
 }
 
+/// Packed 2-bit reading-time levels for the 371-day ring: 0 = no reading,
+/// 1 = 1..14 min, 2 = 15..44 min, 3 = 45+ min.
+pub const READING_DAYS_BYTES: usize = RING_DAYS.div_ceil(4);
+
+/// Compact per-day heat levels derived from the 371-day ring, oldest slot 0
+/// to today (`RING_DAYS - 1`). Two bits per day keep the summary small.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadingDays {
+    packed: [u8; READING_DAYS_BYTES],
+}
+
+impl Default for ReadingDays {
+    fn default() -> Self {
+        ReadingDays::empty()
+    }
+}
+
+impl ReadingDays {
+    pub const fn empty() -> ReadingDays {
+        ReadingDays {
+            packed: [0; READING_DAYS_BYTES],
+        }
+    }
+
+    fn set_slot(&mut self, slot: usize, level: u8) {
+        if slot >= RING_DAYS {
+            return;
+        }
+        let byte = slot / 4;
+        let shift = (slot % 4) * 2;
+        self.packed[byte] = (self.packed[byte] & !(0x03 << shift)) | ((level & 0x03) << shift);
+    }
+
+    /// Heat level at ring slot `0..RING_DAYS` (0 = oldest, 370 = anchor day).
+    pub fn level_slot(&self, slot: usize) -> u8 {
+        if slot >= RING_DAYS {
+            return 0;
+        }
+        let byte = slot / 4;
+        let shift = (slot % 4) * 2;
+        (self.packed[byte] >> shift) & 0x03
+    }
+
+    /// Heat level `days_ago` before the summary anchor day (0 = anchor/today,
+    /// 370 = oldest ring day); 0 when outside the ring.
+    pub fn level_days_ago(&self, days_ago: usize) -> u8 {
+        if days_ago >= RING_DAYS {
+            0
+        } else {
+            self.level_slot(RING_DAYS - 1 - days_ago)
+        }
+    }
+}
+
+/// Maps a day's reading seconds to its 4-step heat level. Any positive
+/// reading time counts (including a sub-minute day) so no reading day is
+/// hidden; thresholds are 15 min and 45 min.
+pub fn reading_level(secs: u32) -> u8 {
+    if secs == 0 {
+        0
+    } else if secs < 15 * 60 {
+        1
+    } else if secs < 45 * 60 {
+        2
+    } else {
+        3
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadingSummary {
     /// The device date was available (not anchored to the newest session).
@@ -71,7 +140,13 @@ pub struct ReadingSummary {
     /// Minutes per day, Monday..Sunday of the anchor week (future days 0).
     pub week_days: [u32; 7],
     pub books: BooksMetric,
+    /// Number of valid counted sessions (all time; saturating u32).
     pub valid_sessions: u32,
+    /// Saturating total reading seconds across every valid session, including
+    /// sessions older than the 371-day ring (future/malformed lines excluded).
+    pub total_seconds: u64,
+    /// Packed 371-day reading-day heat levels (oldest..anchor).
+    pub read_days: ReadingDays,
 }
 
 /// The streaming tally: a 371-day ring of seconds, 64 completion hashes and
@@ -81,6 +156,7 @@ pub struct Tally {
     days: [u32; RING_DAYS],
     newest_day: Option<i32>,
     valid_sessions: u32,
+    total_seconds: u64,
     completions: [u64; MAX_COMPLETIONS],
     completion_count: u8,
     completion_overflow: bool,
@@ -96,6 +172,7 @@ impl Tally {
             days: [0; RING_DAYS],
             newest_day: None,
             valid_sessions: 0,
+            total_seconds: 0,
             completions: [0; MAX_COMPLETIONS],
             completion_count: 0,
             completion_overflow: false,
@@ -109,6 +186,7 @@ impl Tally {
         self.days.fill(0);
         self.newest_day = None;
         self.valid_sessions = 0;
+        self.total_seconds = 0;
         self.completions = [0; MAX_COMPLETIONS];
         self.completion_count = 0;
         self.completion_overflow = false;
@@ -170,11 +248,13 @@ impl Tally {
             if day < today - (RING_DAYS as i32 - 1) {
                 // Too old for the 371-day ring; still a valid session for the
                 // totals/completion/progress metrics, but no day seconds.
+                self.total_seconds = self.total_seconds.saturating_add(secs as u64);
                 self.valid_sessions = self.valid_sessions.saturating_add(1);
                 self.record_progress_and_completion(&doc, from, to);
                 return true;
             }
         }
+        self.total_seconds = self.total_seconds.saturating_add(secs as u64);
         self.push_day(day, secs as u32);
         self.valid_sessions = self.valid_sessions.saturating_add(1);
         self.record_progress_and_completion(&doc, from, to);
@@ -275,6 +355,11 @@ impl Tally {
                 self.progress_bp.div_euclid(1000).min(u64::from(u32::MAX)) as u32
             )
         };
+        let mut read_days = ReadingDays::empty();
+        for slot_index in 0..RING_DAYS {
+            let day = anchor - (RING_DAYS as i32 - 1) + slot_index as i32;
+            read_days.set_slot(slot_index, reading_level(get(day)));
+        }
         Some(ReadingSummary {
             clock_valid: self.today.is_some(),
             today: anchor,
@@ -286,6 +371,8 @@ impl Tally {
             week_days,
             books,
             valid_sessions: self.valid_sessions,
+            total_seconds: self.total_seconds,
+            read_days,
         })
     }
 }
@@ -300,13 +387,14 @@ fn slot(day: i32) -> usize {
 /// offset; `today` pins the clock/day anchor. Any mismatch or corrupt field
 /// makes decoding fail so the caller falls back to a full stream parse.
 pub const STATS_CACHE_MAGIC: &[u8; 4] = b"BTS1";
-pub const STATS_CACHE_VERSION: u8 = 1;
+pub const STATS_CACHE_VERSION: u8 = 2;
 pub const STATS_FINGERPRINT_BYTES: usize = 32;
 const CACHE_HEADER_BYTES: usize = 42;
 const CACHE_COMPLETIONS_AT: usize = CACHE_HEADER_BYTES;
 const CACHE_PROGRESS_AT: usize = CACHE_COMPLETIONS_AT + MAX_COMPLETIONS * 8;
 const CACHE_DAYS_AT: usize = CACHE_PROGRESS_AT + 8;
-const CACHE_CHECKSUM_AT: usize = CACHE_DAYS_AT + RING_DAYS * 4;
+const CACHE_TOTAL_AT: usize = CACHE_DAYS_AT + RING_DAYS * 4;
+const CACHE_CHECKSUM_AT: usize = CACHE_TOTAL_AT + 8;
 pub const STATS_CACHE_BYTES: usize = CACHE_CHECKSUM_AT + 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,6 +447,7 @@ pub fn encode_stats_cache(cache: &StatsCache, tally: &Tally, out: &mut [u8]) -> 
         let at = CACHE_DAYS_AT + i * 4;
         out[at..at + 4].copy_from_slice(&day.to_le_bytes());
     }
+    out[CACHE_TOTAL_AT..CACHE_TOTAL_AT + 8].copy_from_slice(&tally.total_seconds.to_le_bytes());
     let sum = crate::library::fnv1a(&out[..CACHE_CHECKSUM_AT]);
     out[CACHE_CHECKSUM_AT..STATS_CACHE_BYTES].copy_from_slice(&sum.to_le_bytes());
     true
@@ -435,6 +524,7 @@ pub fn decode_stats_cache_into(
         let at = CACHE_DAYS_AT + i * 4;
         *slot = read_u32_at(bytes, at)?;
     }
+    tally.total_seconds = read_u64_at(bytes, CACHE_TOTAL_AT)?;
     Some(StatsCache {
         today: cached_today,
         consumed,
@@ -664,6 +754,137 @@ pub fn read_log(read_at: &mut impl FnMut(u32, &mut [u8]) -> i32, today: Option<i
     read_log_parse_into(read_at, today, &mut tally).load
 }
 
+fn alloc_bytes(len: usize) -> Option<Vec<u8>> {
+    let mut out: Vec<u8> = Vec::new();
+    out.try_reserve_exact(len).ok()?;
+    out.resize(len, 0);
+    Some(out)
+}
+
+fn log_fingerprint<R: FnMut(u32, &mut [u8]) -> i32>(
+    read_log: &mut R,
+    offset: u32,
+    out: &mut [u8; STATS_FINGERPRINT_BYTES],
+) -> Option<u64> {
+    if read_log(offset, out) != STATS_FINGERPRINT_BYTES as i32 {
+        return None;
+    }
+    Some(crate::library::fnv1a(out))
+}
+
+fn write_stats_cache<W: FnMut(&[u8]) -> bool>(
+    write_cache: &mut W,
+    cache: &StatsCache,
+    tally: &Tally,
+) {
+    let Some(mut out) = alloc_bytes(STATS_CACHE_BYTES) else {
+        return;
+    };
+    if encode_stats_cache(cache, tally, &mut out) {
+        let _ = write_cache(&out);
+    }
+}
+
+/// Tries the plugin's own-app-folder incremental tally cache: a valid BTS1 v2
+/// record is revalidated against the log's prefix, tail and cached offset (no
+/// mtime), then only bytes appended after that offset are parsed. Any missing,
+/// corrupt, truncated, mismatched, clock/today-changed or read-error case
+/// returns `None` so the caller does a full stream parse.
+fn cached_stats<R, C, W>(
+    read_log: &mut R,
+    read_cache: &mut C,
+    write_cache: &mut W,
+    today: Option<i32>,
+    tally: &mut Tally,
+) -> Option<LogLoad>
+where
+    R: FnMut(u32, &mut [u8]) -> i32,
+    C: FnMut(&mut [u8]) -> i32,
+    W: FnMut(&[u8]) -> bool,
+{
+    let mut buf = alloc_bytes(STATS_CACHE_BYTES + 1)?;
+    if read_cache(&mut buf) != STATS_CACHE_BYTES as i32 {
+        return None;
+    }
+    let cache = decode_stats_cache_into(&buf[..STATS_CACHE_BYTES], today, tally)?;
+    if cache.consumed < STATS_FINGERPRINT_BYTES as u32 {
+        return None;
+    }
+    let mut head = [0u8; STATS_FINGERPRINT_BYTES];
+    if log_fingerprint(read_log, 0, &mut head) != Some(cache.prefix_hash) {
+        return None;
+    }
+    let mut tail = [0u8; STATS_FINGERPRINT_BYTES];
+    let tail_off = cache.consumed - STATS_FINGERPRINT_BYTES as u32;
+    if log_fingerprint(read_log, tail_off, &mut tail) != Some(cache.tail_hash) {
+        return None;
+    }
+    let parsed = read_log_extend_into(read_log, cache.consumed, tally)?;
+    if parsed.consumed != cache.consumed && parsed.consumed >= STATS_FINGERPRINT_BYTES as u32 {
+        let mut new_tail = [0u8; STATS_FINGERPRINT_BYTES];
+        let new_tail_off = parsed.consumed - STATS_FINGERPRINT_BYTES as u32;
+        if let Some(tail_hash) = log_fingerprint(read_log, new_tail_off, &mut new_tail) {
+            let updated = StatsCache {
+                today,
+                consumed: parsed.consumed,
+                prefix_hash: cache.prefix_hash,
+                tail_hash,
+            };
+            write_stats_cache(write_cache, &updated, tally);
+        }
+    }
+    Some(parsed.load)
+}
+
+/// Loads the reading-log stats with the incremental BTS1 v2 cache shared by
+/// plugins, without touching the device: `read_log(offset, out)` reads ranged
+/// log bytes, `read_cache(out)` reads the app's cache bytes (returning the
+/// count read), and `write_cache(data)` writes the updated cache. A valid
+/// incremental cache avoids reparsing unchanged bytes; missing/corrupt cache
+/// or a changed log/clock falls back to a full parse and rewrites the cache.
+pub fn load_stats_with_cache<R, C, W>(
+    mut read_log: R,
+    mut read_cache: C,
+    mut write_cache: W,
+    today: Option<i32>,
+) -> LogLoad
+where
+    R: FnMut(u32, &mut [u8]) -> i32,
+    C: FnMut(&mut [u8]) -> i32,
+    W: FnMut(&[u8]) -> bool,
+{
+    let mut tally = Tally::new(today);
+    if let Some(load) = cached_stats(
+        &mut read_log,
+        &mut read_cache,
+        &mut write_cache,
+        today,
+        &mut tally,
+    ) {
+        return load;
+    }
+    let parsed: LogParse = read_log_parse_into(&mut read_log, today, &mut tally);
+    let consumed = parsed.consumed;
+    if consumed >= STATS_FINGERPRINT_BYTES as u32 {
+        let mut head = [0u8; STATS_FINGERPRINT_BYTES];
+        let mut tail = [0u8; STATS_FINGERPRINT_BYTES];
+        let tail_off = consumed - STATS_FINGERPRINT_BYTES as u32;
+        if let (Some(prefix_hash), Some(tail_hash)) = (
+            log_fingerprint(&mut read_log, 0, &mut head),
+            log_fingerprint(&mut read_log, tail_off, &mut tail),
+        ) {
+            let cache = StatsCache {
+                today,
+                consumed,
+                prefix_hash,
+                tail_hash,
+            };
+            write_stats_cache(&mut write_cache, &cache, &tally);
+        }
+    }
+    parsed.load
+}
+
 /// Hinnant's `days_from_civil` (days since 1970-01-01).
 pub fn days_from_civil(year: i32, month: i32, day: i32) -> i32 {
     let y = if month <= 2 { year - 1 } else { year };
@@ -797,8 +1018,14 @@ mod tests {
             .is_none()
         );
         let mut bad_version = encoded;
-        bad_version[4] = 2;
+        bad_version[4] = 1; // old BTS1 v1 cache (no total_seconds) is rejected
         assert!(decode_stats_cache_into(&bad_version, Some(today), &mut bad_tally).is_none());
+        let mut bad_version2 = encoded;
+        bad_version2[4] = 3;
+        assert!(decode_stats_cache_into(&bad_version2, Some(today), &mut bad_tally).is_none());
+        // The v2 cache stores the all-time total seconds alongside the ring.
+        assert_eq!(summary.total_seconds, 2100);
+        assert_eq!(decoded_tally.total_seconds, 2100);
         let mut bad_sum = encoded;
         bad_sum[STATS_CACHE_BYTES - 1] ^= 0x40;
         assert!(decode_stats_cache_into(&bad_sum, Some(today), &mut bad_tally).is_none());
@@ -1078,5 +1305,263 @@ mod tests {
         );
         assert_eq!(weekday_from_days(today), 1); // Monday
         assert!(day_from_clock(1999, 1, 1).is_none());
+    }
+
+    struct MemStats {
+        log: Vec<u8>,
+        cache: core::cell::RefCell<Vec<u8>>,
+        log_reads: Vec<(u32, usize)>,
+        cache_reads: usize,
+        cache_writes: usize,
+        fail_writes: bool,
+    }
+
+    impl MemStats {
+        fn load(&mut self, today: Option<i32>) -> LogLoad {
+            let log = &self.log;
+            let log_reads = &mut self.log_reads;
+            let cache = &self.cache;
+            let cache_reads = &mut self.cache_reads;
+            let cache_writes = &mut self.cache_writes;
+            let fail_writes = self.fail_writes;
+            load_stats_with_cache(
+                |offset, out| {
+                    log_reads.push((offset, out.len()));
+                    mem_load(log, offset, out)
+                },
+                |out| {
+                    *cache_reads += 1;
+                    let cached = cache.borrow();
+                    if cached.is_empty() {
+                        return -2;
+                    }
+                    let n = cached.len().min(out.len());
+                    out[..n].copy_from_slice(&cached[..n]);
+                    n as i32
+                },
+                |data| {
+                    *cache_writes += 1;
+                    if fail_writes {
+                        return false;
+                    }
+                    let mut cached = cache.borrow_mut();
+                    cached.clear();
+                    cached.extend_from_slice(data);
+                    true
+                },
+                today,
+            )
+        }
+    }
+
+    #[test]
+    fn shared_stats_storage_cache_lifecycle() {
+        let today = days_from_civil(2025, 11, 24);
+        let start = i64::from(today) * 86_400 + 9 * 3600;
+        let mut log = String::new();
+        log.push_str(&line(start, 1800, 0, 0, 10000, "a"));
+        log.push('\n');
+        log.push_str(&line(start + 600, 900, 0, 10000, 10000, "a"));
+        log.push('\n');
+        log.push_str(&line(start - 86_400, 3600, 0, 0, 5000, "b"));
+        log.push('\n');
+        // Older than the 371-day ring: still counted in total seconds/sessions.
+        log.push_str(&line(start - 400 * 86_400, 600, 0, 0, 0, "old"));
+        log.push('\n');
+        let mut mem = MemStats {
+            log: log.into_bytes(),
+            cache: core::cell::RefCell::new(Vec::new()),
+            log_reads: Vec::new(),
+            cache_reads: 0,
+            cache_writes: 0,
+            fail_writes: false,
+        };
+
+        let first = mem.load(Some(today));
+        let LogLoad::Ready(first_summary) = &first else {
+            panic!("expected ready");
+        };
+        assert_eq!(first_summary.minutes_today, 45);
+        assert_eq!(first_summary.streak, 2);
+        assert_eq!(first_summary.valid_sessions, 4);
+        assert_eq!(first_summary.total_seconds, 2700 + 3600 + 600);
+        assert_eq!(
+            first_summary.books,
+            BooksMetric::Books {
+                count: 1,
+                overflow: false
+            }
+        );
+        assert_eq!(mem.cache_writes, 1);
+        assert_eq!(mem.cache.borrow().len(), STATS_CACHE_BYTES);
+        assert_eq!(mem.cache.borrow()[4], STATS_CACHE_VERSION);
+        assert_eq!(STATS_CACHE_VERSION, 2);
+        assert!(
+            mem.log_reads
+                .iter()
+                .any(|&(offset, len)| offset == 0 && len == 2048)
+        );
+        let consumed = {
+            let cache = mem.cache.borrow();
+            u32::from_le_bytes([cache[10], cache[11], cache[12], cache[13]])
+        };
+        assert_eq!(consumed as usize, mem.log.len());
+
+        // Unchanged log: valid cache hit, no full parse, no rewrite.
+        mem.log_reads.clear();
+        mem.cache_reads = 0;
+        let hit = mem.load(Some(today));
+        assert_eq!(hit, first);
+        assert_eq!(mem.cache_writes, 1);
+        assert_eq!(mem.cache_reads, 1);
+        assert!(
+            !mem.log_reads
+                .iter()
+                .any(|&(offset, len)| offset == 0 && len == 2048),
+            "cache hit must not reparse the whole log"
+        );
+
+        // Appending one line parses only bytes after the cached offset and
+        // writes the updated cache.
+        let appended = line(start + 1500, 1800, 0, 10000, 10000, "c");
+        mem.log.extend_from_slice(appended.as_bytes());
+        mem.log.push(b'\n');
+        mem.log_reads.clear();
+        let extended = mem.load(Some(today));
+        let LogLoad::Ready(extended_summary) = extended else {
+            panic!("expected extended ready");
+        };
+        assert_eq!(extended_summary.minutes_today, 75);
+        assert_eq!(extended_summary.valid_sessions, 5);
+        assert_eq!(extended_summary.total_seconds, 2700 + 3600 + 600 + 1800);
+        assert_eq!(
+            extended_summary.books,
+            BooksMetric::Books {
+                count: 2,
+                overflow: false
+            }
+        );
+        assert_eq!(mem.cache_writes, 2);
+        assert!(
+            mem.log_reads
+                .iter()
+                .any(|&(offset, len)| offset == consumed && len == 2048)
+        );
+        assert!(
+            !mem.log_reads
+                .iter()
+                .any(|&(offset, len)| offset == 0 && len == 2048)
+        );
+
+        // Corrupt cache falls back to a full parse and repairs the cache.
+        *mem.cache.borrow_mut() = b"BTS1 corrupt cache".to_vec();
+        mem.log_reads.clear();
+        let repaired = mem.load(Some(today));
+        assert_eq!(repaired, LogLoad::Ready(extended_summary.clone()));
+        assert_eq!(mem.cache_writes, 3);
+        assert_eq!(mem.cache.borrow().len(), STATS_CACHE_BYTES);
+        assert!(
+            mem.log_reads
+                .iter()
+                .any(|&(offset, len)| offset == 0 && len == 2048)
+        );
+
+        // Truncated cache and a changed clock day also fall back.
+        mem.cache.borrow_mut().truncate(STATS_CACHE_BYTES - 1);
+        let truncated = mem.load(Some(today));
+        assert_eq!(truncated, LogLoad::Ready(extended_summary.clone()));
+        assert_eq!(mem.cache_writes, 4);
+        let next_day = mem.load(Some(today + 1));
+        assert!(matches!(next_day, LogLoad::Ready(_)));
+        assert_eq!(mem.cache_writes, 5);
+
+        // A failed cache write still returns the computed stats.
+        mem.cache.borrow_mut().clear();
+        mem.fail_writes = true;
+        let write_failed = mem.load(Some(today));
+        assert_eq!(write_failed, LogLoad::Ready(extended_summary));
+        assert_eq!(mem.cache_writes, 6);
+        assert!(mem.cache.borrow().is_empty());
+
+        // Empty and unusable logs write no cache.
+        mem.fail_writes = false;
+        mem.cache.borrow_mut().clear();
+        let writes_before = mem.cache_writes;
+        mem.log.clear();
+        assert_eq!(mem.load(Some(today)), LogLoad::Empty);
+        assert_eq!(mem.cache_writes, writes_before);
+        mem.log = b"not json at all\n".to_vec();
+        assert_eq!(mem.load(Some(today)), LogLoad::Unavailable);
+        assert_eq!(mem.cache_writes, writes_before);
+    }
+
+    #[test]
+    fn totals_count_all_valid_sessions_including_old_ring_and_future_skips() {
+        let today = days_from_civil(2025, 11, 24);
+        let start = i64::from(today) * 86_400 + 9 * 3600;
+        let old_day = today - 500;
+        let old_start = i64::from(old_day) * 86_400 + 3600;
+        let future_start = i64::from(today + 1) * 86_400 + 3600;
+        let mut tally = Tally::new(Some(today));
+        assert!(tally.feed_line(line(start, 1800, 0, 0, 10, "today").as_bytes()));
+        assert!(tally.feed_line(line(old_start, 3600, 0, 0, 10, "old").as_bytes()));
+        // Future and malformed lines are skipped from every total.
+        assert!(!tally.feed_line(line(future_start, 600, 0, 0, 10, "future").as_bytes()));
+        assert!(!tally.feed_line(b"{bad}"));
+        let summary = tally.summary().unwrap();
+        assert_eq!(summary.valid_sessions, 2);
+        assert_eq!(summary.total_seconds, 1800 + 3600);
+        assert_eq!(summary.minutes_today, 30);
+        assert_eq!(summary.streak, 1);
+        assert_eq!(summary.read_days.level_days_ago(0), 2);
+        // The old day is outside the 371-day ring.
+        assert_eq!(summary.read_days.level_days_ago(RING_DAYS - 1), 0);
+        assert_eq!(summary.read_days.level_days_ago(0), 2);
+
+        // Saturating total across sessions; reset clears it.
+        let mut saturated = Tally::new(Some(today));
+        saturated.feed_line(line(start, 30, 0, 0, 10, "a").as_bytes());
+        saturated.total_seconds = u64::MAX - 10;
+        assert!(saturated.feed_line(line(start + 60, 30, 0, 0, 10, "b").as_bytes()));
+        assert_eq!(saturated.total_seconds, u64::MAX);
+        saturated.reset(Some(today));
+        assert_eq!(saturated.total_seconds, 0);
+    }
+
+    #[test]
+    fn reading_days_heat_levels_follow_ring() {
+        assert_eq!(reading_level(0), 0);
+        assert_eq!(reading_level(1), 1);
+        assert_eq!(reading_level(14 * 60), 1);
+        assert_eq!(reading_level(15 * 60), 2);
+        assert_eq!(reading_level(44 * 60 + 59), 2);
+        assert_eq!(reading_level(45 * 60), 3);
+
+        let today = days_from_civil(2025, 11, 24);
+        let mut tally = Tally::new(Some(today));
+        let at = |day: i32, secs: i64| line(i64::from(day) * 86_400 + 3600, secs, 0, 0, 10, "d");
+        assert!(tally.feed_line(at(today, 45 * 60).as_bytes()));
+        assert!(tally.feed_line(at(today - 1, 20 * 60).as_bytes()));
+        assert!(tally.feed_line(at(today - 2, 10 * 60).as_bytes()));
+        assert!(tally.feed_line(at(today - 3, 5).as_bytes()));
+        let summary = tally.summary().unwrap();
+        assert_eq!(summary.read_days.level_days_ago(0), 3);
+        assert_eq!(summary.read_days.level_days_ago(1), 2);
+        assert_eq!(summary.read_days.level_days_ago(2), 1);
+        assert_eq!(summary.read_days.level_days_ago(3), 1);
+        assert_eq!(summary.read_days.level_days_ago(4), 0);
+        assert_eq!(summary.read_days.level_days_ago(RING_DAYS - 1), 0);
+        assert_eq!(summary.read_days.level_days_ago(RING_DAYS), 0);
+        assert_eq!(summary.read_days.level_days_ago(usize::MAX), 0);
+        // Today is the last ring slot; the oldest ring day is slot 0.
+        assert_eq!(summary.read_days.level_slot(RING_DAYS - 1), 3);
+        assert_eq!(summary.read_days.level_slot(0), 0);
+        assert_eq!(summary.read_days.level_slot(RING_DAYS), 0);
+        // Ring edges: 371 days back is outside; 370 days back is the first slot.
+        let mut edge = Tally::new(Some(today));
+        assert!(edge.feed_line(at(today - 370, 30 * 60).as_bytes()));
+        assert!(edge.feed_line(at(today - 371, 30 * 60).as_bytes()));
+        let edge_summary = edge.summary().unwrap();
+        assert_eq!(edge_summary.read_days.level_days_ago(370), 2);
     }
 }

@@ -8,8 +8,10 @@ real cover (or an honest placeholder), a unified 3-zone reading-pulse strip,
 Home-owned
 library shelves fed read-only from the Library plugin's CAT3 cache and
 firmware recents, and one agnostic balanced shortcut grid (up to 8 visible
-tiles, no paging). No firmware
-changes are required.
+tiles, no paging). Reading Stats is now its own installable plugin
+([`reading-stats/`](../reading-stats/README.md)); Bento keeps the reading-pulse
+strip and current-book hero and installs the standalone Stats shortcut when
+that plugin is present. No firmware changes are required.
 
 - **Launcher, not a tab bar:** Home is root and the only launcher (no bottom
   tabs). Back on Home is a no-op; firmware long-Back (1 s) or the top-left
@@ -21,11 +23,10 @@ changes are required.
   top-left, battery percentage right-aligned 4 px left of the 16×12 1 px
   square battery glyph + 2×6 nub top-right, with native floored fill and a
   charging bolt while external power is connected. Unknown battery hides both,
-  unset clock leaves the left slot blank. Home, Customize and the skeleton keep
-  their header below it; the pushed Reading Stats screen and the full-screen
-  Home Preview put the same strip topmost with a back-arrow + title row below
-  (56 px target; tap and Back key both pop/return). Customize's header also
-  carries a 56×56 back arrow + "Customize" title + Done button. The Home
+  unset clock leaves their header below it; the full-screen Home Preview puts
+  the same strip topmost with a back-arrow + title row below (56 px target; tap
+  and Back key both return). Customize's header also carries a 56×56 back
+  arrow + "Customize" title + Done button. The Home
   header is just greeting + date (no tagline filler); greetings are **Good
   morning 05..=11**, **Good afternoon 12..=17**, **Good evening 18..=20** and
   **Good night 21..=04** (23:51 shows Good night).
@@ -37,10 +38,11 @@ changes are required.
   its cover (88×132 px clipped inside a 2 px frame), progress and series when
   known (formatted `Series · #N` when an index exists); 100% draws the compact
   12 px vector checkmark instead of text (inspect/accessibility descriptions
-  still report `Read`). Stats uses a 64×96 cover and the full-screen Home
-  Preview uses the roomy 88×132 book card; both also use the finished
-  checkmark. Missing, corrupt or unsupported covers keep an honest placeholder.
-- **Built-in shelves + Reading Stats:** one segmented three-segment shelf-tab
+  still report `Read`). The full-screen Home Preview uses the same 88×132 book
+  card and finished checkmark. Missing, corrupt or unsupported covers keep an
+  honest placeholder. (The Reading Stats plugin has no current-book strip,
+  cover or progress bar.)
+- **Built-in shelves + reading pulse:** one segmented three-segment shelf-tab
   pill (**New** (added recently), **Recent** (opened recently), **Pinned**;
   active tab solid black, 56 px hit segments) remembers the selected tab in
   the persistent BENT record (saved immediately on change, restored on cold
@@ -53,14 +55,17 @@ changes are required.
   vector checkmark; inspect descriptions still report `Read`). Every shelf row
   leads with a small 20×22 1-bit book glyph (no numeric index) and shows author
   + series when catalogue metadata is available (indices as ` · #N`; empty or
-  `Standalone` series omitted cleanly). The pushed Reading Stats screen streams
-  `/.crosspoint/reading_sessions.jsonl` (streak, week bars, approximate Books /
-  Books' worth, empty/unavailable states).
+  `Standalone` series omitted cleanly). The Home **reading-pulse strip** still
+  streams `/.crosspoint/reading_sessions.jsonl` with the shared BTS1 cache for
+  streak/today/week glance data; its tap launches the standalone **Reading
+  Stats** plugin (or shows `Couldn't open Reading Stats` when that plugin is
+  absent or fails its pre-launch probe). See
+  [Reading Stats pulse strip and standalone plugin](#reading-stats-pulse-strip-and-standalone-plugin).
 - **Agnostic shortcut grid:** two fixed mandatory native shortcuts (Settings,
   File Transfer) are always present and reorder-only; optional shortcuts
-  (Library, Reading Stats, Files, Plugins, other installed apps and
-  CrossPoint `device.json` catalog plugins; all default visible) toggle and
-  reorder. Every shortcut also has a user-editable display name (blank resets
+  (Library plugin, discovered Reading Stats standalone plugin, Files, Plugins,
+  other installed apps and CrossPoint `device.json` catalog plugins; all
+  default visible) toggle and reorder. Every shortcut also has a user-editable display name (blank resets
   the default) persisted in a separate checksummed A/B label sidecar. Up to 8
   are visible in a balanced full-width tiled grid (one row for N≤4, two
   balanced rows for 5–8) with no More/Back paging; the Home/Preview grid has
@@ -69,38 +74,41 @@ changes are required.
   cap) stay in Customize for swapping, and at 8 visible any unchecked optional
   is disabled until another is hidden. All tile/customize/preview labels keep
   the same bold weight when compacted, fitted or ellipsized.
-- **Fabricated-data tests, measured budget:** 181 screen walks / 118 goldens,
-  55 app unit tests + 25 `dessen-data` unit + 3 guard + 17 `dessen-ui` unit;
-  heap 35,144 B of 38,912 B, stack 4,276 B of 5,124 B; measured asks/code
-  202,208 B / 152,808 B within the unchanged Cargo budget (203,008 / 153,584 B
-  + 256 B slack).
+- **Fabricated-data tests, measured budget (0.2.0):** 173 screen walks / 113
+  goldens, 56 app unit tests + 28 `dessen-data` unit + 3 guard + 17
+  `dessen-ui` unit + 11 `reading-stats` unit; heap 35,240 B of 38,912 B, stack
+  4,516 B of 5,132 B; measured asks/code 186,016 B / 137,148 B within the
+  updated Cargo budget (`asks=186016`, `code=137148`, `heap_peak=35240`,
+  `stack_peak=4516`, slack 256 B); release `app.bin` 141,648 B.
 
-| Home (real device capture) | Reading Stats | Customize: Modules | Customize: Shortcuts |
+| Home (real device capture) | Customize: Modules | Customize: Shortcuts | Reading Stats missing notice (golden) |
 |---|---|---|---|
-| ![Home](screenshots/device-home-full.png) | ![Reading Stats](screenshots/device-stats-full.png) | ![Customize modules](screenshots/device-customize-modules.png) | ![Customize shortcuts](screenshots/device-customize-entries.png) |
+| ![Home](screenshots/device-home-full.png) | ![Customize modules](screenshots/device-customize-modules.png) | ![Customize shortcuts](screenshots/device-customize-entries.png) | ![Reading Stats missing](screenshots/plugin-reading-stats-missing.png) |
 
-The screenshots above are **real eink-qemu X4 Pro captures** from QA Round 12
-(READY, 12/12) of the final 158,612 B build with fabricated fixture data
-(`device-*.png`, 480×800); all 42 device captures were refreshed from that
-build (27 changed, 15 pixel-identical re-captures; the four golden PNGs stayed
-untouched). Some captures and the demo may still show the pre-polish `Added`
-tab label, `Book N` series format or `Read` text until QA recaptures them; the
-links remain valid. More real captures are in [Screenshots](#screenshots). The
-four files `home.png`, `stats.png`, `customize-modules.png` and
-`customize-entries.png` under `screenshots/` are dsn screen-test goldens over
-fabricated fixtures retained as illustrative goldens, not device captures.
+The first three screenshots above are **real eink-qemu X4 Pro captures** from
+QA Round 12 (READY, 12/12) of the 0.1.0 158,612 B build with fabricated fixture
+data (`device-*.png`, 480×800); those historical captures predate the 0.2.0
+Reading Stats split (in 0.2.0 the standalone plugin's tile uses its own icon;
+when absent the pulse tap shows the `plugin-reading-stats-missing.png` golden
+notice and no Reading Stats shortcut). The standalone Stats screens are in
+[`reading-stats/screenshots/`](../reading-stats/screenshots/). The files
+`home.png`, `customize-modules.png` and `customize-entries.png` under
+`screenshots/` are dsn screen-test goldens over fabricated fixtures retained as
+illustrative goldens, not device captures; stale built-in Stats captures
+(`stats.png`, `device-stats-*.png`) were removed with the 0.2.0 split.
 
 ## Demo
 
 https://github.com/user-attachments/assets/aba14f53-6425-43c8-805d-84cd20c80830
 
 [Download the Bento Home 0.1.0 use-case demo](screenshots/bento-home-0.1.0-usecases.mp4)
-(99 s MP4, 1080p, silent) — a real `eink-qemu` walkthrough of the final
-158,612 B build: boxed shelves with plain title-line progress, Reading Stats,
-Library and reader handoffs, Customize Modules + third-level Home Preview,
-Shortcuts rename/reorder/hide, cold-relaunch persistence, device.json catalog +
-max-8 cap, and sparse/no-Library fallbacks. Filmed with fabricated fixture data
-on the release build.
+(99 s MP4, 1080p, silent) — a real `eink-qemu` walkthrough of the 0.1.0
+158,612 B build (built-in Reading Stats still present; since moved to the
+standalone `reading-stats/` plugin): boxed shelves with plain title-line
+progress, Reading Stats, Library and reader handoffs, Customize Modules +
+third-level Home Preview, Shortcuts rename/reorder/hide, cold-relaunch
+persistence, device.json catalog + max-8 cap, and sparse/no-Library fallbacks.
+Filmed with fabricated fixture data on the release build.
 
 ## Install and use
 
@@ -137,14 +145,19 @@ with its own icon and label:
   Transfer — mapped to the native `dsn_open_home` destinations.
 - **Optional (default visible, toggleable and reorderable in Customize):**
   Library (only when the Library plugin is installed and its `app.bin` passes
-  validation; opens the full Library plugin), Reading Stats (built-in pushed
-  screen), Files (CrossPoint's native File Explorer), Plugins (CrossPoint's
-  native Plugins picker), other installed dessen apps found in the three
-  firmware plugin roots (`/.crosspoint/plugins`, `/plugins`, `/.plugins`), and
-  CrossPoint `device.json` catalog plugins.
+  validation; opens the full Library plugin), Reading Stats (only when the
+  standalone Reading Stats plugin is installed and its `app.bin` passes
+  validation; discovered by manifest id `org.example.reading-stats` or folder
+  `reading-stats`; opens its plugin app), Files (CrossPoint's native File
+  Explorer), Plugins (CrossPoint's native Plugins picker), other installed
+  dessen apps found in the three firmware plugin roots
+  (`/.crosspoint/plugins`, `/plugins`, `/.plugins`), and CrossPoint
+  `device.json` catalog plugins.
 
-Default order: `library` (if present), Settings, File Transfer, Reading Stats,
-Files, Plugins, then other plugins in deterministic discovery order. Tiling:
+Default order: `library` (if present), Settings, File Transfer, the discovered
+`reading-stats` plugin (if present, same `Reading Stats` label and Stats glyph
+fallback), Files, Plugins, then other plugins in deterministic discovery
+order. Tiling:
 N≤4 draws one equal-width row of N tiles spanning the full content width;
 5–8 draws two balanced rows with row1=ceil(N/2), row2=floor(N/2) (5→3+2,
 6→3+3, 7→4+3, 8→4+4), equal width per row, equal gaps adjusted to fill the
@@ -240,20 +253,18 @@ tombstones) or missing book files are skipped. Progress comes from
 percent, otherwise unknown (`—`/vector dash, no filled bar); percentages show
 `N%`, and 100% draws the compact 12 px vector checkmark and a full bar (the
 inspect/accessibility progress description still reports `Read`). The hero,
-Reading Stats current-book strip and Home Preview share this read mark. Series
-comes only from the Library CAT3 catalogue when available, formatted
+Home Preview shares this read mark. Series comes only from the Library CAT3
+catalogue when available, formatted
 `Series · #N` when an index exists, and is omitted cleanly otherwise. Tapping
 the hero opens the book in the reader after a readable-file probe.
 
 The hero cover is **88×132 px** inside a 2 px white frame on the black tile;
-Stats uses **64×96 px** inside a 2 px frame and the full-screen Home Preview
-shows the roomy 88×132 book card (or honest placeholder when no/current book
-is unavailable). A static
+the full-screen Home Preview shows the roomy 88×132 book card (or honest
+placeholder when no/current book is unavailable). A static
 placeholder frame shows immediately and the real cover loads once lazily in
 `tick` via `dsn_book_cover` (`xpui_dessen::library::cover` path, PSRAM only).
-Covers wider than the 2:3 frame (up to 3:4, e.g. the host test cover 99×132 /
-72×96) are centred and **clipped** to the 88×132 / 64×96 slot; never scaled or
-drawn outside the frame. Missing/corrupt/unsupported covers keep the honest
+Covers wider than the 2:3 frame (up to 3:4) are centred and **clipped** to the
+88×132 slot; never scaled or drawn outside the frame. Missing/corrupt/unsupported covers keep the honest
 placeholder. Home's own code performs no card walk or EPUB/OPF parsing, and
 never writes Library files. **Firmware cover exception:** the required
 `dsn_book_cover` call makes firmware code extract the current EPUB's cover on
@@ -317,7 +328,7 @@ actions. Tapping a row opens that book.
   ` · Book …` or ` · #N` marker, which is kept without duplication); an
   empty/whitespace series or `Standalone` (any case) yields no series and no
   dangling dot. This format applies everywhere series+index is formatted:
-  shelf rows, Now reading hero, Home Preview and the Stats current-book strip.
+  shelf rows, Now reading hero and Home Preview.
   Long author+series rows truncate with an ellipsis while retaining the `#N`
   suffix; when the source is absent/corrupt/not in the catalogue the series is
   omitted while the row still shows its honest recents/progress data.
@@ -354,105 +365,75 @@ streams use 2,048 B chunks, the shard-scan fallback uses 12,800 B, and one
 1,600 B slot buffer stays live across lookups and the added-row stream; only
 one stream/shard chunk is live alongside the slot buffer at a time.
 
-### Reading Stats (built-in pushed screen)
+### Reading Stats pulse strip and standalone plugin
 
-Reading Stats is a pushed screen with custom native-first chrome: the shared
-status strip sits at the same top coordinates as Bento Home (instead of a
-`NavigationScreen` bar above it), then a 56 px header row below it carries a
-3-stroke back arrow, the bold "Reading stats" title and a full-width rule.
-Tapping that header target or pressing Back pops to Home; inspect builds still
-report the `bar` (`pushed=yes`) and back `button` (`role=back`). It is opened
-from the Reading Stats tile or either stats-strip control. It streams
-`/.crosspoint/reading_sessions.jsonl` in 2 KiB ranged
-reads with bounded memory (2 KB chunk + ~2.1 KB tally: 371-day ring, 64 FNV
-completion hashes, saturating totals). No whole log is loaded and no EPUB or
-catalogue scan happens.
+Reading Stats is now the standalone **`reading-stats/`** plugin (0.1.0,
+manifest id `org.example.reading-stats`, PSRAM, no `home: true`); see
+[`reading-stats/README.md`](../reading-stats/README.md) for its full screen
+(Overview with streak/books/minutes tiles, totals row + flexible Mon–Sun bars;
+Reading days calendar card with Month / 3 months / Year ranges and ink-only
+heat grid; states, cache and limits). Bento Home no longer contains a pushed Stats
+screen, current-book strip or 64×96 cover: `stats_screen.rs`/`stats_view.rs`,
+`Target::Stats` and the internal open/present/pending flow are removed.
 
-- **Incremental tally cache:** Home keeps a versioned (BTS1 v1), checksummed
-  2,054 B `stats.cache` in its own app folder. It stores the tally plus the log
-  offset through the last complete newline, 32-byte prefix/tail FNV hashes and
-  the clock day (`today`, or the no-clock marker). On startup the prefix and
-  tail must match the current log (no mtime/stat API) and the clock day must
-  equal the cached one; only bytes appended after the cached offset are then
-  parsed and the cache is rewritten when that offset advances. Missing,
-  corrupt, truncated, mismatched, clock/date-changed or read-error cases fall
-  back to the full stream parse and repair the cache; empty/unavailable logs
-  write no cache. The log itself is never modified.
-
-- Per line: valid JSON object; `start` in `946_684_800..=0xf000_0000`, `secs`
-  in `1..=604_800`, `tz` clamped `-720..=840`, `from`/`to` clamped `0..=10000`,
-  `doc` string (64 B); malformed/missing-time lines skipped; lines >512 B
-  skipped until newline; bytes after the final newline (torn line) ignored.
-- Local session day `floor((start + tz*60)/86400)` using stored `tz`. Device
-  date comes from `dsn_clock` via Hinnant civil/day math; future sessions
-  (`day > today`) are ignored when the clock is valid. With an invalid/unset
-  clock day math anchors to the newest valid session day and Stats shows the
-  quiet **Device date unavailable** note with neutral labels; Home and the
-  shared status strip leave the time blank (battery stays when known). Host
-  screen tests use a fixed valid clock, so clock-invalid rendering is covered
-  by unit tests and emulator QA with the clock unset (not a golden walk).
-- **Streak:** consecutive days with reading ending today, or ending yesterday
-  when today has no reading (today unread does not break); best = longest run
-  in the 371-day window.
-- **Minutes:** today = today's seconds / 60; this week = calendar week
-  **Mon–Sun** containing today; daily average = week minutes / 7 floor,
-  labelled “min per day”; seven Mon–Sun bars with values and week total.
-- **Books tile:** `About N books` (ASCII text, readable on the device face)
-  only when completion events exist (`to == 10000`, deduplicated by `doc`, cap
-  64, overflow `About 64+ books`), with foot “estimated from reading progress”.
-  Valid sessions with no completions show **Books' worth** = sum of positive
-  `(to - from)` basis points / 1000 displayed in tenths (`1.6`), labelled
-  “Books' worth” + the same foot.
-- Removed from the mock: chapter title, time-left, pages today, goals /
-  “On track”, exact finished counts/dates.
-
-Empty/unavailable: missing log or 0 B (`dsn_fs_read_at` 0 / `DSN_ERR_IO -2`)
-→ **No reading sessions yet** + “Sessions appear after you read a book.”;
-`DSN_ERR_UNAVAILABLE` (-4)/other first-read negative, a mid-stream negative
-read error, or a non-empty stream with no valid complete lines → **Reading
-history unavailable** + “Could not read the reading history.” No fabricated
-zeros/streak/numbers. The current-book strip remains if a current book exists.
-The Home **unified reading-pulse strip** is one full-width outlined paper
-card (2 px ink border, rounded 15) spanning the content width. Its height is
-derived from real font metrics — value line (`max(body_lh, 26 px flame)`) +
-caption line + 2 px border on both sides + 4 px vertical inner clearance,
-never below the **56 px** touch minimum: **67 px** at device UI_12/UI_10
-fonts (30/25 px), 64 px at golden fonts (34/18 px), identical in normal and
-compact/degraded states. Two inset (7 px top/bottom) 2 px vertical ink rules
-split it into three equal zones at 1/3 and 2/3; each zone centers its content:
-- **Zone 1 STREAK:** bold numeral (e.g. `3`) + a 20×26 1-bit vector flame glyph
-  immediately to its right, scaled slightly taller than the numeral's optical
-  height, with the uppercase small-bold caption `STREAK` below (no
-  “day”/“days” wording anywhere in the Home strip or descriptions).
-- **Zone 2 TODAY / Zone 3 WEEK:** bold formatted durations via
-  `Buf::duration_minutes` (`45 min` under an hour, `5h 18m`/`1h 5m` otherwise;
-  exact hours `1h`), uppercase captions `TODAY` / **`WEEK`** (shortened from
-  `THIS WEEK` after real-device ellipsis; STREAK/TODAY/WEEK all fit fully
-  without ellipsis); zone 3 reserves symmetric right padding for the overlaid
-  right-edge ink chevron (equal zone widths/centering unchanged) so text never
-  collides or clips. The accessible description keeps the full words `this
-  week` (`Streak N, today <duration>, this week <duration>. Open Reading
-  Stats.`).
-- The whole card is **one** 67 px (device) interactive entry (one `button
-  "Reading pulse"` description with `opens="Reading Stats"`) and one
-  keyboard focus stop; the old separate streak/pulse focus stops, taps and
-  roles are removed. Focus inverts the whole card to solid black with white
-  numeral/flame/dividers/chevron/captions; unfocused is paper, ink border and
-  ink content. No grey/dither.
-- Non-ready states show honest vector dashes in all three zones with the same
-  captions (`STREAK`/`TODAY`/`WEEK`): empty (`No sessions yet. Read a book
-  to begin.`), unavailable (`Stats unavailable. Could not read stats.`) and
-  loading (`Loading stats.`) are exposed through the accessible description
-  without fabricating numbers. Large values (e.g. 123 streak and `5h 18m`)
-  fit the equal zones at device fonts with no truncation. On a real reader all
-  Streak/Today/This-week/Minutes/Books values are computed from the device's
-  real `/.crosspoint/reading_sessions.jsonl` and `dsn_clock`; only test
-  fixtures, goldens, screenshots and demo video use fabricated session logs
-  (fabricated fixture data never ships in the plugin). **Known limitation (R2-3):** on this platform `-2` is
-returned both for a missing path and for some open/I-O failures (and host
-directories); the first read therefore maps `-2` to the empty state, while
-mid-stream failures and other negative codes map to unavailable. Mid-stream
-error classification is unit-tested through `dessen-data::reading::read_log`.
+- **Discovery/shortcut:** a valid discovered Reading Stats plugin (manifest id
+  `org.example.reading-stats` or no-id folder `reading-stats`) is special-cased
+  like Library: id `reading-stats`, label from the manifest (fallback folder),
+  `Glyph::Stats` fallback when it has no icon, default order after File
+  Transfer and before File Explorer, `Target::PluginApp(dir)` launch through
+  the bounded DSN1 probe. Other plugins in a folder named `reading-stats` with
+  a different id get the `plugin:` prefix like other reserved ids. When the
+  plugin is absent, no default Reading Stats entry is invented.
+- **Pulse strip tap:** `Focus::StatsStrip` / tap / Confirm launches the
+  installed plugin after re-running its DSN1 probe; a failed probe or launch
+  shows the inline `Couldn't open Reading Stats` notice on the Home header
+  date subline exactly like other failed entries. When the plugin is absent
+  the same `Couldn't open Reading Stats` notice is shown (documented choice;
+  no silent no-op).
+- **Home pulse strip (kept):** one full-width outlined paper card (2 px ink
+  border, rounded 15) spanning the content width. Height is derived from real
+  font metrics — value line (`max(body_lh, 26 px flame)`) + caption line +
+  2 px border on both sides + 4 px vertical inner clearance, never below the
+  **56 px** touch minimum: **67 px** at device UI_12/UI_10 fonts (30/25 px),
+  64 px at golden fonts (34/18 px), identical in normal and compact/degraded
+  states. Two inset (7 px top/bottom) 2 px vertical ink rules split it into
+  three equal zones at 1/3 and 2/3; each zone centers its content:
+  - **Zone 1 STREAK:** bold numeral (e.g. `3`) + 20×26 1-bit vector flame
+    immediately to its right, uppercase small-bold caption `STREAK` (no
+    “day”/“days” wording).
+  - **Zone 2 TODAY / Zone 3 WEEK:** bold formatted durations via
+    `Buf::duration_minutes` (`45 min`, `5h 18m`/`1h 5m`, exact hours `1h`),
+    captions `TODAY` / `WEEK`; zone 3 reserves symmetric right padding for the
+    overlaid right-edge ink chevron. Accessible description keeps the full
+    words `this week` (`Streak N, today <duration>, this week <duration>. Open
+    Reading Stats.`).
+  - The card is **one** 56+ px interactive entry (`button "Reading pulse"`,
+    `opens="Reading Stats"`) and one keyboard focus stop; focus inverts the
+    whole card to solid black/white, unfocused is paper/ink. No grey/dither.
+  - Non-ready states show honest vector dashes + captions: empty (`No sessions
+    yet. Read a book to begin.`), unavailable (`Stats unavailable. Could not
+    read stats.`) and loading (`Loading stats.`) in the accessible description.
+    Large values (e.g. 123 streak / `5h 18m`) fit without truncation.
+- **Bento's stats data path:** Home still streams
+  `/.crosspoint/reading_sessions.jsonl` in 2 KiB ranged reads (2 KB chunk +
+  ~2.1 KB tally, 371-day ring, 64 completion hashes, saturating totals) through
+  the shared `dessen_data::reading::load_stats_with_cache` callback API — the
+  device edge only supplies ranged log read + app-folder cache read/write. The
+  versioned BTS1 **v2**, checksummed 2,062 B `stats.cache` remains in Home's
+  app folder (tally including saturating all-time `total_seconds` across all
+  valid sessions, offset through last complete newline, 32-byte prefix/tail
+  FNV hashes, clock day); unchanged log = cache hit, appended bytes only parsed
+  and cache rewritten, missing/corrupt/truncated/mismatched/clock-change/read-
+  error or old v1 cache falls back to full parse and repairs; empty/unavailable
+  logs write no cache; the log is never modified. Per-line validation limits
+  live in `dessen-data` and the standalone plugin README. Bento's pulse uses
+  the shared summary (streak/best, today/week minutes; `read_days` packed ring
+  is carried for the standalone plugin's calendar reading-days grid and `total_seconds` totals). Host screen tests
+  use a fixed valid clock; Bento's Home no longer renders the date-unavailable
+  Stats note (the standalone plugin does, with its own inspect `.no-clock`
+  walk). **Known limitation (R2-3):** `-2` maps to empty (missing/path/open
+  failures), other first-read/mid-stream negatives to unavailable; mid-stream
+  classification is unit-tested in `dessen-data::reading`.
 
 ### Customize
 
@@ -584,21 +565,23 @@ in plugin code.
   (Customize, hero if present, unified reading-pulse strip if shown, shelf
   tabs, active shelf rows, visible shortcut tiles), Left/Right switch shelf
   tabs when focus is in them (otherwise prev/next), Confirm activates; Back is
-  a root no-op. The pulse strip is one focus stop opening Reading Stats; a
-  focused active shelf segment wears a white inset ring on its solid-black
-  pill, while a focused inactive segment draws a 2 px ink inset ring on paper
-  (so the active segment stays the only solid-black pill).
+  a root no-op. The pulse strip is one focus stop launching the standalone
+  Reading Stats plugin (or showing its launch notice); a focused active shelf
+  segment wears a white inset ring on its solid-black pill, while a focused
+  inactive segment draws a 2 px ink inset ring on paper (so the active segment
+  stays the only solid-black pill).
   Customize: Up/Down walk back arrow, tabs, module toggles + Preview (Modules)
   or entry toggle/rename/available up/down arrows (Shortcuts), then Done;
   Left/Right switch tabs when a tab is focused; Confirm activates (back arrow
   or Done closes to Home; Preview opens Home Preview; rename opens the blocking
   keyboard; arrows only exist at valid positions and move focus to the opposite
-  valid arrow after reorder). Back key closes Customize/Preview. Stats: Back
-  arrow/Back pops to Home. Home Preview: Back arrow/Back returns to Customize.
+  valid arrow after reorder). Back key closes Customize/Preview. Home
+  Preview: Back arrow/Back returns to Customize. Reading Stats is its own root
+  plugin: its back arrow/Back exits the plugin.
 - Focus indicator is solid black with white text/icons for white controls, or
   a 2 px white inset ring on already-black tiles/tabs; the Customize back
   arrow is plain black unfocused and white on a solid black 56×56 target when
-  focused, matching Stats/Preview's arrow. There are no dashed-disabled
+  focused, matching Preview's arrow. There are no dashed-disabled
   arrows. No grey, dither or scrim anywhere.
 - Targets: 56 px sliders/back/Done/Preview/tabs/rename/arrows/shelf-tabs; rows
   and tiles ≥56 px.
@@ -638,33 +621,38 @@ exceeds the viewport (8 rows fit at reference fonts; >8 always scrolls).
 Cover buffer caps are 1,720 B (height 132) and 868 B (height 96). Customize
 Modules/Settings, the full-screen Home Preview (slot heights from content
 height: book 96..152, stats 64/67 metric-derived, library 76..112, remaining
-roam for shortcuts + hidden placeholders; no Shortcuts heading), Stats and the
+roam for shortcuts + hidden placeholders; no Shortcuts heading) and the
 Shortcuts list fit the 480×800 safe area in goldens and real captures.
 
-Measured with `dsn test --peaks` (release build, all 181 walks, including
-`stress48` with 43 non-Library plugins + Library, cached icons and missing
-`cat-hashes`): `heap_peak = 35,144 B` of `heap!(38912)` (+10%),
-`stack_peak = 4,276 B` of `stack!(5120)` (+19%); both multiples of 256 and
-within peak+10%..+50%. Current `dsn report` measures asks 202,208 B and code
-152,808 B, within the unchanged `Cargo.toml` budget (`asks = 203,008`,
-`code = 153,584`, `heap_peak = 35,144`, `stack_peak = 4,276`, slack 256 B),
-with `APP_MEM=262144` (256 KiB link cap; PSRAM ceiling 4 MiB) and
-`stack!(5120)` matching `.cargo/config.toml` `APP_STACK=5120`. The historical
-QA Round 12 release image was `app.bin` 158,612 B (sha256
-`9e81f4c050b0f194ca69d5938a09bd64bdb228514aac115f7182219468f12446`), staged
-`manifest.json` 301 B (`dsn report` counts the 400 B source `app.json`). The
-screen suite is 181 walks over 118 480×800 goldens
-(`tests/golden/bento-home/`, 118 PNG + 118 `.elements`); `overflow` stores an
-old/corrupt record with 12 visible entries to exercise deterministic trim +
-persist; `home-strip-focus`/`home-tab-focus`/`home-tab-focus-inactive` cover
-keyboard focus on the unified strip and segmented shelf tabs; `home-large-stats`
-covers 123-day streak and duration formatting; `long-titles` covers long
-title/progress bounds; `shelves-two`/`shelves-one`/`shelves-none` cover boxed
-list 2/1/0 row reserves and stable Shortcuts; shelf-tab persistence fixtures
-(`shelf-recent`, `shelf-pinned`, `library-unavailable-pinned`,
-`empty-library-pinned`, save-fail) cover cold reload and fallbacks; Preview/
-rename walks cover the new third level, label sidecar, reset/cancel/write-fail/
-corrupt/migration paths and omitted end arrows.
+Measured with `dsn test --peaks` (release build, 0.2.0 tree, 173 walks,
+including `stress48` with 43 non-Library plugins + Library + the discovered
+Reading Stats stub, cached icons and missing `cat-hashes`): `heap_peak =
+35,240 B` of `heap!(38912)` (+10%), `stack_peak = 4,516 B` of `stack!(5120)`
+(+13%); both multiples of 256 and within peak+10%..+50%. Current `dsn report`
+measures asks **186,016 B** and code **137,148 B**, matching the updated
+`Cargo.toml` budget (`asks = 186016`, `code = 137148`, `heap_peak = 35240`,
+`stack_peak = 4516`, slack 256 B), with `APP_MEM=262144` (256 KiB link cap;
+PSRAM ceiling 4 MiB) and `stack!(5120)` matching `.cargo/config.toml`
+`APP_STACK=5120`. Release `app.bin` is **141,648 B**, card 142,048 B, manifest
+0.2.0 (400 B source `app.json`). The 0.1.0 QA Round 12 historical image was
+`158,612 B`; the split removed the built-in Stats views/cover code. The 0.2.0
+screen suite is **173 walks over 113 480×800 goldens**
+(`tests/golden/bento-home/`, 113 PNG + 113 `.elements`); obsolete built-in
+Stats-screen walks/goldens and stale `stats.png`/`device-stats-*.png` were
+removed. `overflow` stores an old/corrupt record with 12 visible entries to
+exercise deterministic trim + persist; `home-strip-focus`/`home-tab-focus`/
+`home-tab-focus-inactive` cover keyboard focus on the unified strip and
+segmented shelf tabs; `home-large-stats` covers 123-day streak and duration
+formatting; `long-titles` covers long title/progress bounds;
+`shelves-two`/`shelves-one`/`shelves-none` cover boxed list 2/1/0 row reserves
+and stable Shortcuts; shelf-tab persistence fixtures (`shelf-recent`,
+`shelf-pinned`, `library-unavailable-pinned`, `empty-library-pinned`,
+`save-fail`) cover cold reload and fallbacks; Preview/rename walks cover the
+third level, label sidecar, reset/cancel/write-fail/corrupt/migration paths and
+omitted end arrows; the new 0.2.0 walks cover the discovered Reading Stats
+entry/glyph, launch via tile and pulse strip, `no-reading-stats` absence +
+notice, and probe failure for both entry and pulse. The rest of this README's
+QA/timing/demo tables are historical 0.1.0 records unless marked current.
 
 Startup loads the complete Home before its first frame: `Home::new` reads
 settings/clock/status (the cold firmware battery read is ~84 ms), then
@@ -738,33 +726,37 @@ the repo checkout, while a built `build/plugin/bento-home/` card folder stays
 self-contained. `src/` separates the pure logic that can be host-tested
 (`text`, `layout`, `settings`, `discovery`, `entries`, `icon`, `adapter`) from
 the device edge (`device`, all `xpui_dessen::system` calls), the shared crates,
-and the XPUI screens/views (`screen`, `views`, `stats_screen`, `stats_view`,
-`status_bar`, now a thin wrapper around `dessen_ui::status`). `tests/unit`
+and the XPUI screens/views (`screen`, `views`, `status_bar`, now a thin wrapper
+around `dessen_ui::status`). Reading Stats moved to the standalone
+`reading-stats/` plugin (own workspace, shared crates, host tests and dsn
+scenarios); Bento's `views.rs` keeps `StatsState` for the pulse strip. `tests/unit`
 compiles plain modules by `#[path]`; the `inspect` feature only adds test
 descriptions and test hooks and is never shipped.
 
 The repo-root `crates/dessen-data` (`dessen-data`, `no_std` + `alloc`) owns the
 pure shared formats: `library` (CAT3 `catalog-meta`, 1,600 B slots,
 recent-order stream, `cat-hashes`, `pins`, `deleted`), `reading` (2 KiB
-streaming session-log parser, incremental BTS1 cache encode/decode,
-day/streak/week math, Books / Books' worth approximations), `json` (bounded
+streaming session-log parser, shared callback-driven
+`load_stats_with_cache` BTS1 v2 cache orchestration (2,062 B, all-time
+`total_seconds`), day/streak/week math, packed 371-day `ReadingDays` heat
+ring, Books / Books' worth approximations),
+`json` (bounded
 scanner/string-array decoder plus `json::stream` ranged-read parser), and
 neutral `hash`/`fmt` helpers. It is standalone (own Cargo.toml/Cargo.lock,
 `.cargo/config.toml` with `target = "host-tuple"`, `rust-toolchain.toml`), has
-25 host unit tests plus `tests/library_guard.rs` over copied fabricated fixture
+28 host unit tests plus `tests/library_guard.rs` over copied fabricated fixture
 bytes (`tests/fixtures/`, written by `tools/gen_fixtures.py` to
 `../crates/dessen-data/tests/fixtures/`), and is now consumed by Bento Home,
-Library (CAT3/recents/pins parsers, `push_u32`, byte guard) and Firmware
-(`json::stream`) — the old plugin-local crate and any Library/Firmware
-adoption-deferred notes are obsolete. `crates/dessen-ui` (`dessen-ui`, 17 unit
+Reading Stats, Library (CAT3/recents/pins parsers, `push_u32`, byte guard) and
+Firmware (`json::stream`). `crates/dessen-ui` (`dessen-ui`, 17 unit
 tests) supplies the shared UI primitives Bento adopted: status strip
 (Ubuntu 8 masks/geometry/charging/unknown), shared Bento-style header,
 segmented pill tabs (dynamic count/direction), generic built-in glyphs
 (including the compact 12 px finished checkmark) with attribution, and
 text/date/duration helpers; the dead plugin-local `status_font` shim was
-removed, and the shared-crate extraction itself was pixel-identical (all 181
-walks pass; latest New/Recent/Pinned, `#N` series and checkmark polish updates
-goldens intentionally). Also standalone with its own lock/config/toolchain;
+removed; current tree has 173 Bento walks and 33 Reading Stats walks / 18
+goldens, and Reading Stats also consumes the shared header/status/tabs/glyph
+helpers. Also standalone with its own lock/config/toolchain;
 source builds need the sibling crates. CAT3 v3 is frozen: a format bump must
 change the crate and both consumers (Home rejects mismatches and falls back;
 Library rebuilds its cache). Historical PRD/TECH-SPEC/QA documents under `docs/`
@@ -774,10 +766,10 @@ code uses the repo-root crates above.
 | Data / source | Use | Access and limits |
 |---|---|---|
 | Library plugin folder (`catalog-meta`, `cat-rec-<n>`, `cat-recent-desc`, `cat-hashes`, `pins`, `deleted`) | New / Recent / Pinned series, shelf rows and deleted tombstones | Read-only ranged streaming; only when the Library plugin's `app.bin` passes DSN1 validation and `catalog-meta` is exactly 32 B `CAT3` v3 with no `cat-rebuild`; never writes, prunes or scans Library files; missing/corrupt cache → **Library data unavailable** and firmware recents fallback |
-| Firmware `dsn_recents`, `dsn_book_progress`, `dsn_book_cover` | Recently-opened current book, Recent shelf fallback, progress, cover | Opened recents only for "Now reading"; cover is 88×132 / 64×96 clipped; `dsn_book_cover` is a firmware API that may extract the current EPUB and cache a thumbnail under `/.crosspoint` (Home's own code does no EPUB/OPF/card walk) |
-| `/.crosspoint/reading_sessions.jsonl` | Built-in Reading Stats | Streamed in 2 KiB chunks with bounded memory (2 KB chunk + ~2.1 KB tally); no whole-log load; append-only incremental `stats.cache` in Home's app folder keyed by offset/prefix/tail hashes + clock day, full-stream fallback on any mismatch/corruption; the log is never written; approximations are labelled on screen |
+| Firmware `dsn_recents`, `dsn_book_progress`, `dsn_book_cover` | Recently-opened current book, Recent shelf fallback, progress, cover | Opened recents only for "Now reading"; cover is 88×132 clipped in the hero and Preview (the standalone Reading Stats plugin has no cover strip); `dsn_book_cover` is a firmware API that may extract the current EPUB and cache a thumbnail under `/.crosspoint` (Home's own code does no EPUB/OPF/card walk) |
+| `/.crosspoint/reading_sessions.jsonl` | Home reading-pulse strip (shared with the standalone Reading Stats plugin) | Streamed in 2 KiB chunks with bounded memory through `dessen_data::reading::load_stats_with_cache`; no whole-log load; append-only incremental `stats.cache` in Home's app folder keyed by offset/prefix/tail hashes + clock day, full-stream fallback on any mismatch/corruption; the log is never written; full Stats screen/calendar reading-days grid live in `reading-stats/` |
 | Plugin roots `/.crosspoint/plugins`, `/plugins`, `/.plugins` | Optional shortcuts, icons and device catalog entries | Bounded discovery (64 dirs/root, 96 total, 43 candidates); manifest and `device.json` each ≤ 8 KiB, manifest ≤ 8 known `requires` tokens; DSN1 RV32IM validation or valid `device.json` `browse.url` catalog; catalog launch opens the native Plugins picker after a bounded re-probe; icons lazily converted to a 32×32 1-bit BMP cache |
-| `dsn_clock`, battery/status | Header date/greeting, native-matched status bar, Stats day math | Invalid clock anchors Stats to the newest valid session day and shows **Device date unavailable**, with a blank status time; status bar is 24 h Ubuntu 8 time + right-aligned percent + 16×12 outline/nub glyph with charging bolt on external power (hidden when unknown); no Wi-Fi/storage/extra indicators |
+| `dsn_clock`, battery/status | Header date/greeting, native-matched status bar, Home pulse day math (standalone Reading Stats plugin has its own **Device date unavailable** state) | Invalid clock anchors Home pulse day math to the newest valid session day with a blank status time; status bar is 24 h Ubuntu 8 time + right-aligned percent + 16×12 outline/nub glyph with charging bolt on external power (hidden when unknown); no Wi-Fi/storage/extra indicators |
 | App folder from `dsn_fs_app_dir` (`settings.a`/`settings.b`, `labels.a`/`labels.b`, `ic-<16hex>.bmp`, `stats.cache`) | Layout/label persistence, icon cache, incremental stats tally | Only files Home writes (plus the firmware's own cover thumbnail cache): `BENT` v1 A/B layout records plus `BNLB` v1 A/B labels sidecar (≤1,988 B, keyed by entry id hash, 32 B labels) written immediately on change; icon cache keyed by folder + manifest id + version + icon name (no mtime); `BTS1` checksummed `stats.cache` rewritten only when the log offset advances |
 
 **Privacy:** Bento Home is fully offline — no network calls, accounts,
@@ -800,8 +792,8 @@ plugin.
   then full 8 KiB cap only when needed, icon cache read ≤ 2 KiB and decoded ≤ 32×32 /
   ≤ 132 B, reading log lines ≤ 512 B (firmware max) with torn last line
   ignored, Stats completion dedupe 64 docs (`About 64+ books`), 371-day ring
-  (53 weeks), `stats.cache` fixed 2,054 B (BTS1 v1 + FNV-1a-64 checksum, 32 B
-  prefix/tail fingerprints, clock-day tag).
+  (53 weeks), `stats.cache` fixed 2,062 B (BTS1 v2 + FNV-1a-64 checksum, 32 B
+  prefix/tail fingerprints, clock-day tag, saturating all-time total_seconds).
 - **Shared data crate:** the pure CAT3/reading parsers live in repo-root
   `crates/dessen-data` (`dessen-data`) with its own copied fabricated guard
   fixtures; Library and Firmware adopted the same crate (see
@@ -834,9 +826,11 @@ plugin.
 - **Cover side effect:** firmware `dsn_book_cover` extracts current-book
   EPUB/OPF metadata and caches a thumbnail under `/.crosspoint` (exception;
   Home's own code does no EPUB/OPF/card walk and no Library writes).
-- **Stats date unavailable:** rendering is verified by unit tests and
-  emulator QA with the clock unset (not by a golden walk; the dsn host clock is
-  fixed at 2025-11-24 16:00 UTC).
+- **Stats date unavailable:** the standalone Reading Stats plugin renders
+  **Device date unavailable** when the clock is unset (its inspect `.no-clock`
+  walk covers the golden; the dsn host clock is otherwise fixed at
+  2025-11-24 16:00 UTC); Bento Home's own pulse uses neutral dash/duration
+  states from the shared summary.
 - **Test-only probe-failure hook:** the `inspect` test build (feature
   `inspect`, never shipped) makes the pre-launch probe fail for targets named
   by lines in `/app/.launch-fail` (entry id or book path). This gives a
@@ -848,7 +842,7 @@ plugin.
   percent x396..427 y14..25, glyph body x433..448 + nub x449..450 y14..25
   (16×12 + 2×6 nub, 4 px label gap, Ubuntu 8 `SMALL_FONT_ID` label at 12 px
   ink). Bento's embedded Ubuntu 8 status glyphs and native battery glyph
-  land on the same panel coordinates on Home/Customize/Stats/skeleton; its
+  land on the same panel coordinates on Home/Customize/Preview/skeleton; its
   pixel sets match native Home exactly at 16:00 + 80%, 7% charging and 100%
   charging (545/458/577 ink pixels). Solid black/white only; unknown battery
   hides percent and glyph (no fake 0%); unset clock leaves time blank; 100%
@@ -903,8 +897,11 @@ labels on fixed/optional/app/plugin entries incl. a long bold-ellipsis name),
 `labels-corrupt` (corrupt label sidecars fall back to defaults),
 `rename-cancel` (inspect-only `.cancel-input` marker exercises keyboard
 cancel), `stats-cache-valid` (matching BTS1 cache), `stats-cache-append` (cache for the log prefix before its last
-line, proving incremental append), and `stats-cache-corrupt` (corrupt cache
-falls back to full parse).
+line, proving incremental append), `stats-cache-corrupt` (corrupt cache falls
+back to full parse), plus the discovered standalone `reading-stats` plugin
+stub in `full`/copied fixtures, `no-reading-stats` (absent plugin -> no
+Reading Stats shortcut and pulse tap `Couldn't open Reading Stats` notice), and
+`probe-fail` also failing `reading-stats`.
 `tools/gen_fixtures.py` also writes the shared data crate's copied guard
 fixtures under `../crates/dessen-data/tests/fixtures/`. Do not edit goldens by
 hand or raise the 1 px tolerance; open every changed golden PNG before
@@ -917,7 +914,7 @@ sibling `../crates/dessen-data` and `../crates/dessen-ui` path deps; a built
 ```sh
 dsn check                          # 0 problems, 0 warnings
 dsn build                          # release app.bin + build/plugin/bento-home/
-dsn test                           # all 181 walks (checks, standards, 118 goldens)
+dsn test                           # all 173 walks (checks, standards, 113 goldens)
 dsn test --peaks                   # release heap/stack peaks
 dsn report                         # bytes on card, memory, boards, largest code
 dsn report --update-budget         # budget fields in Cargo.toml
@@ -931,29 +928,24 @@ cargo clippy --release --features inspect -- -D warnings
 (cd ../crates/dessen-ui && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo fmt --check)
 ```
 
-Current release gates (2026-12-29): `dsn check` and `dsn check --budget` 0
-problems / 0 warnings; `dsn test` 181 walks, 0 failed (118 PNG + 118
-`.elements` goldens); `tests/unit` **55 passed**; `crates/dessen-data` **25
-unit + 3 guard passed**; `crates/dessen-ui` **17 unit passed**; `cargo fmt
---check` and clippy (release and inspect, plugin/tests/shared crates) clean;
-fixture generator deterministic and fixture tree unmutated by tests;
-shipped-binary scan clean (no inspect markers). The earlier shared-crate
-extraction was pixel-identical; the latest New/Recent/Pinned, `#N` series and
-checkmark polish updates the goldens intentionally while keeping 181 walks
-passing. Stack peak 4,276 B and heap 35,144 B are unchanged; measured asks/code
-202,208 B / 152,808 B are within the unchanged Cargo budget (203,008 /
-153,584 B + 256 B slack). Independent eink-qemu QA is recorded in
-[`docs/QA-REPORT.md`](docs/QA-REPORT.md): QA Round 12 on the final 158,612 B
-build (sha256 `9e81f4c050b0f194ca69d5938a09bd64bdb228514aac115f7182219468f12446`;
-pre-latest-polish visuals) is **READY FOR DEVICE INSTALL/DOCS**, 12/12 PRD
-criteria PASS, 0 FAIL, 0 BLOCKED, with all 42 real 480×800 device captures
-refreshed from that build (27 changed, 15 pixel-identical re-captures; four
-golden PNGs untouched); earlier QA Round 9 (147,064 B), Round 10 (157,240 B)
-and Round 11 (157,596 B) were READY. The installed strip-fit 157,692 B build
-supplied physical-device feedback; the boxed-list/title-line-progress/equal-gap
-build also passes all local gates, 181 walks / 118 PNG + 118 `.elements`
-goldens, and 55 app + 25 dessen-data + 3 guard + 17 dessen-ui unit tests.
-Physical device install and hardware-only checks remain with the lead.
+Current release gates (0.2.0 tree, 2026-12-29): `dsn check` and `dsn check
+--budget` 0 problems / 0 warnings; `dsn test` 173 walks, 0 failed (113 PNG +
+113 `.elements` goldens); `tests/unit` **56 passed**; `crates/dessen-data`
+**28 unit + 3 guard passed**; `crates/dessen-ui` **17 unit passed**; standalone
+`reading-stats` 33 walks / 18 goldens and 11 unit tests; `cargo fmt --check` and
+clippy (release and inspect, plugin/tests/shared crates) clean; fixture
+generator deterministic and fixture tree unmutated by tests; shipped-binary
+scan clean (no inspect markers). Heap peak 35,240 B of `heap!(38912)` (+10%),
+stack 4,516 B of `stack!(5120)` (+13%); measured asks/code 186,016 B /
+137,148 B match the updated Cargo budget (`asks=186016`, `code=137148`,
+`heap_peak=35240`, `stack_peak=4516`, slack 256 B); release `app.bin`
+141,648 B, card 142,048 B. Independent eink-qemu QA in
+[`docs/QA-REPORT.md`](docs/QA-REPORT.md) is the historical 0.1.0 Round 12
+report on the 158,612 B build **READY FOR DEVICE INSTALL/DOCS** (12/12 PRD
+criteria PASS, 0 FAIL, 0 BLOCKED; all 42 0.1.0 device captures); the 0.2.0
+split updates tests/goldens/docs and awaits a fresh emulator/hardware
+recapture for the reading-stats/reading-stats tile changes. Physical device
+install and hardware-only checks remain with the lead.
 
 The shared crates and `tests/unit` each have a local `.cargo/config.toml` with
 `target = "host-tuple"` so running Cargo from inside them does not inherit the
@@ -964,8 +956,8 @@ no root workspace: run shared-crate Cargo commands with the crate folder as cwd
 crates/...` from the repo root); do not use `--manifest-path crates/...` from
 `bento-home/` or the repo root because Cargo reads `.cargo/config.toml` from
 the current directory and would inherit the riscv target/flags. Repo CI
-(`.github/workflows/test.yml`) runs the `library`, `firmware`, `bento-home`
-matrix with the dessen-test action plus per-plugin format, clippy and unit
+(`.github/workflows/test.yml`) runs the `library`, `firmware`, `bento-home`,
+`reading-stats` matrix with the dessen-test action plus per-plugin format, clippy and unit
 steps, and a `shared-crates` lint matrix over `dessen-data` and `dessen-ui`
 (working-directory `crates/${{ matrix.crate }}`); releases use per-app
 `<app>-v<version>` tags (or legacy `v<version>` when unique) in
@@ -1208,75 +1200,18 @@ verified in the emulator QA report.
 
 ## Screenshots
 
-All 42 `screenshots/device-*.png` files are **real 480×800 eink-qemu X4 Pro
-captures** of the final 158,612 B build from QA Round 12 (READY, 12/12) over
-fabricated fixture data (27 changed, 15 pixel-identical re-captures; the four
-golden PNGs untouched). Some captures and the demo may still show the
-pre-polish `Added` tab label, `Book N` series format or `Read` text until QA
-recaptures them; all image links remain valid. See
-[`docs/QA-REPORT.md`](docs/QA-REPORT.md) for the state matrix and capture
-notes. Selected captures:
-
-| Recent shelf | Pinned shelf | Stats: Books' worth | No Library fallback |
-|---|---|---|---|
-| ![Recent](screenshots/device-home-recent.png) | ![Pinned](screenshots/device-home-pinned.png) | ![Books' worth](screenshots/device-stats-books-worth.png) | ![No Library](screenshots/device-home-no-library.png) |
-| **Modules minimal** | **Shortcuts reordered** | **Overflow Home** | **Customize overflow list** |
-| ![Modules minimal](screenshots/device-customize-modules-minimal.png) | ![Shortcuts reordered](screenshots/device-customize-entries-reordered.png) | ![Overflow Home](screenshots/device-overflow-home.png) | ![Customize overflow list](screenshots/device-overflow-page2.png) |
-| **Coverless placeholder** | **Wide 3:4 cover clipped** | **No sessions yet** | **Live probe failure** |
-| ![Coverless](screenshots/device-home-coverless.png) | ![Wide cover](screenshots/device-home-wide-cover.png) | ![No sessions](screenshots/device-home-no-sessions.png) | ![Probe failure](screenshots/device-probe-fail-library.png) |
-
-All 42 real device captures in `screenshots/` (links):
-
-- **Home/shelves:** [device-home-full](screenshots/device-home-full.png),
-  [device-home-recent](screenshots/device-home-recent.png),
-  [device-home-pinned](screenshots/device-home-pinned.png),
-  [device-home-focus-layout](screenshots/device-home-focus-layout.png),
-  [device-home-after-reader](screenshots/device-home-after-reader.png),
-  [device-home-no-library](screenshots/device-home-no-library.png),
-  [device-home-no-optional-plugins](screenshots/device-home-no-optional-plugins.png),
-  [device-home-empty-book](screenshots/device-home-empty-book.png),
-  [device-home-empty-recent](screenshots/device-home-empty-recent.png),
-  [device-home-deleted-skip](screenshots/device-home-deleted-skip.png),
-  [device-home-cache-rejected](screenshots/device-home-cache-rejected.png),
-  [device-home-hash-fallback](screenshots/device-home-hash-fallback.png),
-  [device-home-forced-fixed](screenshots/device-home-forced-fixed.png),
-  [device-home-corrupt-settings](screenshots/device-home-corrupt-settings.png).
-- **Stats:** [device-stats-full](screenshots/device-stats-full.png),
-  [device-stats-empty](screenshots/device-stats-empty.png),
-  [device-stats-unavailable](screenshots/device-stats-unavailable.png),
-  [device-stats-books-worth](screenshots/device-stats-books-worth.png),
-  [device-stats-no-date](screenshots/device-stats-no-date.png),
-  [device-stats-long-log](screenshots/device-stats-long-log.png).
-- **Customize/overflow:**
-  [device-customize-modules](screenshots/device-customize-modules.png),
-  [device-customize-modules-minimal](screenshots/device-customize-modules-minimal.png),
-  [device-customize-entries](screenshots/device-customize-entries.png),
-  [device-customize-entries-reordered](screenshots/device-customize-entries-reordered.png),
-  [device-customize-entries-overflow](screenshots/device-customize-entries-overflow.png),
-  [device-customize-entries-overflow-scrolled](screenshots/device-customize-entries-overflow-scrolled.png),
-  [device-overflow-home](screenshots/device-overflow-home.png),
-  [device-overflow-page2 (Customize overflow list)](screenshots/device-overflow-page2.png).
-- **Covers/icons/empty:**
-  [device-home-coverless](screenshots/device-home-coverless.png),
-  [device-home-wide-cover](screenshots/device-home-wide-cover.png),
-  [device-home-icon-fallback](screenshots/device-home-icon-fallback.png),
-  [device-home-no-sessions](screenshots/device-home-no-sessions.png),
-  [device-home-no-date](screenshots/device-home-no-date.png).
-- **Launch/handoff/settings/keys/probes:**
-  [device-library-plugin](screenshots/device-library-plugin.png),
-  [device-reader-open](screenshots/device-reader-open.png),
-  [device-settings-home-launcher-picker](screenshots/device-settings-home-launcher-picker.png),
-  [device-settings-home-launcher-selected](screenshots/device-settings-home-launcher-selected.png),
-  [device-builtin-home-fallback](screenshots/device-builtin-home-fallback.png),
-  [device-home-focus-key-hero](screenshots/device-home-focus-key-hero.png),
-  [device-home-focus-key-customize](screenshots/device-home-focus-key-customize.png),
-  [device-probe-fail-library](screenshots/device-probe-fail-library.png),
-  [device-probe-fail-book](screenshots/device-probe-fail-book.png).
-
-The four older files `screenshots/home.png`, `screenshots/stats.png`,
-`screenshots/customize-modules.png` and `screenshots/customize-entries.png`
-are **dsn screen-test goldens** over fabricated fixtures, retained as
-illustrative golden output — not device captures.
+The 0.1.0 QA Round 12 real `eink-qemu` X4 Pro captures remain in
+`screenshots/device-*.png` as historical 0.1.0 evidence (the built-in Stats
+captures `device-stats-*.png` and golden `stats.png` were removed when Reading
+Stats split out in 0.2.0). Current standalone Reading Stats golden screenshots
+are in [`reading-stats/screenshots/`](../reading-stats/screenshots/); Bento's
+new `screenshots/plugin-reading-stats-missing.png` is the dsn golden for the
+absent-plugin pulse notice (`Couldn't open Reading Stats`), and
+`screenshots/home.png`, `screenshots/customize-modules.png` and
+`screenshots/customize-entries.png` are dsn screen-test goldens over fabricated
+fixtures retained as illustrative golden output (not device captures). See
+[`docs/QA-REPORT.md`](docs/QA-REPORT.md) for the historical Round 12 state
+matrix and capture notes (updated with a 0.2.0 split addendum).
 
 ## Documentation
 
@@ -1286,7 +1221,8 @@ illustrative golden output — not device captures.
 - [SPEC-REVIEW](docs/SPEC-REVIEW.md) — independent technical specification
   review (Round 2 ACCEPT).
 - [REVIEW](docs/REVIEW.md) — independent code review (Round 2 APPROVE).
-- [QA-REPORT](docs/QA-REPORT.md) — QA Round 12 eink-qemu report (READY,
+- [QA-REPORT](docs/QA-REPORT.md) — historical QA Round 12 eink-qemu report on
+  0.1.0 (READY,
   12/12 PRD criteria PASS, 0 FAIL/BLOCKED on the final 158,612 B build; all 42
   captures refreshed — 27 changed, 15 pixel-identical — with the four golden
   PNGs untouched); earlier Round 9 (147,064 B), Round 10 (157,240 B) and Round

@@ -302,7 +302,7 @@ def long_log_sessions() -> bytes:
 # ----------------------------------------------------------------- stats cache
 
 
-STATS_CACHE_BYTES = 2054
+STATS_CACHE_BYTES = 2062
 STATS_FINGERPRINT_BYTES = 32
 RING_DAYS = 371
 MAX_COMPLETIONS = 64
@@ -320,6 +320,7 @@ def stats_cache_for(log: bytes, today: int) -> bytes:
     days = [0] * RING_DAYS
     newest_day = None
     valid_sessions = 0
+    total_seconds = 0
     completions: list[int] = []
     overflow = False
     progress_bp = 0
@@ -355,6 +356,7 @@ def stats_cache_for(log: bytes, today: int) -> bytes:
         day = (start + tz * 60) // 86400
         if day > today:
             continue
+        total_seconds = min(0xFFFFFFFFFFFFFFFF, total_seconds + secs)
         if day < today - (RING_DAYS - 1):
             valid_sessions += 1
         else:
@@ -374,7 +376,7 @@ def stats_cache_for(log: bytes, today: int) -> bytes:
                     overflow = True
     out = bytearray(STATS_CACHE_BYTES)
     out[0:4] = b"BTS1"
-    out[4] = 1
+    out[4] = 2
     out[5] = 1
     struct.pack_into("<i", out, 6, today)
     struct.pack_into("<I", out, 10, consumed)
@@ -391,7 +393,8 @@ def stats_cache_for(log: bytes, today: int) -> bytes:
     struct.pack_into("<Q", out, 554, progress_bp)
     for i, v in enumerate(days):
         struct.pack_into("<I", out, 562 + i * 4, v)
-    struct.pack_into("<Q", out, 2046, fnv1a64(bytes(out[:2046])))
+    struct.pack_into("<Q", out, 2046, total_seconds)
+    struct.pack_into("<Q", out, 2054, fnv1a64(bytes(out[:2054])))
     return bytes(out)
 
 
@@ -487,10 +490,12 @@ def add_device_catalog(root: Path, folder: str, *, manifest: dict | None = None,
 
 def make_plugin(root: Path, folder: str, title: str, seed: int, *, manifest_id: str = "",
                 version: str = "1.0", requires: list[str] | None = None,
-                cache: bool = False, under: str = "/plugins") -> None:
+                cache: bool = False, icon_name: str = "icon.png",
+                under: str = "/plugins") -> None:
     add_plugin(
         root, folder, title, seed,
         manifest_id=manifest_id, version=version, requires=requires or ["psram"],
+        icon_name=icon_name,
         app_bytes=dsn1_app(),
         cache_bmp=icon_bmp32(seed) if cache else None,
         under=under,
@@ -608,6 +613,15 @@ def build_full(root: Path) -> None:
     write_library(root)
     make_plugin(root, "sketchpad", "Sketchpad", 1)
     make_plugin(root, "sudoku", "Sudoku", 2)
+    # The standalone Reading Stats plugin (identity org.example.reading-stats,
+    # folder reading-stats) is discovered like Library: same id/order/glyph/
+    # label but launches its own app.bin. No icon here keeps the built-in
+    # Stats glyph fallback in Bento's goldens (real plugin ships its icon).
+    make_plugin(
+        root, "reading-stats", "Reading Stats", 0,
+        manifest_id="org.example.reading-stats", version="0.1.0",
+        icon_name="",
+    )
     shelf = root / ".dessen"
     shelf.mkdir(parents=True, exist_ok=True)
     (shelf / "shelf.tsv").write_bytes(shelf_tsv(FULL_SHELF))
@@ -694,6 +708,11 @@ def build_all() -> None:
     # no-library: Library plugin absent.
     d = copy_full("no-library")
     shutil.rmtree(d / "plugins" / "library")
+
+    # no-reading-stats: standalone Reading Stats plugin absent -> no shortcut
+    # entry and the Reading pulse strip tap shows a launch notice.
+    d = copy_full("no-reading-stats")
+    shutil.rmtree(d / "plugins" / "reading-stats")
 
     # no-book: empty firmware shelf, Library cache still valid.
     d = copy_full("no-book")
@@ -1043,7 +1062,9 @@ def build_all() -> None:
     d = copy_full("probe-fail")
     app = d / "app"
     app.mkdir(parents=True, exist_ok=True)
-    (app / ".launch-fail").write_bytes(b"/books/the-glass-tide.epub\nlibrary\nsketchpad\n")
+    (app / ".launch-fail").write_bytes(
+        b"/books/the-glass-tide.epub\nlibrary\nsketchpad\nreading-stats\n"
+    )
 
     # read-current: opened current book at 100% -> "Read" / full progress bar.
     d = copy_full("read-current")

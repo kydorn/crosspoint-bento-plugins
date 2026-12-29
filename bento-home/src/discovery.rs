@@ -23,9 +23,10 @@ pub const DSN_API_VERSION: u32 = 1;
 pub const DSN_IMAGE_RVC: u32 = 0x8000_0000;
 pub const PSRAM_CAP: u32 = 4 * 1024 * 1024;
 pub const NO_PSRAM_CAP: u32 = 128 * 1024;
-/// Non-Library plugin candidates discovered: 5 built-in entries + 43 plugins
-/// fits 48 exactly without Library; with Library present the merge sees 49
-/// defaults, trims one plugin to 48 and sets the omitted notice.
+/// Non-Library plugin candidates discovered: 4 built-in entries + 43 plugins
+/// (plus the special Reading Stats / optional Library entries, which do not
+/// count here) fits 48 without Library; with Library present the merge sees
+/// one extra default, trims a plugin to 48 and sets the omitted notice.
 pub const MAX_PLUGIN_CANDIDATES: usize = 43;
 /// Directories parsed per plugin root and processed across all roots: enough
 /// to fill the 48-entry deck plus bounded room for skipped/invalid folders.
@@ -101,6 +102,8 @@ pub struct PluginCandidate {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Discovery {
     pub library: Option<PluginCandidate>,
+    /// The standalone Reading Stats plugin when installed and valid.
+    pub reading_stats: Option<PluginCandidate>,
     pub plugins: Vec<PluginCandidate>,
     /// More valid plugins were found than the 48-entry record can hold.
     pub truncated: bool,
@@ -533,6 +536,7 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
         return Discovery::default();
     }
     let mut library_seen = false;
+    let mut reading_stats_seen = false;
     let mut processed_dirs = 0usize;
     let mut entries = [(0u32, 0u16); MAX_DIRS_PER_ROOT];
 
@@ -631,6 +635,16 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
                 }
                 library_seen = true;
             }
+            let is_reading_stats = manifest.as_ref().is_some_and(|m| {
+                m.id == "org.example.reading-stats"
+                    || (m.id.is_empty() && folder == "reading-stats")
+            });
+            if is_reading_stats {
+                if reading_stats_seen {
+                    continue;
+                }
+                reading_stats_seen = true;
+            }
             if let Some(m) = manifest.as_ref()
                 && !requires_ok(m.requires, facts)
             {
@@ -641,7 +655,7 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
             let app_ok = manifest.is_some()
                 && join_path(&dir, "app.bin")
                     .is_some_and(|app_bin| validate_dsn1_file(fs, &app_bin, facts));
-            if is_library && !app_ok {
+            if (is_library || is_reading_stats) && !app_ok {
                 continue;
             }
             let catalog = if app_ok {
@@ -668,6 +682,12 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
             };
             let id_string = if is_library {
                 let Some(id) = text::copy_string("library") else {
+                    discovery.truncated = true;
+                    continue;
+                };
+                id
+            } else if is_reading_stats {
+                let Some(id) = text::copy_string("reading-stats") else {
                     discovery.truncated = true;
                     continue;
                 };
@@ -781,6 +801,8 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
             };
             if is_library {
                 discovery.library = Some(candidate);
+            } else if is_reading_stats {
+                discovery.reading_stats = Some(candidate);
             } else if discovery.plugins.len() < MAX_PLUGIN_CANDIDATES {
                 let len = discovery.plugins.len();
                 if len == discovery.plugins.capacity() {
@@ -1467,5 +1489,79 @@ mod tests {
         let found = discover(&mut fs, facts());
         assert_eq!(found.plugins.len(), MAX_PLUGIN_CANDIDATES);
         assert!(found.truncated);
+    }
+
+    #[test]
+    fn discovery_reading_stats_identity_and_reserved_other_folder() {
+        let mut fs = MemFs::new();
+        fs.add_dir(
+            "/plugins",
+            &["other-stats/", "reading-stats/", "reading-stats-other/"],
+        );
+        // Manifest id identifies a Reading Stats plugin in any folder name.
+        fs.add_file(
+            "/plugins/other-stats/manifest.json",
+            br#"{"title":"Reading Stats","id":"org.example.reading-stats","version":"0.1.0","requires":["psram"]}"#,
+        );
+        fs.add_file("/plugins/other-stats/app.bin", &dsn1(64, 64, 16, 1));
+        // Folder fallback when the manifest has no id: first seen wins.
+        fs.add_file(
+            "/plugins/reading-stats/manifest.json",
+            br#"{"title":"Another Stats","version":"9.9"}"#,
+        );
+        fs.add_file("/plugins/reading-stats/app.bin", &dsn1(64, 64, 16, 1));
+        // A different id in the reserved folder gets the plugin: prefix.
+        fs.add_file(
+            "/plugins/reading-stats-other/manifest.json",
+            br#"{"title":"Other App","id":"org.example.other"}"#,
+        );
+        fs.add_file("/plugins/reading-stats-other/app.bin", &dsn1(64, 64, 16, 1));
+        let found = discover(&mut fs, facts());
+        let stats = found.reading_stats.unwrap();
+        assert_eq!(stats.id_string, "reading-stats");
+        assert_eq!(stats.label, "Reading Stats");
+        assert_eq!(stats.folder, "other-stats");
+        assert_eq!(stats.dir, "/plugins/other-stats");
+        assert_eq!(stats.kind, PluginKind::App);
+        // The duplicate identity folder is skipped; the other app stays normal.
+        assert_eq!(found.plugins.len(), 1);
+        assert_eq!(found.plugins[0].folder, "reading-stats-other");
+        assert_eq!(found.plugins[0].id_string, "reading-stats-other");
+
+        // Folder-only identity works when no manifest id is present.
+        let mut folder_only = MemFs::new();
+        folder_only.add_dir("/plugins", &["reading-stats/"]);
+        folder_only.add_file(
+            "/plugins/reading-stats/manifest.json",
+            br#"{"title":"Reading Stats","version":"0.1.0","requires":["psram"]}"#,
+        );
+        folder_only.add_file("/plugins/reading-stats/app.bin", &dsn1(64, 64, 16, 1));
+        let found = discover(&mut folder_only, facts());
+        assert_eq!(found.reading_stats.unwrap().id_string, "reading-stats");
+        assert!(found.plugins.is_empty());
+
+        // A special identity with an invalid app.bin is omitted, not offered.
+        let mut invalid = MemFs::new();
+        invalid.add_dir("/plugins", &["bad-stats/"]);
+        invalid.add_file(
+            "/plugins/bad-stats/manifest.json",
+            br#"{"title":"Broken Stats","id":"org.example.reading-stats"}"#,
+        );
+        invalid.add_file("/plugins/bad-stats/app.bin", &dsn1_app_bad());
+        let found = discover(&mut invalid, facts());
+        assert!(found.reading_stats.is_none());
+        assert!(found.plugins.is_empty());
+
+        // A reserved folder name with another id gets the plugin: prefix.
+        let mut reserved = MemFs::new();
+        reserved.add_dir("/plugins", &["reading-stats/"]);
+        reserved.add_file(
+            "/plugins/reading-stats/manifest.json",
+            br#"{"title":"Not Stats","id":"org.example.not-stats"}"#,
+        );
+        reserved.add_file("/plugins/reading-stats/app.bin", &dsn1(64, 64, 16, 1));
+        let found = discover(&mut reserved, facts());
+        assert!(found.reading_stats.is_none());
+        assert_eq!(found.plugins[0].id_string, "plugin:reading-stats");
     }
 }

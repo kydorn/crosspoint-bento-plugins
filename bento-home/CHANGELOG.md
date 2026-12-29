@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.2.0
+
+- **Reading Stats split into a standalone plugin (`reading-stats/` 0.1.0).**
+  Removed Bento Home's built-in pushed Reading Stats screen
+  (`stats_screen.rs`, `stats_view.rs`), `Target::Stats`, the internal
+  open/present/pending-stats flow, and its current-book/64×96-cover/progress
+  strip; Bento keeps the Home reading-pulse strip and the Home current-book
+  hero. Deleted stale built-in Stats walks/goldens and
+  `screenshots/device-stats-*.png` / `screenshots/stats.png`.
+- **Discovered Reading Stats entry + pulse launch.** Discovery special-cases the
+  standalone plugin like Library (manifest id `org.example.reading-stats` or
+  no-id folder `reading-stats`; first valid wins; invalid `app.bin` omitted;
+  reserved folder with another id still gets the `plugin:` prefix). Its
+  entry keeps the same default order (after File Transfer, before File
+  Explorer), `Reading Stats` label, `reading-stats` id and `Glyph::Stats`
+  fallback, and launches via `Target::PluginApp(dir)` with the DSN1 probe and
+  `Couldn't open Reading Stats` notice on failure. The Reading pulse strip
+  now launches the installed standalone plugin (same probe/notice); when the
+  plugin is absent it shows `Couldn't open Reading Stats` and no Reading Stats
+  shortcut entry is invented. Bento still reads the reading log/cache for the
+  Home pulse strip.
+- **Shared stats storage API + BTS1 v2.** Moved Bento's `stats_from_load`/
+  `cached_stats`/`log_fingerprint`/`write_stats_cache`/`load_stats` logic into
+  `dessen_data::reading::load_stats_with_cache(read_log, read_cache,
+  write_cache, today)`: Bento and Reading Stats device edges only supply
+  ranged-read/cache callbacks. Added saturating all-time `total_seconds` to
+  `Tally`/`ReadingSummary` (all valid sessions including older than the
+  371-day ring; future/invalid skipped) and bumped the checksummed cache to
+  **BTS1 v2** (2,062 B encoding `total_seconds`; old v1 caches are rejected ->
+  full parse and rewritten; prefix/tail fingerprint + append behavior kept).
+  `ReadingSummary` also carries a compact packed 2-bit 371-day `read_days`
+  (`ReadingDays`) heat ring for the new plugin's calendar reading-days grid
+  and totals.
+- **Tests/fixtures/docs:** `full` and its copied fixtures include a
+  `reading-stats` plugin folder (valid DSN1 stub, no icon so goldens keep the
+  built-in Stats glyph); new `no-reading-stats` fixture; `probe-fail` fixture
+  also fails `reading-stats`; new/renamed pulse and plugin launch/absence/
+  probe-fail walks; removed built-in Stats-screen walks. BTS1 v2 cache
+  fixtures regenerated in both generators; Bento pulse goldens unchanged.
+  Tree is **173 walks / 113 480×800 goldens** (113 PNG + 113 `.elements`),
+  56 app unit tests + 28 dessen-data unit + 3 guard + 17 dessen-ui unit +
+  11 reading-stats unit (33 walks / 18 goldens); every changed/new Bento golden inspected; no
+  grey/dither. `dsn check` 0 problems / 0 warnings; `dsn test --peaks` heap
+  **35,240 B** of `heap!(38912)` (+10%), stack **4,516 B** of `stack!(5120)`
+  (+13%), max 1,917,098 instructions; `dsn report` asks **186,016 B**, code
+  **137,148 B** (budget updated), `app.bin` **141,648 B**, card 142,048 B,
+  `APP_MEM=262144`, `APP_STACK=5120`; manifest `0.2.0`.
+- Historical entries below describe the 0.1.x built-in-Reading-Stats
+  behaviour and readings; the 0.2.0 split above supersedes them.
+
 ## 0.1.0
 
 - Consistency + read marks: shelf tabs renamed to **New** (added recently),

@@ -869,76 +869,19 @@ check button "Bad PNG" is shown
 
 # ============================================================ Reading Stats ==
 
-walk stats-full fs=fixtures/full expect="Reading stats" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "72%" is font=small ink_height=12
-check "72%" right of "16:00"
-check text "16:00" above text "Reading stats"
-check text "72%" above text "Reading stats"
-check text "Reading stats" above "This week"
-check text "This week" is shown
-check text "Mon 24 Nov" is shown
-check text "Current streak" is shown
-check text "4 days" is shown
-check text "Best: 5 days" is shown
-check text "Books" is shown
-check text "About 2 books" is shown
-check text "estimated from reading progress" is shown
-check text "Min today" is shown
-check text "45" is shown
-check text "Weekly min" is shown
-check text "Daily avg" is shown
-check text "6" is shown
-check text "min per day" is shown
-check text "Minutes per day" is shown
-check text "Week total: 45 min" is shown
-check text "Mon" is shown
-check text "Sun" is shown
-check text "Now reading" is shown
-check text "The Glass Tide" is shown
-check image "Cover" is state=placeholder
-check progress "Reading progress" is value="37%"
+# Reading Stats moved to its own plugin; Bento keeps the Home pulse strip,
+# its BTS1 incremental cache and the current-book hero. The pulse opens the
+# installed standalone plugin (or shows a launch notice when it is absent).
 
-walk stats-back fs=fixtures/full expect="The Glass Tide" : @"Reading Stats" @back
-check not text "Shortcuts" is shown
+walk pulse-cache-valid-home fs=fixtures/stats-cache-valid expect="The Glass Tide" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check text "4" is shown
+check text "45 min" is shown
 
-walk stats-cover fs=fixtures/full covers expect="Reading stats" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "72%" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check image "Cover" is state=ready
-
-walk stats-strip-open fs=fixtures/full expect="Reading stats" : @"Reading pulse"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "72%" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "About 2 books" is shown
-
-walk stats-strip-open-back fs=fixtures/full expect="The Glass Tide" : @"Reading pulse" @back
-check not text "Shortcuts" is shown
-
-walk stats-books-worth fs=fixtures/session-books-worth expect="Books' worth" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "72%" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "Reading stats" above "This week"
-check text "Books' worth" is shown
-check text "1.6" is shown
-check text "estimated from reading progress" is shown
-check text "Min today" is shown
-check text "10" is shown
-check text "Mon" is shown
-check button "Reading stats" is role=back
-
-walk stats-cache-valid-home fs=fixtures/stats-cache-valid expect="The Glass Tide" :
+walk pulse-cache-append-home fs=fixtures/stats-cache-append expect="The Glass Tide" :
 check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
 check text "STREAK" is shown
 check text "TODAY" is shown
@@ -954,17 +897,7 @@ check text "WEEK" is shown
 check text "123" is shown
 check text "5h 18m" #1 is shown
 
-walk stats-cache-valid-stats fs=fixtures/stats-cache-valid expect="Reading stats" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "4 days" is shown
-check text "Best: 5 days" is shown
-check text "About 2 books" is shown
-check text "45" is shown
-
-walk stats-cache-corrupt-home fs=fixtures/stats-cache-corrupt expect="The Glass Tide" :
+walk pulse-cache-corrupt-home fs=fixtures/stats-cache-corrupt expect="The Glass Tide" :
 check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
 check text "STREAK" is shown
 check text "TODAY" is shown
@@ -972,17 +905,7 @@ check text "WEEK" is shown
 check text "4" is shown
 check text "45 min" is shown
 
-walk stats-cache-append-stats fs=fixtures/stats-cache-append expect="Reading stats" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "4 days" is shown
-check text "Best: 5 days" is shown
-check text "About 2 books" is shown
-check text "45" is shown
-
-walk stats-empty-missing fs=fixtures/no-sessions expect="STREAK" :
+walk pulse-empty-missing fs=fixtures/no-sessions expect="STREAK" :
 check button "Reading pulse" is style=strip focus=no opens="Reading Stats" description="No sessions yet. Read a book to begin. Open Reading Stats."
 check text "STREAK" is shown
 check text "TODAY" is shown
@@ -990,81 +913,45 @@ check text "WEEK" is shown
 check not text "45 min" is shown
 check not text "No sessions yet" is shown
 
-walk stats-empty-missing-screen fs=fixtures/no-sessions expect="No reading sessions yet" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "72%" is font=small ink_height=12
-check "72%" right of "16:00"
-check text "16:00" above text "Reading stats"
-check text "Reading stats" above "This week"
-check text "No reading sessions yet" is shown
-check text "Sessions appear after you read a book." is shown
-check text "The Glass Tide" is shown
-check image "Cover" is state=placeholder
-check not text "0 books" is shown
-
-walk stats-empty-zero fs=fixtures/empty-sessions expect="STREAK" :
+walk pulse-empty-zero fs=fixtures/empty-sessions expect="STREAK" :
 check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
 check text "STREAK" is shown
 check text "TODAY" is shown
 check text "WEEK" is shown
 check not text "45 min" is shown
 
-walk stats-empty-zero-screen fs=fixtures/empty-sessions expect="No reading sessions yet" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "Reading stats" above "This week"
-check text "No reading sessions yet" is shown
-check text "Sessions appear after you read a book." is shown
-
-walk stats-corrupt fs=fixtures/corrupt-sessions expect="STREAK" :
+walk pulse-corrupt fs=fixtures/corrupt-sessions expect="STREAK" :
 check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
 check text "STREAK" is shown
 check text "TODAY" is shown
 check text "WEEK" is shown
 check not text "45 min" is shown
 
-walk stats-corrupt-screen fs=fixtures/corrupt-sessions expect="Reading history unavailable" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "Reading history unavailable" is shown
-check text "Could not read the reading history." is shown
-check not "No reading sessions yet" is shown
-check text "The Glass Tide" is shown
-check image "Cover" is state=placeholder
+# Installed Reading Stats plugin: discovered like Library (same default order
+# and built-in Stats glyph fallback) and launched as its own app.bin.
+walk stats-plugin-entry fs=fixtures/full expect="The Glass Tide" :
+check button "Reading Stats" is style=tile
+check button "Reading Stats" right of button "File Transfer"
+check button "Reading Stats" above button "File Explorer"
+check icon "Reading Stats" is state=glyph
 
-walk stats-no-book fs=fixtures/no-book expect="Reading stats" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "Reading stats" above "This week"
-check text "Reading stats" is shown
-check text "Current streak" is shown
-check not image "Cover" is shown
-check not text "Now reading" is shown
+walk launch-reading-stats fs=fixtures/full : @"Reading Stats"
+walk pulse-launch-reading-stats fs=fixtures/full : @"Reading pulse"
 
-walk stats-no-strip-fallback fs=fixtures/saved-minimal expect="Reading stats" : @"Reading Stats"
-check text "Current streak" is shown
-check text "About 2 books" is shown
-check text "The Glass Tide" is shown
+# Absent plugin: no Reading Stats shortcut; pulse tap shows a clear notice.
+walk no-reading-stats-home fs=fixtures/no-reading-stats expect="The Glass Tide" :
+check not button "Reading Stats" is shown
+check button "Reading pulse" is style=strip
+walk pulse-missing-stats fs=fixtures/no-reading-stats expect="Couldn't open Reading Stats" : @"Reading pulse"
+check text "Couldn't open Reading Stats" is shown
+check not text "Shortcuts" is shown
 
-walk stats-long-log fs=fixtures/long-log expect="Reading stats" : @"Reading Stats"
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-check text "Current streak" is shown
-check text "30 days" is shown
-check text "Best: 30 days" is shown
-check not text "0 books" is shown
-check text "Books' worth" is shown
-check text "0.0" is shown
+# Probe failure for the discovered plugin entry and pulse launch.
+walk probe-fail-reading-stats fs=fixtures/probe-fail expect="Couldn't open Reading Stats" : @"Reading Stats"
+check text "Couldn't open Reading Stats" is shown
+check not text "Shortcuts" is shown
+walk probe-fail-pulse-stats fs=fixtures/probe-fail expect="Couldn't open Reading Stats" : @"Reading pulse"
+check text "Couldn't open Reading Stats" is shown
 
 # ================================================= Boxed shelf rows / progress ==
 
@@ -1138,14 +1025,7 @@ walk launch-plugins fs=fixtures/full : @Plugins
 
 walk keys-open-library board=buttons fs=fixtures/full : n n n n n n n n n n c
 walk keys-open-customize board=buttons fs=fixtures/full : n c
-walk keys-open-stats board=buttons fs=fixtures/full : n n n c
-check bar "Reading stats" is pushed=yes
-check button "Reading stats" is role=back
-check text "16:00" is font=small ink_height=12
-check text "16:00" above text "Reading stats"
-
-walk keys-open-stats-back board=buttons fs=fixtures/full expect="The Glass Tide" : n n n c b
-check not text "Shortcuts" is shown
+walk keys-open-pulse-launch board=buttons fs=fixtures/full : n n n c
 
 walk home-strip-focus board=buttons fs=fixtures/full expect="The Glass Tide" : n n n
 check button "Reading pulse" is style=strip focus=yes opens="Reading Stats"
@@ -1233,9 +1113,6 @@ check checkbox "Library" is state=checked
 walk touch-entries-toggle board=touch fs=fixtures/full expect="Shortcuts" : @Customize t360,122 @Sudoku
 check checkbox "Sudoku" is state=unchecked focus=yes
 check text "5 of 6 optional shown" is shown
-
-walk stats-key-back board=buttons fs=fixtures/full expect="The Glass Tide" : @"Reading Stats" b
-check not text "Shortcuts" is shown
 
 walk launch-row-recent fs=fixtures/full : @Recent @"Night Orchard"
 walk launch-row-pinned fs=fixtures/full : @Pinned @"Lantern Coast Stories"

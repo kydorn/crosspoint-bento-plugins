@@ -116,26 +116,20 @@ catalog-probe-fail catalog-probe-fail waiting
 catalog-launch catalog-plugins [launch home 2]
 catalog-app-precedence-launch catalog-plugins [launch app /plugins/apppref/app.bin]
 icons-bad-states icons-bad waiting
-stats-full stats-full waiting
-stats-back home-full waiting
-stats-cover stats-cover waiting
-stats-strip-open stats-full waiting
-stats-strip-open-back home-full waiting
-stats-books-worth stats-books-worth waiting
-stats-cache-valid-home home-full waiting
+pulse-cache-valid-home home-full waiting
+pulse-cache-append-home home-full waiting
 home-large-stats home-large-stats waiting
-stats-cache-valid-stats stats-full waiting
-stats-cache-corrupt-home home-full waiting
-stats-cache-append-stats stats-full waiting
-stats-empty-missing stats-empty-missing waiting
-stats-empty-missing-screen stats-empty-missing-screen waiting
-stats-empty-zero stats-empty-missing waiting
-stats-empty-zero-screen stats-empty-missing-screen waiting
-stats-corrupt stats-empty-missing waiting
-stats-corrupt-screen stats-corrupt-screen waiting
-stats-no-book stats-no-book waiting
-stats-no-strip-fallback stats-no-strip-fallback waiting
-stats-long-log stats-long-log waiting
+pulse-cache-corrupt-home home-full waiting
+pulse-empty-missing pulse-empty-missing waiting
+pulse-empty-zero pulse-empty-missing waiting
+pulse-corrupt pulse-empty-missing waiting
+stats-plugin-entry home-full waiting
+launch-reading-stats home-full [launch app /plugins/reading-stats/app.bin]
+pulse-launch-reading-stats home-full [launch app /plugins/reading-stats/app.bin]
+no-reading-stats-home no-reading-stats-home waiting
+pulse-missing-stats pulse-missing-stats waiting
+probe-fail-reading-stats probe-fail-reading-stats waiting
+probe-fail-pulse-stats probe-fail-reading-stats waiting
 shelves-two shelves-two waiting
 shelves-two-recent shelves-two-recent waiting
 shelves-two-pinned shelves-two-pinned waiting
@@ -155,9 +149,8 @@ launch-explorer home-full [launch home 0]
 launch-plugins home-full [launch home 2]
 keys-open-library keys-open-library [launch app /plugins/library/app.bin]
 keys-open-customize home-touch-toggle waiting
-keys-open-stats stats-full waiting
-keys-open-stats-back keys-open-stats-back waiting
-home-strip-focus keys-open-stats-back waiting
+keys-open-pulse-launch keys-open-pulse-launch [launch app /plugins/reading-stats/app.bin]
+home-strip-focus keys-open-pulse-launch waiting
 home-tab-focus home-tab-focus waiting
 home-tab-focus-inactive home-tab-focus-inactive waiting
 home-settings-focus home-settings-focus waiting
@@ -175,7 +168,6 @@ customization-saved-fewer-modules customization-saved-fewer-modules waiting
 key-entries-move customize-entries-move-across-fixed waiting
 touch-entries-move customize-entries-move-across-fixed waiting
 touch-entries-toggle touch-entries-toggle waiting
-stats-key-back home-full waiting
 launch-row-recent shelf-recent [launch reader /books/night-orchard.epub]
 launch-row-pinned shelf-pinned [launch reader /books/lantern-coast.epub]
 home-back-root home-full waiting

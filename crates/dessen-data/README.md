@@ -14,9 +14,18 @@ and no device calls.
   finished, 0/unknown/out-of-range none; `progress_badge` keeps its existing
   `Option<String>` `"N%"`/`"Read"` strings).
 - `reading`: CrossPoint `reading_sessions.jsonl` streaming parser + math —
-  per-line validation, 371-day ring, streak/week formulas, Books / Books'
-  worth approximations, BTS1 incremental `stats.cache` encode/decode and
-  first-read error classification.
+  per-line validation, 371-day ring, streak/week formulas, saturating all-time
+  `total_seconds` (counts every valid session including days older than the
+  ring; future/invalid lines skipped), Books / Books' worth approximations,
+  BTS1 **v2** incremental `stats.cache` encode/decode (2,062 B: tally + log
+  offset + prefix/tail hashes + clock day + all-time `total_seconds`; old v1
+  caches are rejected and rebuilt by full parse), first-read error
+  classification, callback-driven
+  `load_stats_with_cache(read_log, read_cache, write_cache, today)` storage
+  orchestration shared by Bento Home and Reading Stats, and the compact packed
+  2-bit 371-day `ReadingDays` heat ring (`ReadingSummary::read_days`,
+  `reading_level(secs)`: 0 no reading, 1 any positive reading under 15 min
+  including sub-minute days, 2 15–44 min, 3 45+ min).
 - `json`: bounded slice scanner/string-array decoder (`parse_object`, `Field`)
   and `json::stream` ranged-read streaming parser (256-byte chunks over
   `ReadAt`, 128 KB cap, used by the Firmware Downloader).
@@ -29,11 +38,15 @@ back, Library rebuilds its own cache).
 
 ## Tests and fixtures
 
-`cargo test` runs 25 unit tests plus `tests/library_guard.rs` (3 guard tests)
+`cargo test` runs 28 unit tests plus `tests/library_guard.rs` (3 guard tests)
 over copied fabricated CAT3/reading-log fixture bytes in `tests/fixtures/` (no
-repo-root or `../library` paths). Regenerate those fixtures with
-`python3 bento-home/tools/gen_fixtures.py` from the repo root (or
-`python3 tools/gen_fixtures.py` from `bento-home/`).
+repo-root or `../library` paths). The cache-lifecycle (v2 roundtrip, v1 rejection, append/repair),
+all-time totals across old-ring sessions, and packed reading-days ring tests
+live in `reading.rs`. Regenerate the guard fixtures
+with `python3 bento-home/tools/gen_fixtures.py` from the repo root (or
+`python3 tools/gen_fixtures.py` from `bento-home/`); the Reading Stats plugin
+regenerates its own log/cache fixtures with
+`python3 reading-stats/tools/gen_fixtures.py`.
 
 ## Build, test and lint
 

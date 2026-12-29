@@ -1,22 +1,24 @@
 //! Bento Home's screen state machine: startup stages (LoadCore, LoadStats,
 //! LoadCover, PrepareIcons), Home focus/keys/touch, Customize sheet, immediate
-//! A/B persistence, launch probes/notices, and the pushed Reading Stats screen.
+//! A/B persistence and launch probes/notices. Reading Stats is a standalone
+//! plugin launched from its shortcut or the Reading pulse strip.
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use xpui::{Font, Key, Renderer, Screen, Size, SwipeDir, View, present};
+use xpui::{Font, Key, Renderer, Screen, Size, SwipeDir, View};
 
 use crate::adapter::{CurrentBook, ShelfRow, Shelves};
-use crate::device::{self, Cover, StatsLoad};
+use crate::device::{self, Cover};
 use crate::entries::{self, Entry, Target};
 use crate::layout::{self, HomeSpec, MODULE_BOOK, MODULE_STATS, MODULES_ALL, Metrics};
 use crate::settings::{self, EntryFlag, LabelRecord, Record, Slot};
-use crate::stats_screen::StatsScreen;
-use crate::stats_view::StatsState;
 use crate::text;
 #[cfg(feature = "inspect")]
 use crate::views::BlankView;
-use crate::views::{CustomizeView, Focus, HomeRoot, HomeView, Msg, PreviewView, SkeletonView};
+use crate::views::{
+    CustomizeView, Focus, HomeRoot, HomeView, Msg, PreviewView, SkeletonView, StatsState,
+};
+use dessen_data::reading::LogLoad;
 
 const MAX_ICON_CONVERSIONS_PER_STAGE: usize = 8;
 
@@ -32,8 +34,7 @@ pub struct Home {
     cover_home_tried: bool,
     stats: StatsState,
     stats_loaded: bool,
-    stats_clock_valid: bool,
-    stats_date_label: String,
+    reading_stats_dir: Option<String>,
     clock: Option<text::Clock>,
     greeting: String,
     date: String,
@@ -59,7 +60,6 @@ pub struct Home {
     loading_hold: bool,
     #[cfg(feature = "inspect")]
     boot_hold: bool,
-    pending_stats_open: bool,
     stops: Vec<Focus>,
 }
 
@@ -116,8 +116,7 @@ impl Home {
             cover_home_tried: false,
             stats: StatsState::Loading,
             stats_loaded: false,
-            stats_clock_valid: clock.is_some(),
-            stats_date_label: clock.map(|c| c.date_label()).unwrap_or_default(),
+            reading_stats_dir: None,
             clock,
             greeting,
             date,
@@ -143,7 +142,6 @@ impl Home {
             loading_hold,
             #[cfg(feature = "inspect")]
             boot_hold,
-            pending_stats_open: false,
             stops,
         };
         home.load_startup();
@@ -379,6 +377,10 @@ impl Home {
             .library
             .as_ref()
             .and_then(|library| text::copy_string(&library.dir));
+        let reading_stats_dir = discovery
+            .reading_stats
+            .as_ref()
+            .and_then(|stats| text::copy_string(&stats.dir));
         let stored = self.pending_stored.take();
         let mut merged = entries::merge_entries(&discovery, stored.as_deref());
         drop(discovery);
@@ -398,6 +400,7 @@ impl Home {
         if trimmed || cleaned {
             self.save_layout();
         }
+        self.reading_stats_dir = reading_stats_dir;
         let data = device::load_dashboard(library_dir.as_deref());
         drop(library_dir);
         self.shelves = data.shelves;
@@ -411,16 +414,11 @@ impl Home {
     fn run_load_stats(&mut self) {
         let today = self.clock.and_then(|clock| clock.day());
         self.stats = match device::load_stats(today) {
-            StatsLoad::Empty => StatsState::Empty,
-            StatsLoad::Unavailable => StatsState::Unavailable,
-            StatsLoad::Ready(summary) => StatsState::Ready(summary),
+            LogLoad::Empty => StatsState::Empty,
+            LogLoad::Unavailable => StatsState::Unavailable,
+            LogLoad::Ready(summary) => StatsState::Ready(summary),
         };
         self.stats_loaded = true;
-        self.stats_clock_valid = self.clock.is_some();
-        self.stats_date_label = self
-            .clock
-            .map(|clock| clock.date_label())
-            .unwrap_or_default();
     }
 
     fn load_home_cover(&mut self) {
@@ -648,23 +646,13 @@ impl Home {
         let target = entry.target.clone();
         self.launch_notice = None;
         match target {
-            Target::Stats => self.open_stats(),
             Target::Native(dest) => {
                 let result = device::open_home(dest);
                 if result != 0 {
                     self.launch_notice = Some(Self::entry_open_message(&label));
                 }
             }
-            Target::PluginApp(dir) => {
-                if !device::probe_plugin_launch(&dir, &id) {
-                    self.launch_notice = Some(Self::entry_open_message(&label));
-                    return;
-                }
-                let result = device::open_app_dir(&dir);
-                if result != 0 {
-                    self.launch_notice = Some(Self::entry_open_message(&label));
-                }
-            }
+            Target::PluginApp(dir) => self.launch_plugin_at(&dir, &id, &label),
             Target::NativePluginsCatalog(dir) => {
                 if !device::probe_catalog_launch(&dir, &id) {
                     self.launch_notice = Some(Self::entry_open_message(&label));
@@ -678,30 +666,26 @@ impl Home {
         }
     }
 
-    fn present_stats(&mut self) {
-        if !self.stats_loaded {
-            self.pending_stats_open = true;
+    fn launch_plugin_at(&mut self, dir: &str, id: &str, label: &str) {
+        if !device::probe_plugin_launch(dir, id) {
+            self.launch_notice = Some(Self::entry_open_message(label));
             return;
         }
-        let state = self.stats.clone();
-        let current = self.current.clone();
-        let date_label = self.stats_date_label.clone();
-        let _ = present(StatsScreen::new(
-            state,
-            current,
-            date_label,
-            self.stats_clock_valid,
-            self.status,
-            self.metrics.inset_top,
-        ));
+        if device::open_app_dir(dir) != 0 {
+            self.launch_notice = Some(Self::entry_open_message(label));
+        }
     }
 
-    fn open_stats(&mut self) {
-        if self.stats_loaded {
-            self.present_stats();
-        } else {
-            self.pending_stats_open = true;
-        }
+    /// Launches the installed standalone Reading Stats plugin from the pulse
+    /// strip (or shows the same inline launch notice as any other entry when
+    /// it is absent or fails its pre-launch probe).
+    fn launch_reading_stats(&mut self) {
+        self.launch_notice = None;
+        let Some(dir) = self.reading_stats_dir.clone() else {
+            self.launch_notice = Some(String::from("Couldn't open Reading Stats"));
+            return;
+        };
+        self.launch_plugin_at(&dir, "reading-stats", "Reading Stats");
     }
 
     fn handle_deck_cell(&mut self, visible_index: usize) {
@@ -725,7 +709,7 @@ impl Home {
                     self.launch_book(&path);
                 }
             }
-            Focus::StatsStrip => self.open_stats(),
+            Focus::StatsStrip => self.launch_reading_stats(),
             Focus::ShelfTab(id) => self.select_shelf_tab(id, true),
             Focus::ShelfRow(index) => {
                 let path = self.active_rows().get(index).map(|row| row.path.clone());
@@ -915,7 +899,7 @@ impl Screen for Home {
                     self.launch_book(&path);
                 }
             }
-            Msg::StatsStripTap => self.open_stats(),
+            Msg::StatsStripTap => self.launch_reading_stats(),
             Msg::RowTap(index) => {
                 let path = self.active_rows().get(index).map(|row| row.path.clone());
                 if let Some(path) = path {
@@ -970,12 +954,6 @@ impl Screen for Home {
             Msg::LoadStats => self.run_load_stats(),
             Msg::LoadCover => self.load_home_cover(),
             Msg::PrepareIcons => self.prepare_icons(),
-            Msg::OpenStatsReady => {
-                if self.pending_stats_open && self.stats_loaded {
-                    self.pending_stats_open = false;
-                    self.present_stats();
-                }
-            }
             Msg::Swipe(direction) => self.scroll_entries(direction),
         }
     }
@@ -992,7 +970,7 @@ impl Screen for Home {
         if self.loading_hold {
             return None;
         }
-        if !self.stats_loaded && (self.modules & MODULE_STATS != 0 || self.pending_stats_open) {
+        if !self.stats_loaded && self.modules & MODULE_STATS != 0 {
             return Some(Msg::LoadStats);
         }
         if !self.cover_home_tried && self.current.is_some() && self.modules & MODULE_BOOK != 0 {
@@ -1000,9 +978,6 @@ impl Screen for Home {
         }
         if self.core_loaded && (!self.icons_prepared || self.has_pending_visible_icon()) {
             return Some(Msg::PrepareIcons);
-        }
-        if self.pending_stats_open && self.stats_loaded {
-            return Some(Msg::OpenStatsReady);
         }
         None
     }
