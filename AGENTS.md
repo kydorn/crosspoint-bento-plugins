@@ -234,8 +234,11 @@ a substitute for the human's hardware check.
   no clean/full refresh mode (`dsn_refresh` has no mode); an app cannot ask for
   a ghost-clearing refresh on unchanged firmware. Avoid persistent dithered
   fills (`Ink::Grey`): use white outlined chips/frames with bold text and solid
-  black only for focus/selection/active tabs. Do not rely on firmware changes
-  — plugins must run on the existing Dessen runtime.
+  black only for focus/selection/active tabs. The one approved 1-bit exception
+  is Reading Stats Reading days calendar cells/legend (solid black/white 2x2
+  block dithering densities, user-requested after hardware use; see the
+  Reading Stats split note — ghosting tradeoff). Do not rely on firmware
+  changes — plugins must run on the existing Dessen runtime.
 - **Library UI invariant — selections are solid black, never grey/dither:**
   selected/active tabs and selected rows (including collapsed-group rows) in
   `library/` must always use a solid `Ink::Black` RoundedRaff card/pill with
@@ -416,18 +419,28 @@ a substitute for the human's hardware check.
   N of 4 shown. 13-week grids are 13×7 with week-start date labels at the
   left, 14 px horizontal / 2 px vertical gaps, cells 30/29 px golden
   normal/no-date and 28/26 px device normal/no-date; 26–30 px no clipping.
-  Ink-only invariant: cells/legend levels use solid black / outlined paper /
-  partial solid shapes (0 outline, 1 outline+dot = any positive reading under
-  15 min including sub-minute days, 2 outline+bottom half = 15–44 min, 3 solid
-  black = 45+ min); never `Ink::Grey`/`LightGrey` or dither. Keys: Back exits
-  from either page; Up = Overview, Down = Reading days; Left/PageBack and
-  Right/PageForward step older/newer on Reading days (clamped) and switch
-  pages on Overview. Stats plugin layout/logo: `format.rs`/`heat.rs`/
-  `layout.rs` pure host-tested, `device.rs` only system calls, inspect-only
-  `.no-clock` and `.loading-hold` markers for no-date/loading goldens, root
-  Back exits via `dismiss()`. Memory measured: reading-stats heap 4,456 B of
-  `heap!(5120)` (+14%), stack 4,670 B of `stack!(5632)` (+20%), `app.bin`
-  59,336 B, asks 70,304 B, code 56,772 B, 33 walks / 18 goldens / 11 unit tests;
+  Ink-only invariant (user-approved exception): Reading days calendar cells
+  and legend swatches use ordered **solid black/white 1-bit block dithering**
+  densities aligned to the cell interior — 0 outlined paper, 1 ~25% sparse 2x2
+  dots on a 4x4 grid (any positive reading under 15 min including sub-minute
+  days), 2 ~50% 2x2 checkerboard (15–44 min), 3 ~75% dense inverse black with
+  2x2 white holes (45+ min, not a solid square). Legend swatches use the exact
+  same encodings; inspect thresholds remain `0 / under 15 min / 15-44 min /
+  45+ min`. Drawn only as clipped solid black/white 2x2 block fills, never
+  `Ink::Grey`/`LightGrey`/renderer grey/dots/half fills. This is a deliberate
+  user-requested exception after hardware use (clearer level contrast than
+  center dot/bottom half/solid) with a known e-ink ghosting tradeoff — all
+  other Reading Stats UI stays solid/outlined, and Library/Bento keep their no
+  grey/dither invariants; if hardware ghosting is unacceptable, revisit only
+  with user approval. Keys: Back exits from either page; Up = Overview,
+  Down = Reading days; Left/PageBack and Right/PageForward step older/newer on
+  Reading days (clamped) and switch pages on Overview. Stats plugin
+  layout/logo: `dither.rs`/`format.rs`/`heat.rs`/`layout.rs` pure host-tested,
+  `device.rs` only system calls, inspect-only `.no-clock` and `.loading-hold`
+  markers for no-date/loading goldens, root Back exits via `dismiss()`. Memory
+  measured: reading-stats heap 4,456 B of `heap!(5120)` (+14%), stack 4,670 B
+  of `stack!(5632)` (+20%), `app.bin` 59,512 B, asks 70,480 B, code 56,948 B,
+  33 walks / 18 goldens / 12 unit tests;
   Bento 0.2.0 heap 35,240 B of `heap!(38912)` (+10%), stack 4,516 B of
   `stack!(5120)` (+13%), `app.bin` 141,648 B, asks 186,016 B, code 137,148 B,
   173 walks / 113 goldens / 56 unit tests. Bento `full` and

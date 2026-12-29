@@ -99,19 +99,30 @@ calendar experience:
     row (`Sep 1`, `Sep 8`, …), keeping cells 30 px (29 px no-date) at golden
     480×800 and 28 px (26 px no-date) at device 466×788 without clipping;
     outside-ring and future cells stay blank.
-- **Ink-only levels:** every cell (and legend swatch) uses solid ink/paper only,
-  never grey/dither:
-  - **0** no reading — outlined paper cell
+- **Ink-only dithering levels:** every cell (and legend swatch) is outlined
+  paper plus ordered **solid black/white 1-bit block dithering** across the
+  interior (the same 2x2-pixel blocks aligned to each cell's inner origin;
+  never `Ink::Grey`/`LightGrey`, renderer grey, dots, half fills or solid
+  squares):
+  - **0** no reading — outlined paper cell (no interior ink)
   - **1** any positive reading under 15 min (including sub-minute days) —
-    outlined cell with a centered solid dot
-  - **2** 15–44 min — outlined cell with the bottom half solid
-  - **3** 45+ min — solid black cell
-  Levels come from the existing 371-day ring exposed compactly as
+    outlined cell with ~25% sparse dither: 2x2 black dots on a 4x4 grid
+  - **2** 15–44 min — outlined cell with ~50% checker: 2x2 black/white
+    checkerboard blocks
+  - **3** 45+ min — outlined cell with ~75% dense dither: black interior with
+    2x2 white holes on a 4x4 grid (visibly dark, not a solid square)
+  The same encodings render at 14 px legend swatches (12 px interior), 26–30 px
+  13-week cells and ~54–56 px Month cells; clipped 2x2 block fills are the only
+  drawing calls (level 3 paints the interior once then punches white holes).
+  Dithering is the deliberate user-requested exception to the otherwise
+  solid/outlined UI; watch e-ink ghosting on hardware. Levels come from the
+  existing 371-day ring exposed compactly as
   `ReadingSummary::read_days` (`ReadingDays`, 2 bits per day) in
   `dessen_data::reading`; thresholds are 15 min and 45 min.
 - **Legend:** footer `Less [4 swatches] More` centered at the bottom of the
-  card; the inspect-only description of the legend area carries the exact
-  thresholds `0 / under 15 min / 15-44 min / 45+ min`.
+  card, using the exact same four cell encodings; the inspect-only description
+  of the legend area carries the exact thresholds
+  `0 / under 15 min / 15-44 min / 45+ min`.
 - **Range bounds and stepping:**
   - **Month:** Previous steps one calendar month older; Next steps one month
     newer. Clamped from the month containing the anchor back to the month
@@ -232,17 +243,20 @@ also covered by `load_clock`/layout unit tests and emulator/hardware checks.
   no-date); cache/back/board/key walks alias or share those screens; 0 failed.
 - **Peaks (`dsn test --peaks`):** heap 4,456 B (`cache-append@start`) in
   `heap!(5120)` (+14%); stack 4,670 B in `stack!(5632)` (+20%);
-  max 11,663,413 instructions (`long-log@start`).
-- **`dsn report` / `dsn check`:** `app.bin` 59,336 B, card 59,780 B, manifest
-  444 B, asks 70,304 B, code 56,772 B; 0 problems / 0 warnings; budget
-  `asks=70304`, `code=56772`, `heap_peak=4456`, `stack_peak=4670`, slack 256 B;
+  max 11,663,380 instructions (`long-log@start`); Reading days page step
+  ~103–160k instructions with dithering.
+- **`dsn report` / `dsn check`:** `app.bin` 59,512 B, card 59,956 B, manifest
+  444 B, asks 70,480 B, code 56,948 B; 0 problems / 0 warnings; budget
+  `asks=70480`, `code=56948`, `heap_peak=4456`, `stack_peak=4670`, slack 256 B;
   `APP_MEM=131072`, `APP_STACK=5632` (PSRAM boards accepted; X3/X4 unsupported
   as declared).
-- **Host tests:** 11 plugin unit tests (`format` total/avg durations and
-  month/range/day/count/page labels; `heat` Month/3-month/Year grids, levels,
-  counts, clamping, independent range state; `layout` golden/device
-  fit with/without date note for Overview tabs/flexible bars, Reading days
-  Month and 13-week grids, and hidden tabs in empty states; text formatting);
+- **Host tests:** 12 plugin unit tests (`dither` ~25/50/75% ordered block
+  densities, tile coherence and no-solid/empty cells at 12/22/26/30/50/52 px
+  interiors; `format` total/avg durations and month/range/day/count/page
+  labels; `heat` Month/3-month/Year grids, levels, counts, clamping,
+  independent range state; `layout` golden/device fit with/without date note
+  for Overview tabs/flexible bars, Reading days Month and 13-week grids, and
+  hidden tabs in empty states; text formatting);
   shared `dessen-data` 28 unit + 3 guard tests (including v2 cache lifecycle,
   v1 rejection, totals across old-ring sessions and packed reading-days ring);
   `dessen-ui` 17 unit tests.
@@ -257,6 +271,9 @@ also covered by `load_clock`/layout unit tests and emulator/hardware checks.
   four-page Year grids, Monday-first rows, future/outside/out-of-ring omission,
   level lookup/counts, clamped `DaysView` state (range + independent
   offsets/pages), range labels/page constants and legend thresholds.
+- `dither.rs`: pure 2x2-block ordered 1-bit dithering math (~25% sparse dots,
+  ~50% checker, ~75% dense inverse dots; cell-interior origin alignment and
+  clipped block counts), host-tested densities/coherence.
 - `format.rs`: pure Total time / Avg session duration formatting (`0 min` /
   `<1 min` / `N min` / `Nh Nm`, floor minutes), month/range/day labels,
   `N Reading Days` count wording and `Page N of 4`.
@@ -269,14 +286,14 @@ also covered by `load_clock`/layout unit tests and emulator/hardware checks.
 - `views.rs`: `StatsView` custom XPUI `Node` drawing (status/header via
   `dessen_ui::header`, tabs/range pills via `dessen_ui::tabs`, tiles, boxes,
   totals row, flexible bars, Reading days title/chevrons/count/weekdays/
-  ink-only calendar cells/legend, states, inspect descriptions); `Msg` for
-  tabs/range/prev/next/keys and Back.
+  ink-only dithered calendar cells/legend, states, inspect descriptions); `Msg`
+  for tabs/range/prev/next/keys and Back.
 - `screen.rs`: root `Screen` loading stats synchronously at startup (inspect
   `.loading-hold` holds Loading), holds page + `DaysView` state, handles keys
   and Back from either page; `main.rs` sets `heap!(5120)` / `stack!(5632)` and
   `SelectionStyle::none()`.
 
-`tests/unit` compiles `format`, `heat`, `layout`, `text` by `#[path]` on the host; it
+`tests/unit` compiles `dither`, `format`, `heat`, `layout`, `text` by `#[path]` on the host; it
 depends on `../crates/dessen-data` and `../crates/dessen-ui` as workspace path
 deps, so source builds need the full repo checkout while
 `build/plugin/reading-stats/` stays self-contained.

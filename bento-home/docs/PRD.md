@@ -21,8 +21,8 @@ including Overview (tiles/boxes/totals row + flexible weekly bars) and Reading
 days (one calendar card with Month / 3 months / Year ranges, count, readable
 ink-only calendar heat grid and Less/More legend). Current 0.2.0 build:
 `app.bin` 141,648 B, asks 186,016 B, code 137,148 B, heap 35,240/38,912
-(+10%), stack 4,516/5,132 (+13%); reading-stats `app.bin` 59,336 B, asks
-70,304 B, code 56,772 B, heap 4,456/5,120 (+14%), stack 4,670/5,632 (+20%). All statements below
+(+10%), stack 4,516/5,132 (+13%); reading-stats `app.bin` 59,512 B, asks
+70,480 B, code 56,948 B, heap 4,456/5,120 (+14%), stack 4,670/5,632 (+20%). All statements below
 that describe a built-in pushed Stats screen, Stats current-book strip/cover,
 or a built-in `reading-stats` default entry are the historical 0.1.0 contract;
 the 0.2.0 addendum and `README.md`/`CHANGELOG.md` supersede them.

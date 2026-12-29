@@ -2,14 +2,16 @@
 //! Overview / Reading days segmented tabs, Overview tiles/boxes/totals/flexible
 //! bars, and the inspiration-style Reading days card (Month / 3 months / Year
 //! range pills, title + prev/next chevrons, "N Reading Days" count, large
-//! calendar heat grid, Less … More legend). Solid ink/paper only (never
-//! grey/dither); no current-book strip or cover.
+//! calendar heat grid, Less … More legend). Cells/legend use solid black/white
+//! 1-bit block dithering densities (never `Ink::Grey`); all other UI stays
+//! solid/outlined. No current-book strip or cover.
 
 use xpui::{
     Font, Ink, InputMask, Interactions, Key, Node, Point, Rect, Renderer, Seal, Shape, Size,
     Trigger, View,
 };
 
+use crate::dither;
 use crate::format;
 #[cfg(feature = "inspect")]
 use crate::heat::LEGEND_DESCRIPTION;
@@ -164,39 +166,61 @@ fn draw_meta_line(x: i32, y: i32, width: i32, left: &str, right: &str, font: Fon
     draw_meta_right(right_x, y, remaining, right, font, ink);
 }
 
-/// Ink-only heat cell: paper outline for 0, outline + centered dot for 1,
-/// outline + bottom-half solid for 2, solid black for 3. Scales its border/dot
-/// for the large calendar cells and small legend swatches; no grey/dither.
+/// Ink-only heat cell: paper outline for 0, outlined paper with solid black
+/// 2x2-block ordered dithering for 1 (~25%), 2 (~50% checker) and 3 (~75%
+/// dense, not solid). Same encodings scale to the large Month cells, 13-week
+/// cells and 14 px legend swatches, aligned to each cell's inner origin; only
+/// solid `Ink::Black`/`Ink::White` block fills are drawn (never grey).
 fn draw_heat_cell(x: i32, y: i32, size: i32, level: u8) {
     if size <= 0 {
         return;
     }
     let border = if size >= 24 { 2 } else { 1 };
-    let fill = |rx: i32, ry: i32, rw: i32, rh: i32| {
+    let fill = |rx: i32, ry: i32, rw: i32, rh: i32, ink: Ink| {
         if rw > 0 && rh > 0 {
-            Renderer::fill_shape(Rect::new(rx, ry, rw, rh), Shape::Rect, Ink::Black);
+            Renderer::fill_shape(Rect::new(rx, ry, rw, rh), Shape::Rect, ink);
         }
     };
-    match level {
-        0..=2 => {
-            Renderer::fill_shape(Rect::new(x, y, size, size), Shape::Rect, Ink::White);
-            fill(x, y, size, border);
-            fill(x, y + size - border, size, border);
-            fill(x, y + border, border, size - 2 * border);
-            fill(x + size - border, y + border, border, size - 2 * border);
-            let inner = (size - 2 * border).max(1);
-            if level == 1 {
-                let dot = (inner / 3).max(2).min(inner);
-                fill(x + (size - dot) / 2, y + (size - dot) / 2, dot, dot);
-            } else if level == 2 {
-                let half = (inner / 2).max(1);
-                fill(x + border, y + size - border - half, inner, half);
+    Renderer::fill_shape(Rect::new(x, y, size, size), Shape::Rect, Ink::White);
+    fill(x, y, size, border, Ink::Black);
+    fill(x, y + size - border, size, border, Ink::Black);
+    fill(x, y + border, border, size - 2 * border, Ink::Black);
+    fill(
+        x + size - border,
+        y + border,
+        border,
+        size - 2 * border,
+        Ink::Black,
+    );
+    let inner_w = (size - 2 * border).max(0);
+    let inner_h = inner_w;
+    if level == 0 || inner_w == 0 {
+        return;
+    }
+    let inner_x = x + border;
+    let inner_y = y + border;
+    let blocks_x = dither::block_count(inner_w);
+    let blocks_y = dither::block_count(inner_h);
+    if level == 3 {
+        // Dense 75%: ink the interior once, then leave 2x2 white holes on the
+        // odd block columns/rows (same tile as `dither::block_black`).
+        fill(inner_x, inner_y, inner_w, inner_h, Ink::Black);
+    }
+    for by in 0..blocks_y {
+        let py = inner_y + by * dither::BLOCK;
+        let bh = dither::BLOCK.min(inner_y + inner_h - py);
+        for bx in 0..blocks_x {
+            let px = inner_x + bx * dither::BLOCK;
+            let bw = dither::BLOCK.min(inner_x + inner_w - px);
+            let black = dither::block_black(level, bx, by);
+            if level == 3 {
+                if !black {
+                    fill(px, py, bw, bh, Ink::White);
+                }
+            } else if black {
+                fill(px, py, bw, bh, Ink::Black);
             }
         }
-        3 => {
-            Renderer::fill_shape(Rect::new(x, y, size, size), Shape::Rect, Ink::Black);
-        }
-        _ => {}
     }
 }
 

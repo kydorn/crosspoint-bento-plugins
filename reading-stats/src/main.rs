@@ -10,6 +10,7 @@
 extern crate alloc;
 
 mod device;
+mod dither;
 mod format;
 mod heat;
 mod layout;

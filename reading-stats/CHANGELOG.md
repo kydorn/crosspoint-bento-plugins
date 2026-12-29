@@ -6,6 +6,22 @@
   three-bar vertical stats glyph (same as Bento Home's Stats shortcut glyph,
   solid black rising bars on white, no frame or secondary detail) so it stays
   legible at 32 px on e-ink.
+- **Reading days dithering levels (user-requested after hardware use):**
+  replace level 1 centered dot / level 2 bottom-half solid / level 3 solid
+  square with ordered solid black/white 1-bit block dithering densities:
+  level 0 outlined paper; level 1 ~25% sparse 2x2 black dots on a 4x4 grid;
+  level 2 ~50% 2x2 black/white checkerboard; level 3 ~75% dense inverse (black
+  interior with 2x2 white holes on a 4x4 grid, not a solid square). Patterns
+  align to each cell's inner origin, use clipped 2x2 block fills (no per-pixel
+  calls, never `Ink::Grey`/`LightGrey`/renderer grey), and the 14 px legend
+  swatches draw the exact same encodings; inspect thresholds remain
+  `0 / under 15 min / 15-44 min / 45+ min`. Added pure host-tested `dither.rs`
+  (12 plugin unit tests total); refreshed the 10 affected Reading days goldens
+  (15 walks) and screenshots after inspecting 480×800 goldens plus 466×788
+  device captures; Overview/empty/loading goldens unchanged. Sizes: `app.bin`
+  59,512 B, card 59,956 B, asks 70,480 B, code 56,948 B (budget updated);
+  heap peak 4,456 B of `heap!(5120)` (+14%), stack 4,670 B of `stack!(5632)`
+  (+20%); max 11,663,380 instructions. App version stays 0.1.1.
 
 ## 0.1.0
 

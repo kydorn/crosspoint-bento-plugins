@@ -41,7 +41,7 @@
   fixtures regenerated in both generators; Bento pulse goldens unchanged.
   Tree is **173 walks / 113 480×800 goldens** (113 PNG + 113 `.elements`),
   56 app unit tests + 28 dessen-data unit + 3 guard + 17 dessen-ui unit +
-  11 reading-stats unit (33 walks / 18 goldens); every changed/new Bento golden inspected; no
+  12 reading-stats unit (33 walks / 18 goldens); every changed/new Bento golden inspected; no
   grey/dither. `dsn check` 0 problems / 0 warnings; `dsn test --peaks` heap
   **35,240 B** of `heap!(38912)` (+10%), stack **4,516 B** of `stack!(5120)`
   (+13%), max 1,917,098 instructions; `dsn report` asks **186,016 B**, code

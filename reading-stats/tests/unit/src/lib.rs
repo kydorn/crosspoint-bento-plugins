@@ -5,6 +5,8 @@
 
 extern crate alloc;
 
+#[path = "../../../src/dither.rs"]
+mod dither;
 #[path = "../../../src/format.rs"]
 mod format;
 #[path = "../../../src/heat.rs"]

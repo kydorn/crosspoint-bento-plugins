@@ -19,10 +19,10 @@ screenshots live in `reading-stats/screenshots/` and Bento's
 `screenshots/plugin-reading-stats-missing.png` is the absent-plugin notice
 golden. Current tree gates: `dsn check` 0 problems/0 warnings; 173 Bento walks
 / 113 goldens + 33 reading-stats walks / 18 goldens; 56 Bento + 28 dessen-data
-+ 3 guard + 17 dessen-ui + 11 reading-stats host tests; Bento `app.bin`
++ 3 guard + 17 dessen-ui + 12 reading-stats host tests; Bento `app.bin`
 141,648 B, asks 186,016 B, code 137,148 B, heap 35,240/38,912
-(+10%), stack 4,516/5,132 (+13%); reading-stats `app.bin` 59,336 B, asks
-70,304 B, code 56,772 B, heap 4,456/5,120 (+14%), stack 4,670/5,632 (+20%).
+(+10%), stack 4,516/5,132 (+13%); reading-stats `app.bin` 59,512 B, asks
+70,480 B, code 56,948 B, heap 4,456/5,120 (+14%), stack 4,670/5,632 (+20%).
 Fresh eink-qemu/hardware capture of the 0.2.0 split (icon tile, pulse-to-plugin
 launch, standalone plugin screens on real firmware) remains to be run with the
 lead; everything below is the historical 0.1.0 Round 12 report.

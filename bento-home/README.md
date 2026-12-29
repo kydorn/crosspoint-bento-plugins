@@ -76,7 +76,7 @@ that plugin is present. No firmware changes are required.
   the same bold weight when compacted, fitted or ellipsized.
 - **Fabricated-data tests, measured budget (0.2.0):** 173 screen walks / 113
   goldens, 56 app unit tests + 28 `dessen-data` unit + 3 guard + 17
-  `dessen-ui` unit + 11 `reading-stats` unit; heap 35,240 B of 38,912 B, stack
+  `dessen-ui` unit + 12 `reading-stats` unit; heap 35,240 B of 38,912 B, stack
   4,516 B of 5,132 B; measured asks/code 186,016 B / 137,148 B within the
   updated Cargo budget (`asks=186016`, `code=137148`, `heap_peak=35240`,
   `stack_peak=4516`, slack 256 B); release `app.bin` 141,648 B.
@@ -932,7 +932,7 @@ Current release gates (0.2.0 tree, 2026-12-29): `dsn check` and `dsn check
 --budget` 0 problems / 0 warnings; `dsn test` 173 walks, 0 failed (113 PNG +
 113 `.elements` goldens); `tests/unit` **56 passed**; `crates/dessen-data`
 **28 unit + 3 guard passed**; `crates/dessen-ui` **17 unit passed**; standalone
-`reading-stats` 33 walks / 18 goldens and 11 unit tests; `cargo fmt --check` and
+`reading-stats` 33 walks / 18 goldens and 12 unit tests; `cargo fmt --check` and
 clippy (release and inspect, plugin/tests/shared crates) clean; fixture
 generator deterministic and fixture tree unmutated by tests; shipped-binary
 scan clean (no inspect markers). Heap peak 35,240 B of `heap!(38912)` (+10%),

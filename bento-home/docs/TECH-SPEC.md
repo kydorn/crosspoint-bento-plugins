@@ -24,8 +24,8 @@ log read + cache read/write) and `ReadingSummary::read_days` carries the packed
 `app.bin` 141,648 B, card 142,048 B, asks 186,016 B, code 137,148 B, heap peak
 35,240/38,912 (+10%), stack 4,516/5,132 (+13%), `APP_MEM=262144`,
 `APP_STACK=5120`; 173 walks / 113 PNG + 113 `.elements` goldens; 56 app + 28
-dessen-data + 3 guard + 17 dessen-ui + 11 reading-stats unit tests; standalone
-plugin 33 walks / 18 goldens, `app.bin` 59,336 B, asks 70,304 B, code 56,772 B,
+dessen-data + 3 guard + 17 dessen-ui + 12 reading-stats unit tests; standalone
+plugin 33 walks / 18 goldens, `app.bin` 59,512 B, asks 70,480 B, code 56,948 B,
 heap 4,456/5,120, stack 4,670/5,632 (Overview flexible bars and Reading days
 Month/3-month/Year calendar card fit to the bottom margin). Statements below that describe
 the built-in pushed Stats screen/current strip/cover or a built-in stats
@@ -184,16 +184,20 @@ enum Target { Native(u8 /*DSN_HOME_* */), PluginApp(String /*dir*/), Book(String
   one calendar card: Month / 3 months / Year range pills, centered title
   (month or range label) + 56 px Previous/Next chevrons omitted at bounds,
   `N Reading Days` count, Year `Page N of 4`, Mon–Sun header, large square
-  ink-only cells (levels 0 outline, 1 outline+dot, 2 outline+bottom-half,
-  3 solid black) and `Less [4 swatches] More` legend with inspect thresholds
-  `0 / under 15 min / 15-44 min / 45+ min`; future/outside/out-of-ring cells
-  blank; Month clamps from anchor month back to the month containing the
+  ink-only cells with ordered solid black/white 1-bit block dithering densities
+  (level 0 outlined paper, 1 ~25% sparse 2x2 dots, 2 ~50% 2x2 checker, 3 ~75%
+  dense inverse white holes — not solid squares; no `Ink::Grey`) and
+  `Less [4 swatches] More` legend using the exact same encodings with inspect
+  thresholds `0 / under 15 min / 15-44 min / 45+ min`; future/outside/out-of-ring
+  cells blank; Month clamps from anchor month back to the month containing the
   oldest ring day, 3 months/Year are 13-week row-labelled grids inside four
   full windows/pages of the 371-day ring. Keys: Back exits, Up/Down switch
   pages, Left/Right step older/newer on Reading days (clamped). No
-  current-book strip/cover/progress bar and no grey/dither. Bento Home's pulse
-  strip remains STREAK/TODAY/WEEK and launches this plugin (or shows
-  `Couldn't open Reading Stats`).
+  current-book strip/cover/progress bar; all other UI solid/outlined with no
+  grey/dither (Reading days cells/legend are the user-approved dithering
+  exception with a ghosting tradeoff). Bento Home's pulse strip remains
+  STREAK/TODAY/WEEK and launches this plugin (or shows `Couldn't open Reading
+  Stats`).
 
 **Layout metrics (computed from `Renderer::screen_size()` and `Font::*::line_height()`, never hardcoded text heights; 20 px side margins, content width 426 device / 440 golden; 56 px min targets):**
 
