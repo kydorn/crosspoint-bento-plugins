@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Replace the detailed heat-map/chart plugin icon with the simple bold
+  three-bar vertical stats glyph (same as Bento Home's Stats shortcut glyph,
+  solid black rising bars on white, no frame or secondary detail) so it stays
+  legible at 32 px on e-ink.
+
 ## 0.1.0
 
 - Standalone **Reading Stats** plugin split out of Bento Home 0.2.0 for the
@@ -72,7 +79,7 @@
   3-month latest/prev/oldest, Year pages/ends/next, no-date, empty/corrupt/
   loading and Back exits; 18 480×800 goldens; 11 host unit tests
   (`format`/`heat`/`layout`/text). Generated 64×64 monochrome
-  heat-map/chart icon and refreshed golden screenshots under `screenshots/`
+  bars icon and refreshed golden screenshots under `screenshots/`
   (Overview, Reading days Month/3 months/Year/no-date, empty, Books' worth,
   large stats, no-date). Measured: `app.bin` 59,336 B, card 59,780 B, manifest
   444 B, asks 70,304 B, code 56,772 B; heap peak 4,456 B of `heap!(5120)`

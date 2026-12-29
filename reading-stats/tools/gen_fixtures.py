@@ -4,7 +4,7 @@
 Everything here is invented and deterministic: reading-session logs (full,
 books'-worth, long, large, corrupt/empty), BTS1 v1 stats.cache variants
 (valid, appendable, corrupt), inspect-only loading/no-clock markers, and the
-plugin's own 64x64 opaque black/white heat-map/chart icon.
+plugin's own 64x64 opaque black/white bars icon.
 
 Run:  python3 tools/gen_fixtures.py
 """
@@ -65,29 +65,6 @@ def png_gray64(pixels: list[list[int]]) -> bytes:
     )
 
 
-def heat_cell_icon(img: list[list[int]], x: int, y: int, size: int, level: int) -> None:
-    def rect(rx: int, ry: int, rw: int, rh: int, v: int) -> None:
-        for yy in range(max(0, ry), min(64, ry + rh)):
-            for xx in range(max(0, rx), min(64, rx + rw)):
-                img[yy][xx] = v
-
-    if level == 3:
-        rect(x, y, size, size, 0)
-        return
-    rect(x, y, size, size, 255)
-    rect(x, y, size, 1, 0)
-    rect(x, y + size - 1, size, 1, 0)
-    rect(x, y + 1, 1, size - 2, 0)
-    rect(x + size - 1, y + 1, 1, size - 2, 0)
-    if level == 1:
-        dot = max(2, (size - 2) // 2)
-        rect(x + (size - dot) // 2, y + (size - dot) // 2, dot, dot, 0)
-    elif level == 2:
-        inner = size - 2
-        half = max(1, inner // 2)
-        rect(x + 1, y + size - 1 - half, inner, half, 0)
-
-
 def reading_stats_icon() -> bytes:
     img = [[255] * 64 for _ in range(64)]
 
@@ -96,28 +73,10 @@ def reading_stats_icon() -> bytes:
             for xx in range(max(0, x), min(64, x + w)):
                 img[yy][xx] = v
 
-    # Opaque black/white rounded-square frame matching the repo icon style.
-    rect(5, 5, 54, 54, 0)
-    rect(8, 8, 48, 48, 255)
-    # 5x4 heat-map grid (6 px cells, 2 px gaps) with the four levels.
-    pattern = [
-        [0, 1, 0, 2, 0],
-        [1, 2, 3, 1, 0],
-        [0, 2, 3, 1, 2],
-        [1, 0, 2, 0, 1],
-    ]
-    for row, levels in enumerate(pattern):
-        for col, level in enumerate(levels):
-            heat_cell_icon(img, 13 + col * 8, 12 + row * 8, 6, level)
-    # Compact bar chart along the bottom: baseline + four rising bars.
-    rect(12, 51, 40, 2, 0)
-    for i, (x, h) in enumerate([(15, 6), (25, 3), (35, 9), (45, 5)]):
-        rect(x, 51 - h, 6, h, 0 if i != 1 else 255)
-        if i == 1:
-            rect(x, 51 - h, 6, 1, 0)
-            rect(x, 50, 6, 1, 0)
-            rect(x, 49, 1, 2, 0)
-            rect(x + 5, 49, 1, 2, 0)
+    # Bold three-bar stats glyph matching Bento Home's Stats shortcut glyph:
+    # three solid rising bars, no frame or secondary detail (e-ink legible).
+    for x, height in [(10, 24), (26, 36), (42, 48)]:
+        rect(x, 58 - height, 12, height, 0)
     return png_gray64(img)
 
 

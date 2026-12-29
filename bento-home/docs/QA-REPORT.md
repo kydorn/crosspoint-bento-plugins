@@ -3,7 +3,7 @@
 **Date:** 2026-12-29 · **Round 12 verdict:** **READY FOR DEVICE INSTALL/DOCS** (12/12 PRD criteria PASS; 0 FAIL · 0 BLOCKED; 0 blocking app defects; 1 minor non-blocking notice-truncation observation below; final 158,612 B build verified on real CrossPoint X4 Pro firmware in eink-qemu; all gates pass; documentation drift reported below)
 **History:** Round 11 READY (157,596 B D3 strip/C tabs/Customize tabs/shelf persistence); Round 10 READY (157,240 B arrows/Plugins optional/Preview/rename); Round 9 READY (147,064 B pulse/tab alignment); Round 8 READY (146,996 B Shortcuts/Files/catalog); Round 7 READY (145,132 B gear); Round 6 READY (144,996 B native status/Stats); Rounds 5–3 READY; Round 2 READY; Round 1 NEEDS FIXES. (Installed 157,692 B strip-fit intermediate supplied the physical feedback leading to this 158,612 B build.)
 **0.2.0 split addendum (current tree; QA not re-run):** Reading Stats is now
-the standalone `reading-stats/` plugin (0.1.0); Bento Home removed its built-in
+the standalone `reading-stats/` plugin (0.1.1); Bento Home removed its built-in
 pushed Stats screen, current-book strip/64×96 cover, `Target::Stats` and
 built-in reading-stats entry. Bento keeps the Home reading-pulse strip and
 current-book hero; the pulse strip launches the discovered standalone plugin

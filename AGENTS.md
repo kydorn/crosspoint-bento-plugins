@@ -386,7 +386,7 @@ a substitute for the human's hardware check.
   boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app
   cannot fit (all four plugins — `library/`, `firmware/`, `bento-home/` and
   `reading-stats/` — do). `dsn report` lists the supported boards.
-- **Reading Stats split (Bento 0.2.0 / reading-stats 0.1.0):** `reading-stats/`
+- **Reading Stats split (Bento 0.2.0 / reading-stats 0.1.1):** `reading-stats/`
   is a standalone non-home plugin owning the full Stats UI (no Current book,
   no "Now reading", no cover, no progress bar). Bento removed
   `stats_screen.rs`/`stats_view.rs`, `Target::Stats` and the internal

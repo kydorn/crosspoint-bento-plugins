@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-- **Reading Stats split into a standalone plugin (`reading-stats/` 0.1.0).**
+- **Reading Stats split into a standalone plugin (`reading-stats/` 0.1.1).**
   Removed Bento Home's built-in pushed Reading Stats screen
   (`stats_screen.rs`, `stats_view.rs`), `Target::Stats`, the internal
   open/present/pending-stats flow, and its current-book/64×96-cover/progress

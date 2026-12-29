@@ -367,7 +367,7 @@ one stream/shard chunk is live alongside the slot buffer at a time.
 
 ### Reading Stats pulse strip and standalone plugin
 
-Reading Stats is now the standalone **`reading-stats/`** plugin (0.1.0,
+Reading Stats is now the standalone **`reading-stats/`** plugin (0.1.1,
 manifest id `org.example.reading-stats`, PSRAM, no `home: true`); see
 [`reading-stats/README.md`](../reading-stats/README.md) for its full screen
 (Overview with streak/books/minutes tiles, totals row + flexible Mon–Sun bars;
