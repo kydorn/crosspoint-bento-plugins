@@ -1,0 +1,48 @@
+{
+  "id": "starter",
+  "title": "Starter Reference",
+  "author": "mocker reference",
+  "notes": "Reference design for the shared harness. The library module is built into Home: the current book (with the shared cover) plus Recently Added, Recent and Pinned shelves owned by home, fed by the Library plugin catalogue (series, recents, pins; library.idx lacks series). The Library entry point opens the full Library plugin catalogue. Reading Stats is a built-in home screen computed from CrossPoint's /.crosspoint/reading_sessions.jsonl (not a separate plugin app); its optional Reading Stats entry point and the stats strip open that screen. Entry points are agnostic: one uniform row/tile per entry with its own icon and label, no native/plugin grouping or kind badges; plugin icons approximate each plugin's 64x64 manifest icon. Core destinations (Settings, File Transfer, File Explorer, Plugins) are fixed/mandatory: reorder-only in customizers, never hideable, shown as static Always shown rows; optional entries — Library (Library plugin), Reading Stats (built-in home screen shortcut), Sketchpad and Sudoku (sample plugin entries) — remain optional toggles. The Entry points module itself is fixed/mandatory so those core destinations stay reachable; optional modules (current book, stats strip, built-in library) remain toggleable. The gear customizer has Modules and Entry points tabs. Solid black marks active/selected states.",
+  "screens": [
+    {
+      "id": "home",
+      "label": "Home",
+      "description": "Current book with cover, built-in Library shelves on Recently Added, uniform agnostic entry launcher, stats strip and nav"
+    },
+    {
+      "id": "recent",
+      "label": "Library: Recent",
+      "description": "Built-in Library shelves with the Recent section active"
+    },
+    {
+      "id": "pinned",
+      "label": "Library: Pinned",
+      "description": "Built-in Library shelves with the Pinned section active and the current book selected"
+    },
+    {
+      "id": "stats",
+      "label": "Reading Stats",
+      "description": "Built-in Reading Stats screen (computed from reading sessions): streak, daily and weekly minutes, books finished"
+    },
+    {
+      "id": "gear",
+      "label": "Customize: Modules",
+      "description": "Gear customizer, Modules tab: optional module toggles plus static Always shown row for the fixed Entry points module"
+    },
+    {
+      "id": "gear-entries",
+      "label": "Customize: Entries",
+      "description": "Gear customizer, Entry points tab: icon + label + toggle for optional entries, static Always shown rows for fixed core destinations"
+    },
+    {
+      "id": "curated-entries",
+      "label": "Home: Fewer entries",
+      "description": "Entry-point visibility applied: three optional entries hidden; fixed core destinations stay visible"
+    },
+    {
+      "id": "minimal",
+      "label": "Minimal",
+      "description": "Optional module visibility applied: stats strip and built-in library shelves hidden; fixed Entry points module stays visible"
+    }
+  ]
+}

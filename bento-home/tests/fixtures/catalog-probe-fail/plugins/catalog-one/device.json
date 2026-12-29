@@ -1,0 +1,1 @@
+{"title":"Catalog One","description":"Fabricated on-device catalog","version":"2.0","browse":{"format":"json","url":"https://example.test/catalog.json","items":"items","fields":{"title":"title","id":"name"}},"download":{"dest_dir":"/.crosspoint/plugins"}}

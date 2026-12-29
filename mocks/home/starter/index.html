@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Starter Reference — Home Mock (480x800)</title>
+  <link rel="stylesheet" href="../mocker/mocker.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-design="starter">
+  <div class="preview-shell">
+    <header class="preview-header">
+      <div>
+        <div class="preview-title">Starter reference · Home replacement</div>
+        <div class="preview-sub">480×800 e-ink screen · fabricated content · every control inside the device is clickable</div>
+      </div>
+    </header>
+    <nav class="preview-tabs" data-preview-tabs aria-label="Mock screens"></nav>
+    <div class="preview-hint">Use these tabs, ←/→ keys, or tap controls inside the device. Deep link: <code>index.html?screen=gear</code></div>
+    <div class="device-stage">
+      <div class="device-fit">
+        <div class="device-bezel">
+          <div class="device-viewport">
+            <div class="device-screen" id="screen-root">
+
+              <!-- HOME (base screen; variant screens reuse it with preset state) -->
+              <section class="screen" data-screen="home" data-label="Home" data-nav="home"
+                data-description="Current book with cover, built-in Library shelves, one uniform agnostic entry launcher, and a gear customizer">
+                <div class="statusbar" data-status></div>
+                <header class="app-header">
+                  <div class="header-title">
+                    <h1>Home</h1>
+                    <div class="eyebrow"><span data-fixture="device.date"></span> · One launcher</div>
+                  </div>
+                  <button type="button" class="icon-btn" data-action="toggle-gear"
+                    aria-label="Customize home modules and entry points" aria-expanded="false" title="Customize home">
+                    <span data-icon="gear"></span>
+                  </button>
+                </header>
+
+                <div data-module-block="book">
+                  <article class="card card--solid book-card" aria-label="Current book">
+                    <div class="book-row">
+                      <span class="book-cover" data-cover="the-glass-tide" style="--cover-w:78px"></span>
+                      <div class="book-info">
+                        <div class="book-title" data-fixture="currentBook.title"></div>
+                        <div class="book-sub" data-fixture="currentBook.author"></div>
+                        <div class="book-meta" data-fixture="currentBook.series"></div>
+                        <div class="book-progress-row">
+                          <div class="progress" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37">
+                            <div class="progress-fill" style="--value:37%"></div>
+                          </div>
+                          <span class="pct"><span data-fixture="currentBook.progress"></span>%</span>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+
+                <button type="button" class="stats-strip" data-module-block="stats-strip" data-goto="stats"
+                  aria-label="Open reading stats">
+                  <span data-icon="flame"></span>
+                  <span class="grow"><span data-fixture="stats.streakDays"></span>-day streak · <span data-fixture="stats.minutesToday"></span> min today</span>
+                  <span data-icon="chevron-right"></span>
+                </button>
+
+                <div class="library-block" data-module-block="library">
+                  <div class="tabs" role="tablist" aria-label="Library sections">
+                    <button type="button" class="tab is-active" role="tab" aria-pressed="true"
+                      data-action="set-lib-tab" data-tab="added">Recently Added</button>
+                    <button type="button" class="tab" role="tab" aria-pressed="false"
+                      data-action="set-lib-tab" data-tab="recent">Recent</button>
+                    <button type="button" class="tab" role="tab" aria-pressed="false"
+                      data-action="set-lib-tab" data-tab="pinned">Pinned</button>
+                  </div>
+                  <div class="list" data-lib-panel="added" data-select-group="added" aria-label="Recently added books"></div>
+                  <div class="list" data-lib-panel="recent" data-select-group="recent" aria-label="Recent books" hidden></div>
+                  <div class="list" data-lib-panel="pinned" data-select-group="pinned" aria-label="Pinned books" hidden></div>
+                </div>
+
+                <div class="entries-block" data-module-block="entries">
+                  <div class="entry-grid" data-select-group="entries" aria-label="Entry points"></div>
+                </div>
+
+                <nav class="bottom-nav" aria-label="Primary">
+                  <button type="button" class="nav-item is-active" data-nav="home" data-goto="home" aria-current="page">
+                    <span data-icon="home"></span>Home
+                  </button>
+                  <button type="button" class="nav-item" data-nav="stats" data-goto="stats">
+                    <span data-icon="stats"></span>Stats
+                  </button>
+                  <button type="button" class="nav-item" data-nav="library" data-goto="recent">
+                    <span data-icon="library"></span>Library
+                  </button>
+                  <button type="button" class="nav-item" data-nav="gear" data-goto="gear">
+                    <span data-icon="sliders"></span>Customize
+                  </button>
+                </nav>
+
+                <!-- Gear panel: opens over Home, full-screen dialog sheet with Modules / Entry points tabs -->
+                <div class="overlay gear-overlay" data-gear-panel role="dialog" aria-label="Customize home">
+                  <div class="statusbar" data-status></div>
+                  <header class="app-header">
+                    <div class="header-title">
+                      <h1>Customize</h1>
+                      <div class="eyebrow">Modules &amp; entry points</div>
+                    </div>
+                    <button type="button" class="btn btn--primary" data-action="close-gear">Done</button>
+                  </header>
+                  <div class="tabs" role="tablist" aria-label="Customize sections">
+                    <button type="button" class="tab is-active" role="tab" aria-pressed="true"
+                      data-action="set-gear-tab" data-gear-tab="modules">Modules</button>
+                    <button type="button" class="tab" role="tab" aria-pressed="false"
+                      data-action="set-gear-tab" data-gear-tab="entries">Entry points</button>
+                  </div>
+
+                  <div class="gear-section" data-gear-section="modules">
+                    <p class="text-small">Show or hide optional home modules. Entry points stay always available.</p>
+                    <div class="section-heading"><span class="chip">Home modules</span></div>
+                    <div class="list" id="module-list"></div>
+                  </div>
+
+                  <div class="gear-section" data-gear-section="entries" hidden>
+                    <p class="text-small">Entry points open a plugin or a built-in feature. Optional ones can be hidden; core destinations are always shown.</p>
+                    <div class="section-heading">
+                      <span class="chip">Entry points</span>
+                    </div>
+                    <div class="list" id="entry-toggle-list"></div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- VARIANT SCREENS: reuse Home with preset state -->
+              <section class="screen" data-screen="recent" data-label="Library: Recent" data-base="home"
+                data-lib-tab="recent" data-nav="library" data-description="Built-in Library shelves with the Recent section active"></section>
+              <section class="screen" data-screen="pinned" data-label="Library: Pinned" data-base="home"
+                data-lib-tab="pinned" data-nav="library" data-description="Built-in Library shelves with the Pinned section active and the current book selected"></section>
+              <section class="screen" data-screen="gear" data-label="Customize: Modules" data-base="home"
+                data-gear-open data-nav="gear" data-description="Gear customizer: optional home module toggles; fixed Entry points module is a static always-shown row"></section>
+              <section class="screen" data-screen="gear-entries" data-label="Customize: Entries" data-base="home"
+                data-gear-open data-gear-tab="entries" data-entries-off="sketchpad,sudoku" data-nav="gear"
+                data-description="Gear customizer: optional entries have icon + label + toggle; fixed core destinations are static always-shown rows"></section>
+              <section class="screen" data-screen="curated-entries" data-label="Home: Fewer entries" data-base="home"
+                data-entries-off="reading-stats,sketchpad,sudoku"
+                data-description="Entry-point visibility in action: three optional entries hidden; fixed core destinations stay visible"></section>
+              <section class="screen" data-screen="minimal" data-label="Minimal" data-base="home"
+                data-modules-off="stats-strip,library" data-description="Optional module visibility in action: stats strip and built-in library shelves hidden; fixed Entry points module stays visible"></section>
+
+              <!-- STATS PAGE -->
+              <section class="screen" data-screen="stats" data-label="Reading Stats" data-nav="stats"
+                data-description="Second page: streak, daily and weekly minutes, books finished">
+                <div class="statusbar" data-status></div>
+                <header class="app-header">
+                  <button type="button" class="icon-btn" data-goto="home" aria-label="Back to Home">
+                    <span data-icon="arrow-left"></span>
+                  </button>
+                  <div class="header-title grow">
+                    <h1>Reading Stats</h1>
+                    <div class="eyebrow">This week · <span data-fixture="device.date"></span></div>
+                  </div>
+                  <span class="chip chip--solid">On track</span>
+                </header>
+
+                <article class="card card--solid streak-card" aria-label="Reading streak">
+                  <div class="inline">
+                    <span data-icon="flame"></span>
+                    <div class="grow">
+                      <div class="kpi-value"><span data-fixture="stats.streakDays"></span> days</div>
+                      <div class="kpi-label">Current streak · best is 21 days</div>
+                    </div>
+                  </div>
+                </article>
+
+                <div class="kpi-grid">
+                  <div class="kpi">
+                    <span class="kpi-value" data-fixture="stats.minutesToday"></span>
+                    <span class="kpi-label">Min today</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi-value" data-fixture="stats.minutesWeek"></span>
+                    <span class="kpi-label">Min this week</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi-value" data-fixture="stats.booksFinished"></span>
+                    <span class="kpi-label">Books finished</span>
+                  </div>
+                </div>
+
+                <article class="card chart-card" aria-label="Minutes per day this week">
+                  <div class="section-heading">
+                    <span class="chip">Minutes per day</span>
+                    <span class="text-small text-bold">Week total 5h 18m</span>
+                  </div>
+                  <div class="bars" id="weekly-bars"></div>
+                </article>
+
+                <div class="card inline stats-book-card">
+                  <span class="book-cover" data-cover="the-glass-tide" style="--cover-w:64px"></span>
+                  <div class="grow">
+                    <div class="row-title"><span data-fixture="stats.pagesToday"></span> pages today</div>
+                    <div class="row-sub"><span data-fixture="currentBook.title"></span> · <span data-fixture="currentBook.progress"></span>% complete</div>
+                  </div>
+                </div>
+
+                <nav class="bottom-nav" aria-label="Primary">
+                  <button type="button" class="nav-item" data-nav="home" data-goto="home">
+                    <span data-icon="home"></span>Home
+                  </button>
+                  <button type="button" class="nav-item is-active" data-nav="stats" data-goto="stats" aria-current="page">
+                    <span data-icon="stats"></span>Stats
+                  </button>
+                  <button type="button" class="nav-item" data-nav="library" data-goto="recent">
+                    <span data-icon="library"></span>Library
+                  </button>
+                  <button type="button" class="nav-item" data-nav="gear" data-goto="gear">
+                    <span data-icon="sliders"></span>Customize
+                  </button>
+                </nav>
+              </section>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../mocker/fixtures.js"></script>
+  <script src="starter.js"></script>
+  <script src="../mocker/mocker.js"></script>
+</body>
+</html>

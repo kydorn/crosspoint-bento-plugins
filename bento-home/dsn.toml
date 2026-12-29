@@ -1,0 +1,5 @@
+#:schema https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/dsn.schema.json
+# dsn's settings for this app, before the global ones. Screen-test goldens at
+# the X4 Pro's 480x800 panel.
+[test]
+goldens = ["480x800"]

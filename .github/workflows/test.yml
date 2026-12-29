@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware]
+        app: [library, firmware, bento-home]
     steps:
       - uses: actions/checkout@v4
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware]
+        app: [library, firmware, bento-home]
     defaults:
       run:
         working-directory: ${{ matrix.app }}
@@ -50,3 +50,12 @@ jobs:
         working-directory: ${{ matrix.app }}/tests/unit
       - run: cargo test
         working-directory: ${{ matrix.app }}/tests/unit
+      - run: cargo fmt --check
+        working-directory: bento-home/crates/dessen-data
+        if: matrix.app == 'bento-home'
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: bento-home/crates/dessen-data
+        if: matrix.app == 'bento-home'
+      - run: cargo test
+        working-directory: bento-home/crates/dessen-data
+        if: matrix.app == 'bento-home'

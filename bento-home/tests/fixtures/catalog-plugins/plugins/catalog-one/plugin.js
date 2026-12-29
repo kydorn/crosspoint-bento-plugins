@@ -1,0 +1,1 @@
+// fabricated browser UI fixture

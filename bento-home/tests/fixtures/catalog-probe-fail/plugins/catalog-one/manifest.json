@@ -1,0 +1,1 @@
+{"name":"catalog-one","title":"Catalog Card","description":"Browser card for a fabricated device catalog","author":"Fixture Author","version":"1.0","files":["manifest.json","device.json","plugin.js","icon.png"],"icon":"icon.png"}

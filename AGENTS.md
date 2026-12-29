@@ -2,15 +2,18 @@
 
 Dessen plugins (apps) for CrossPoint Reader, written in Rust on
 [XPUI](https://github.com/XPUI-Framework/xpui-framework) and built with
-[dsn](https://github.com/Free-Ink/dessen-cli). Currently one plugin:
-[`library/`](library/) (Library app for the Xteink X4 Pro, requires PSRAM).
+[dsn](https://github.com/Free-Ink/dessen-cli). Three plugins, all for PSRAM
+boards such as the Xteink X4 Pro:
+[`library/`](library/) (Library app), [`firmware/`](firmware/) (Firmware
+Downloader) and [`bento-home/`](bento-home/) (Bento Home launcher).
 
 Each plugin is a self-contained app folder in the `dsn new` layout: its
 manifest (`app.json`) and icon, `dsn.toml`, `Cargo.toml`, `src/`, `tests/`
 (scenarios, goldens, fixtures, unit tests), tools, screenshots, README and
 CHANGELOG. `dsn check`, `dsn build` and `dsn test` work from inside a plugin
-folder. Keep one `.github/workflows/` at the repo root (it currently runs for
-`app: library`).
+folder. Keep one `.github/workflows/` at the repo root (test matrix:
+`library`, `firmware`, `bento-home`; release tags `<app>-v<version>` or legacy
+`v<version>` when unique).
 
 ## References (read these before changing an app)
 
@@ -30,6 +33,7 @@ source on their `main`/`master` branch rather than relying on memory.
 | XPUI chrome components/theme | [xpui-chrome docs/components.md](https://github.com/XPUI-Framework/xpui-chrome/blob/main/docs/components.md) |
 | Reference XPUI apps, test setup, app guide | [dessen-apps/AGENTS.md](https://github.com/Free-Ink/dessen-apps/blob/main/AGENTS.md) · [docs/xpui-apps.md](https://github.com/Free-Ink/dessen-apps/blob/main/docs/xpui-apps.md) · [tests/xpui/README.md](https://github.com/Free-Ink/dessen-apps/blob/main/tests/xpui/README.md) |
 | Our Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
+| Our Bento Home internals (home launcher, CAT3 read-only adapter, streaming Stats, discovery, A/B settings, device QA) | [`bento-home/README.md`](bento-home/README.md) · [`bento-home/docs/PRD.md`](bento-home/docs/PRD.md) · [`bento-home/docs/TECH-SPEC.md`](bento-home/docs/TECH-SPEC.md) · [`bento-home/docs/QA-REPORT.md`](bento-home/docs/QA-REPORT.md) |
 | Plugin demo videos (eink-qemu captures, shared renderer, verification, GitHub inline embed) | [`.agents/skills/plugin-demo-video/SKILL.md`](.agents/skills/plugin-demo-video/SKILL.md) |
 
 Reference app examples in
@@ -43,6 +47,7 @@ Reference app examples in
 | `minimal`, `home` | home launchers (`"home": true`, `App::keep_root()`) |
 | `readstats` | PSRAM app, data/log parsing, network sync fixture, host unit-test workspace |
 | `library` (here) | custom drawing/Node views, streaming SD reads, tabs/grouping/collapse/picker/search, PSRAM memory budget, real-firmware screenshots |
+| `bento-home` (here) | home launcher (`home: true`, `keep_root`), Customize sheet, read-only CAT3 adapter, streaming log stats, A/B persistence, DSN1 plugin discovery |
 
 `dsn new <name>` makes a fresh XPUI app that already builds and passes `dsn
 check`; use it as the baseline, then match this repo's layout (`<plugin>/` at
@@ -129,7 +134,7 @@ the root, tests and screenshots inside the plugin, one root `.github`).
 
 ## Build, test and delivery
 
-Run from the plugin folder (`cd library`):
+Run from a plugin folder (`cd library`, `cd firmware` or `cd bento-home`):
 
 ```sh
 dsn check                          # manifest, link settings, image, memory budget
@@ -149,7 +154,10 @@ cargo clippy --release --features inspect -- -D warnings
 must pass. The test build (`--features inspect`) reports components via
 `dsn_describe`; shipped builds leave it off. CI uses
 `Free-Ink/dessen-cli/actions/dessen-test@main` with `app: <plugin>` and runs
-formatting/clippy/unit tests per plugin.
+formatting/clippy/unit tests per plugin. `bento-home` also has a plugin-local
+crate (`bento-home/crates/dessen-data`): run its `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings` and `cargo test` from that folder
+(CI does this in the lint matrix).
 
 ### Real firmware on the X4 Pro emulator
 
@@ -271,5 +279,5 @@ a substitute for the human's hardware check.
 - **PSRAM floor:** XPUI `Modal` + `ScrollView` + wrapped text plus
   network/JSON code measured ~85 KB of app memory in `firmware/`; non-PSRAM
   boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app
-  cannot fit (both `library/` and `firmware/` do). `dsn report` lists the
-  supported boards.
+  cannot fit (all three plugins — `library/`, `firmware/` and `bento-home/` —
+  do). `dsn report` lists the supported boards.

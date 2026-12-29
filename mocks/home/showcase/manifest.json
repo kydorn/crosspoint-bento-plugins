@@ -1,0 +1,96 @@
+{
+  "title": "Home replacement mockups",
+  "description": "480x800 e-ink home-replacement proposal for the Xteink X4 Pro",
+  "designs": [
+    {
+      "id": "b-bento",
+      "title": "Bento Home",
+      "author": "b-bento (designer)",
+      "notes": "Modular e-ink dashboard with no tab bar: Home is the root and the 4×2 entry-point deck is the single launcher, so nothing duplicates destinations. The deck mixes eight agnostic peers with their own icons and labels (Library, Settings, File Transfer, Reading Stats, File Explorer, Plugins, Sketchpad, Sudoku) and no 'native vs plugin' grouping; Reading Stats opens the stats screen, the Library entry opens the full Library plugin, and Settings keeps its cog icon for device settings. Four mandatory entries (Settings, File Transfer, File Explorer, Plugins) are always shown and only reorderable, while the four optional ones (Library, Reading Stats, Sketchpad, Sudoku) can also be hidden. Library shelves (Recently Added / Recent / Pinned) are built into Home from the Library plugin's catalogue data, with no source switch, and the black Now Reading tile keeps the shared The Glass Tide cover. The Entry points module itself is always shown (fixed) so mandatory entries stay reachable even in the focus layout. The top-right Customize (sliders) button is the only persistent control — visually distinct from the Settings entry's cog — and opens the Customize sheet: its Modules tab toggles the three optional modules and shows the fixed Entry points row with a lock + 'Always shown' marker and no toggle, plus a live layout preview where the Entry points slot is never hidden; the Entry points tab gives fixed rows a lock + 'Always shown' marker and arrows only, optional rows a 56 px checkbox plus arrows, and reorders the launcher with explicit up/down buttons (disabled at the ends); deck, rows and preview chips follow the new order, which persists after Done.",
+      "folder": "designs/b-bento",
+      "screens": [
+        {
+          "id": "home",
+          "label": "Home",
+          "description": "Root bento dashboard, no tab bar: black Now Reading tile with the shared cover, streak/stats pair, built-in Library shelves (Recently Added) and the single agnostic launcher of 8 entry points",
+          "screenshot": "designs/b-bento/screenshots/home.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/home.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "recent",
+          "label": "Library: Recent",
+          "description": "Built-in Library shelves switched to the Recent content filter; the launcher stays the only navigation",
+          "screenshot": "designs/b-bento/screenshots/recent.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/recent.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "pinned",
+          "label": "Library: Pinned",
+          "description": "Pinned shelf with The Glass Tide selected as a solid-black row",
+          "screenshot": "designs/b-bento/screenshots/pinned.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/pinned.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "stats",
+          "label": "Reading Stats",
+          "description": "Stats page opened from the Reading Stats entry tile: top-left back arrow returns Home, with streak, books finished, today/week/daily-average boxes, tall weekly bars and the current-book strip with the shared cover",
+          "screenshot": "designs/b-bento/screenshots/stats.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/stats.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "gear",
+          "label": "Customize: Modules",
+          "description": "Customize sheet, Modules tab: three optional module toggles, the always-shown Entry points row (lock + Always shown, no toggle), and the live home-layout preview with the shared cover thumbnail",
+          "screenshot": "designs/b-bento/screenshots/gear.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/gear.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "gear-entries",
+          "label": "Customize: Entries",
+          "description": "Customize sheet, Entry points tab: four fixed rows show a lock + Always shown and reorder arrows only; four optional rows add a 56 px checkbox, with Sketchpad and Sudoku hidden (2 of 4 optional shown · 4 always shown)",
+          "screenshot": "designs/b-bento/screenshots/gear-entries.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/gear-entries.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "reordered",
+          "label": "Home: Reordered",
+          "description": "Reordering in action: Reading Stats moved to the first slot of the launcher from Customize, and the new order is kept on Home",
+          "screenshot": "designs/b-bento/screenshots/reordered.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/reordered.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "fewer-entries",
+          "label": "Launcher: Six Entries",
+          "description": "Entry-point visibility in action: optional Sketchpad and Sudoku are hidden while the four fixed entries stay in place (6 shortcuts)",
+          "screenshot": "designs/b-bento/screenshots/fewer-entries.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/fewer-entries.png",
+          "width": 960,
+          "height": 1600
+        },
+        {
+          "id": "minimal",
+          "label": "Focus Layout",
+          "description": "Module visibility in action: optional stats pair and built-in Library shelves hidden; Now Reading and the always-shown Entry points launcher stay, so mandatory entries remain reachable",
+          "screenshot": "designs/b-bento/screenshots/minimal.png",
+          "absolute": "/var/home/pablo/code/dessen-plugins/mocks/home/designs/b-bento/screenshots/minimal.png",
+          "width": 960,
+          "height": 1600
+        }
+      ]
+    }
+  ]
+}

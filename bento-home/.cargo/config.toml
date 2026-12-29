@@ -1,0 +1,29 @@
+# Every app is a dessen image: RV32IM, which a device's VM runs (built
+# without compressed instructions, DVM_RVC=0, the default). The link fails
+# past APP_MEM; this app requires PSRAM (its manifest says so) and draws the
+# Bento dashboard with custom XPUI nodes and the firmware cover pipeline.
+#
+# Building against local checkouts of xpui, xpui-backends or dessen: put a
+# [patch] table in .cargo/local.toml (keep it out of git). Without it the git
+# dependencies are used.
+include = [{ path = "local.toml", optional = true }]
+
+[build]
+target = "riscv32im-unknown-none-elf"
+
+[target.riscv32im-unknown-none-elf]
+rustflags = [
+    "-C", "link-arg=-Tdessen.ld",
+    "-C", "link-arg=--defsym=APP_MEM=262144",
+    "-C", "link-arg=--defsym=APP_STACK=5120",
+    # XPUI reaches its host by name, not through a vtable, so an app links
+    # only the drawing it uses.
+    "--cfg", "xpui_static_host",
+    "-C", "link-arg=--icf=all",
+    # Inline a little more than opt-level "z" does: an XPUI app is built from
+    # small shared pieces, and folding the small ones into their one or two
+    # callers costs less than the calls (smaller, and faster on the VM). 23 is
+    # the smallest of 20 to 26 on Rust 1.100; measure that range again when
+    # the toolchain moves (`dsn check` warns when this line is missing).
+    "-C", "llvm-args=-inline-threshold=23",
+]

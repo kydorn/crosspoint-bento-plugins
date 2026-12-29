@@ -1,0 +1,5 @@
+# The data crate's own tests run on the computer, not the reader: this
+# overrides the riscv target of the plugin's .cargo/config.toml when they are
+# run from this crate's folder. The ancestor rust-toolchain.toml pins 1.100.1.
+[build]
+target = "host-tuple"

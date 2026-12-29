@@ -1,0 +1,1244 @@
+# Bento Home: home dashboard, built-in shelves, Reading Stats, Customize and
+# entry discovery over fabricated fixtures (tools/gen_fixtures.py).
+app = bento-home
+manifest = app.json
+standards = taps actions
+sizes = 480x800
+
+# ===================================================================== Home ==
+
+walk home-full fs=fixtures/full expect="The Glass Tide" :
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check "72%" right of "16:00"
+check text "16:00" above "Good afternoon"
+check text "72%" above "Good afternoon"
+check text "Good afternoon" is font=body
+check text "Mon 24 Nov" is shown
+check not "One launcher" is shown
+check button "Customize" is style=icon focus=no
+check image "Cover" is state=placeholder
+check text "Now reading" is shown
+check text "The Glass Tide" is shown
+check text "Rowan Hale" is shown
+check text "Tidefall" is shown
+check text "Book 1" is shown
+check text "37%" is shown
+check progress "Reading progress" is value="37%"
+check row "Current book" is title="The Glass Tide" series="Tidefall · Book 1"
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats" description="Streak 4, today 45 min, this week 45 min. Open Reading Stats."
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check text "4" is shown
+check text "45 min" is shown
+check not "days streak" is shown
+check not "day streak" is shown
+check tabs "Recently Added" is focus=none
+check list "Shortcuts" is shown
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2"
+check not text "Shortcuts" is shown
+check button "Library" is style=tile
+check icon "Library" is state=image
+check button "Settings" is style=tile
+check icon "Settings" is state=glyph
+check button "File Transfer" is style=tile
+check button "Reading Stats" is style=tile
+check button "File Explorer" is style=tile
+check button "Plugins" is style=tile
+check button "Sketchpad" is style=tile
+check icon "Sketchpad" is state=image
+check button "Sudoku" is style=tile
+check not text "Loading..." is shown
+check not text "Loading stats..." is shown
+check not text "No sessions yet" is shown
+
+walk home-covers fs=fixtures/full covers expect="The Glass Tide" :
+check image "Cover" is state=ready
+walk home-loading fs=fixtures/loading expect="The Glass Tide" :
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check text "The Glass Tide" is shown
+check text "Rowan Hale" is shown
+check text "Tidefall" is shown
+check text "Book 1" is shown
+check image "Cover" is state=loading
+check button "Customize" is style=icon focus=no
+check tabs "Recently Added" is focus=none
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check button "Library" is style=tile
+check icon "Library" is state=glyph
+check button "Sketchpad" is style=tile
+check icon "Sketchpad" is state=glyph
+check not text "Shortcuts" is shown
+check not text "45 min" is shown
+
+walk home-skeleton fs=fixtures/skeleton expect="Loading..." :
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check "72%" right of "16:00"
+check text "16:00" above "Good afternoon"
+check text "72%" above "Good afternoon"
+check text "Good afternoon" is shown
+check text "Mon 24 Nov" is shown
+check not "One launcher" is shown
+check text "Loading..." is shown
+check not text "Shortcuts" is shown
+check not text "No current book yet" is shown
+check not text "Open a book to see it here" is shown
+check not text "No recently added books" is shown
+check not text "Loading reading stats..." is shown
+check not button "Customize" is shown
+
+walk home-stress48 fs=fixtures/stress48 expect="Some shortcuts omitted" :
+check not text "Shortcuts" is shown
+check text "Some shortcuts omitted" is shown
+check button "Library" is style=tile
+check icon "Library" is state=image
+check button "Stress 00" is style=tile
+check icon "Stress 00" is state=glyph
+check icon "Settings" is state=glyph
+check text "The Glass Tide" is shown
+check image "Cover" is state=placeholder
+
+walk home-touch-toggle board=touch fs=fixtures/full expect="Customize" : @Customize
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check "72%" right of "16:00"
+check text "16:00" above "Customize"
+check text "72%" above "Customize"
+check not "One launcher" is shown
+check text "Customize" is shown
+check button "Done" is style=prominent
+check text "3 of 3 optional shown" is shown
+check checkbox "Current book" is state=checked
+check checkbox "Reading stats strip" is state=checked
+check checkbox "Built-in library" is state=checked
+check row "Shortcuts" is policy="always shown"
+check not checkbox "Shortcuts" is shown
+check button "Preview" is shown
+check button "Back" is role=back
+check text "Current book" is shown
+
+walk shelf-recent fs=fixtures/full expect="The Glass Tide" : @Recent
+check tabs "Recent" is shown
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check not "Glasshouse Morning" is shown
+
+walk shelf-pinned fs=fixtures/full expect="The Glass Tide" : @Pinned
+check tabs "Pinned" is shown
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check not "Glasshouse Morning" is shown
+
+walk shelf-pinned-selected board=buttons fs=fixtures/full expect="Pinned" : n n n n n n c n
+check tabs "Pinned" is shown
+check row "The Glass Tide" inside selected
+check row "The Glass Tide" is selected=yes badge="37%"
+check row "Night Orchard" is selected=no
+
+walk shelf-pinned-back fs=fixtures/full expect="The Glass Tide" : @Pinned b
+check tabs "Pinned" is shown
+check not text "Shortcuts" is shown
+
+walk series-labels fs=fixtures/series-labels expect="The Glass Tide" :
+check image "Book" #1 is state=glyph
+check image "Book" #2 is state=glyph
+check image "Book" #3 is state=glyph
+check not "01" is shown
+check not "02" is shown
+check not "03" is shown
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall Saga · Book 3"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12"
+
+walk series-labels-recent fs=fixtures/series-labels expect="The Glass Tide" : @Recent
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall Saga · Book 2" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12" badge="Read"
+
+walk series-labels-pinned fs=fixtures/series-labels expect="The Glass Tide" : @Pinned
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall Saga · Book 2" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · The Extraordinarily Long Chronicle of Harbor Lights and Beyond · Book 12" badge="Read"
+
+walk home-added-only fs=fixtures/added-only expect="No current book yet" :
+check text "No current book yet" is shown
+check text "Open a book to see it here" is shown
+check not image "Cover" is shown
+check not "The Glass Tide" is shown
+check text "Glasshouse Morning" is shown
+check text "TODAY" is shown
+
+walk added-only-recent fs=fixtures/added-only expect="No recent books" : @Recent
+check text "No recent books" is shown
+check not "Glasshouse Morning" is shown
+check not image "Cover" is shown
+
+walk added-only-pinned fs=fixtures/added-only expect="The Glass Tide" : @Pinned
+check row "The Glass Tide" is badge=""
+check text "No current book yet" is shown
+
+walk home-no-book fs=fixtures/no-book expect="No current book yet" :
+check text "No current book yet" is shown
+check not "The Glass Tide" is shown
+check text "Glasshouse Morning" is shown
+check text "TODAY" is shown
+
+walk no-book-recent fs=fixtures/no-book expect="No recent books" : @Recent
+check text "No recent books" is shown
+check text "No current book yet" is shown
+
+walk no-book-pinned fs=fixtures/no-book expect="The Glass Tide" : @Pinned
+check row "The Glass Tide" is badge=""
+
+walk home-no-library fs=fixtures/no-library expect="The Glass Tide" :
+check text "Library data unavailable" is shown
+check button "Customize" is shown
+check not button "Library" is shown
+check not "Tidefall" is shown
+check text "Rowan Hale" is shown
+check text "Recently Added unavailable" is shown
+
+walk no-library-recent fs=fixtures/no-library expect="The Glass Tide" : @Recent
+check row "The Glass Tide" is subtitle="Rowan Hale" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale" badge="Read"
+check text "Library data unavailable" is shown
+
+walk no-library-pinned fs=fixtures/no-library expect="Pinned unavailable" : @Pinned
+check text "Pinned unavailable" is shown
+check text "Library data unavailable" is shown
+
+walk library-corrupt fs=fixtures/corrupt-library expect="Library data unavailable" :
+check text "Library data unavailable" is shown
+check button "Library" is shown
+check not "Tidefall" is shown
+check text "Recently Added unavailable" is shown
+
+walk library-newer fs=fixtures/library-newer expect="Library data unavailable" :
+check text "Library data unavailable" is shown
+check button "Library" is shown
+check not text "Pinned unavailable" is shown
+check row "Current book" is series=""
+
+walk library-rebuild fs=fixtures/library-rebuild expect="Library data unavailable" :
+check text "Library data unavailable" is shown
+check button "Library" is shown
+
+walk library-hashes-missing fs=fixtures/library-hashes-missing expect="The Glass Tide" :
+check not "Library data unavailable" is shown
+check text "Tidefall" is shown
+check text "Book 1" is shown
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3"
+
+walk library-hashes-missing-pinned fs=fixtures/library-hashes-missing expect="The Glass Tide" : @Pinned
+check row "The Glass Tide" is badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is badge="Read"
+
+walk library-hashes-short fs=fixtures/library-hashes-short expect="Tidefall" : @Pinned
+check row "The Glass Tide" is badge="37%"
+check not "Library data unavailable" is shown
+
+walk deleted-recents fs=fixtures/deleted-recents expect="The Glass Tide" : @Recent
+check row "The Glass Tide" is badge="37%"
+check row "Lantern Coast Stories" is badge="Read"
+check row "Seven Lanterns" is badge=""
+check not "Night Orchard" is shown
+
+walk deleted-pinned fs=fixtures/deleted-recents expect="Seven Lanterns" : @Pinned
+check row "The Glass Tide" is badge="37%"
+check row "Lantern Coast Stories" is badge="Read"
+check row "Seven Lanterns" is badge=""
+check not "Night Orchard" is shown
+
+walk corrupt-order fs=fixtures/corrupt-order expect="Glasshouse Morning" :
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2"
+
+walk missing-target fs=fixtures/missing-target expect="Night Orchard" :
+check row "Current book" is title="Night Orchard"
+check text "Nell Okoro" is shown
+check text "10%" is shown
+check not "The Glass Tide" is shown
+check row "Glasshouse Morning" is shown
+check row "Lantern Coast Stories" is shown
+check row "Notes from the Pier" is shown
+check not "Tidewright" is shown
+
+walk missing-target-recent fs=fixtures/missing-target expect="Night Orchard" : @Recent
+check row "Night Orchard" is badge="10%"
+check row "Lantern Coast Stories" is badge="Read"
+check row "Seven Lanterns" is shown
+check not "The Glass Tide" is shown
+
+walk app-corrupt fs=fixtures/app-corrupt expect="Library data unavailable" :
+check not button "Library" is shown
+check text "Library data unavailable" is shown
+check text "Rowan Hale" is shown
+check not "Tidefall" is shown
+
+walk manifests-bad fs=fixtures/manifests-bad expect="Good Plugin" :
+check button "Good Plugin" is shown
+check button "Root One" is shown
+check button "Settings Plugin" is shown
+check button "Settings" is shown
+check not "Root Two" is shown
+check not "Hidden Plugin" is shown
+check not button "badjson" is shown
+check not button "noapp" is shown
+check not button "installing" is shown
+check not button "unknownreq" is shown
+check not button "badmagic" is shown
+check not button "trunc" is shown
+check not button "headeronly" is shown
+check not button "missingpayload" is shown
+check not button "unaligned" is shown
+check not button "toolarge" is shown
+check not button "filebig" is shown
+check not button "badentry" is shown
+check not button "entryoob" is shown
+check not button "wrongapi" is shown
+check not button "rvc" is shown
+
+walk requires-filter-touch board=touch fs=fixtures/requires-filter expect="Touch App" :
+check button "Touch App" is shown
+check not button "Buttons App" is shown
+
+walk requires-filter-buttons board=buttons fs=fixtures/requires-filter expect="Buttons App" :
+check button "Buttons App" is shown
+check not button "Touch App" is shown
+
+walk stale-library fs=fixtures/stale-library expect="Glasshouse Morning" :
+check not "Library data unavailable" is shown
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1"
+
+walk icons-bad fs=fixtures/icons-bad expect="Cached" :
+check icon "Cached" is state=image
+check icon "Convert Me" is state=image
+check icon "Bad PNG" is state=glyph
+check button "Bad PNG" is shown
+
+walk probe-fail-book fs=fixtures/probe-fail expect="Couldn't open book" : @"The Glass Tide"
+check text "Couldn't open book" is shown
+check not text "Shortcuts" is shown
+check button "Customize" is shown
+check button "Library" is shown
+
+walk probe-fail-entry fs=fixtures/probe-fail expect="Couldn't open Library" : @Library
+check text "Couldn't open Library" is shown
+check not text "Shortcuts" is shown
+
+# ============================================================ Customize ===
+
+walk customize-modules fs=fixtures/full expect="Customize" : @Customize
+check tabs "Modules" is focus=none
+check tabs "Modules" is shown
+check button "Done" is style=prominent
+check text "Modules & shortcuts" is shown
+check text "3 of 3 optional shown" is shown
+check checkbox "Current book" is state=checked
+check checkbox "Reading stats strip" is state=checked
+check checkbox "Built-in library" is state=checked
+check row "Shortcuts" is policy="always shown"
+check not checkbox "Shortcuts" is shown
+check button "Preview" is style=outline
+check button "Back" is role=back
+check text "Current book" is shown
+
+walk customize-modules-toggle fs=fixtures/full expect="2 of 3 optional shown" : @Customize @"Reading stats strip"
+check checkbox "Reading stats strip" is state=unchecked
+check text "2 of 3 optional shown" is shown
+check not "TODAY" is shown
+check button "Preview" is shown
+
+walk customize-modules-session fs=fixtures/full expect="1 of 3 optional shown" : @Customize @"Reading stats strip" @"Built-in library" @Done @Customize
+check checkbox "Reading stats strip" is state=unchecked
+check checkbox "Built-in library" is state=unchecked
+check checkbox "Current book" is state=checked
+check text "1 of 3 optional shown" is shown
+check not "TODAY" is shown
+check button "Preview" is shown
+
+walk customize-modules-done-home fs=fixtures/full expect="The Glass Tide" : @Customize @"Reading stats strip" @"Built-in library" @Done
+check not text "STREAK" is shown
+check not text "Shortcuts" is shown
+check button "Settings" is shown
+check button "Plugins" is shown
+check not text "No current book yet" is shown
+
+walk customize-preview-covers fs=fixtures/full covers expect="Home preview" : @Customize @Preview
+check bar "Home preview" is pushed=yes
+check button "Back" is role=back
+check image "Cover" is state=ready
+check text "Now reading" is shown
+check text "Built-in library" is shown
+check not text "Shortcuts" is shown
+
+walk customize-entries fs=fixtures/full expect="Shortcuts" : @Customize t360,122
+check tabs "Shortcuts" is focus=none
+check not text "Home layout" is shown
+check text "6 of 6 optional shown" is shown
+check text "Maximum 8 shortcuts" is shown
+check row "Settings" is policy="always shown"
+check row "File Transfer" is policy="always shown"
+check not row "Plugins" is shown
+check not row "File Explorer" is shown
+check not checkbox "Settings" is shown
+check checkbox "Plugins" is state=checked
+check checkbox "File Explorer" is state=checked
+check checkbox "Library" is state=checked
+check checkbox "Plugins" is state=checked
+check checkbox "Reading Stats" is state=checked
+check checkbox "Sketchpad" is state=checked
+check checkbox "Sudoku" is state=checked
+check button "Rename Library" is shown
+check button "Rename Settings" is shown
+check button "Rename Sudoku" is shown
+check not button "Move Library up" is shown
+check button "Move Library down" is shown
+check not button "Move Sudoku down" is shown
+check button "Move Sudoku up" is shown
+
+walk customize-entries-toggles fs=fixtures/full expect="4 of 6 optional shown" : @Customize t360,122 @Sketchpad @Sudoku
+check checkbox "Sketchpad" is state=unchecked
+check checkbox "Sudoku" is state=unchecked
+check text "4 of 6 optional shown" is shown
+check not "5 of 6 optional shown" is shown
+
+walk customize-entries-toggles-home fs=fixtures/full expect="The Glass Tide" : @Customize t360,122 @Sketchpad @Sudoku @Done
+check button "Settings" is shown
+check not button "Sketchpad" is shown
+check not button "Sudoku" is shown
+
+walk customize-entries-reorder fs=fixtures/full expect="Shortcuts" : @Customize t360,122 @"Move Reading Stats up" @"Move Reading Stats up" @"Move Reading Stats up"
+check checkbox "Reading Stats" above checkbox "Library"
+check not button "Move Reading Stats up" is shown
+check button "Move Reading Stats down" is focus=yes
+
+walk customize-entries-reorder-home fs=fixtures/full expect="Reading Stats" : @Customize t360,122 @"Move Reading Stats up" @"Move Reading Stats up" @"Move Reading Stats up" @Done
+check button "Reading Stats" left of button "Library"
+check button "Library" left of button "Settings"
+
+walk customize-entries-end-arrows fs=fixtures/full expect="Shortcuts" : @Customize t360,122
+check not button "Move Library up" is shown
+check not button "Move Sudoku down" is shown
+check button "Move Library down" is shown
+check button "Move Sudoku up" is shown
+check checkbox "Library" above row "Settings"
+
+walk customize-entries-move-across-fixed fs=fixtures/full expect="Shortcuts" : @Customize t360,122 @"Move Library down"
+check row "Settings" above checkbox "Library"
+check checkbox "Library" above row "File Transfer"
+
+walk customize-entries-back-close fs=fixtures/full expect="The Glass Tide" : @Customize t360,122 b
+check not text "Shortcuts" is shown
+check button "Customize" is shown
+
+walk customize-done-close fs=fixtures/full expect="The Glass Tide" : @Customize @Done
+check button "Customize" is shown
+check not text "Shortcuts" is shown
+
+walk customize-keys-close board=buttons fs=fixtures/full expect="The Glass Tide" : n c b
+check button "Customize" is shown
+
+walk customization-saved-reordered fs=fixtures/saved-reordered expect="Reading Stats" :
+check button "Reading Stats" left of button "Library"
+check button "Library" left of button "Settings"
+
+walk customization-saved-fewer fs=fixtures/saved-fewer expect="File Transfer" :
+check not button "Sketchpad" is shown
+check not button "Sudoku" is shown
+check button "File Explorer" is shown
+
+walk customization-saved-fewer-entries fs=fixtures/saved-fewer expect="Shortcuts" : @Customize t360,122
+check checkbox "Sketchpad" is state=unchecked
+check checkbox "Sudoku" is state=unchecked
+check checkbox "Library" is state=checked
+check checkbox "Plugins" is state=checked
+check checkbox "Reading Stats" is state=checked
+check checkbox "File Explorer" is state=checked
+check text "4 of 6 optional shown" is shown
+check text "Up to 8 shortcuts" is shown
+
+walk customization-saved-minimal fs=fixtures/saved-minimal expect="The Glass Tide" :
+check not text "STREAK" is shown
+check not "Recently Added" is shown
+check button "Plugins" is shown
+
+walk customization-saved-minimal-modules fs=fixtures/saved-minimal expect="1 of 3 optional shown" : @Customize
+check checkbox "Current book" is state=checked
+check checkbox "Reading stats strip" is state=unchecked
+check checkbox "Built-in library" is state=unchecked
+check text "1 of 3 optional shown" is shown
+check button "Preview" is shown
+
+walk customization-saved-corrupt fs=fixtures/saved-corrupt expect="The Glass Tide" :
+check text "Now reading" is shown
+check text "TODAY" is shown
+check not "Couldn't save layout" is shown
+
+walk customization-save-fail fs=fixtures/save-fail expect="Couldn't save layout" : @Customize @"Current book"
+check text "Couldn't save layout" is shown
+check checkbox "Current book" is state=unchecked
+check text "2 of 3 optional shown" is shown
+check button "Preview" is shown
+
+walk customization-save-fail-home fs=fixtures/save-fail expect="Couldn't save layout" : @Customize @"Current book" @Done
+check text "Couldn't save layout" is shown
+check not "Now reading" is shown
+check not text "Shortcuts" is shown
+
+# ============================================================ Shelf tab persistence ===
+
+walk shelf-tab-persisted-recent fs=fixtures/shelf-recent expect="The Glass Tide" :
+check tabs "Recent" is shown
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check not "Glasshouse Morning" is shown
+
+walk shelf-tab-persisted-pinned fs=fixtures/shelf-pinned expect="The Glass Tide" :
+check tabs "Pinned" is shown
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check row "Lantern Coast Stories" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge="Read"
+check not "Glasshouse Morning" is shown
+
+walk shelf-tab-unavailable-pinned fs=fixtures/library-unavailable-pinned expect="Library data unavailable" :
+check tabs "Pinned" is shown
+check text "Library data unavailable" is shown
+check text "Pinned unavailable" is shown
+
+walk shelf-tab-empty-pinned fs=fixtures/empty-library-pinned expect="No pinned books" :
+check tabs "Pinned" is shown
+check text "No pinned books" is shown
+
+walk shelf-tab-save-fail fs=fixtures/save-fail expect="Pinned" : @Pinned
+check tabs "Pinned" is shown
+check text "Couldn't save layout" is shown
+
+# ============================================================ Preview ===
+
+walk preview-back-touch fs=fixtures/full covers expect="Customize" : @Customize @Preview @back
+check tabs "Modules" is shown
+check button "Preview" is shown
+
+walk preview-back-key fs=fixtures/full covers expect="Customize" : @Customize @Preview b
+check tabs "Modules" is shown
+check button "Preview" is shown
+
+walk preview-hidden-modules fs=fixtures/full covers expect="Home preview" : @Customize @"Current book" @"Reading stats strip" @"Built-in library" @Preview
+check text "Current book hidden" is shown
+check text "Reading stats hidden" is shown
+check text "Built-in library hidden" is shown
+check not image "Cover" is shown
+check not text "Shortcuts" is shown
+
+walk preview-no-book fs=fixtures/no-book expect="Home preview" : @Customize @Preview
+check text "No current book yet" is shown
+check text "Open a book to see it here" is shown
+check not text "Shortcuts" is shown
+
+walk preview-max-eight fs=fixtures/max-eight expect="Home preview" : @Customize @Preview
+check not text "Shortcuts" is shown
+check text "Sudoku" is state="hidden shortcut"
+check text "Library" is shown
+check text "Plugins" is shown
+
+walk preview-overflow fs=fixtures/overflow expect="Home preview" : @Customize @Preview
+check not text "Shortcuts" is shown
+check text "Radio" is state="hidden shortcut"
+check text "Timer" is state="hidden shortcut"
+check not text "More" is shown
+
+walk preview-all-hidden fs=fixtures/saved-minimal expect="Home preview" : @Customize @"Current book" @Preview
+check text "Current book hidden" is shown
+check text "Reading stats hidden" is shown
+check text "Built-in library hidden" is shown
+
+walk preview-renamed fs=fixtures/renamed expect="Home preview" : @Customize @Preview
+check text "Books" is shown
+check text "Prefs" is shown
+check text "Send" is shown
+check text "Notes" is shown
+
+# ============================================================ Rename ===
+
+walk rename-library fs=fixtures/full expect="Customize" : @Customize t360,122 @"Rename Library" type:Books
+check checkbox "Books" is state=checked
+check button "Rename Books" is shown
+check not checkbox "Library" is shown
+
+walk rename-library-home fs=fixtures/full expect="The Glass Tide" : @Customize t360,122 @"Rename Library" type:Books @Done
+check button "Books" is style=tile
+check not button "Library" is shown
+
+walk rename-reset fs=fixtures/renamed expect="Customize" : @Customize t360,122 @"Rename Books" type:
+check checkbox "Library" is state=checked
+check not checkbox "Books" is shown
+
+walk rename-cancel fs=fixtures/rename-cancel expect="Customize" : @Customize t360,122 @"Rename Library"
+check checkbox "Library" is state=checked
+check not checkbox "Books" is shown
+
+walk rename-fixed-settings fs=fixtures/full expect="Customize" : @Customize t360,122 @"Rename Settings" type:Prefs
+check row "Prefs" is policy="always shown"
+check button "Rename Prefs" is shown
+check not row "Settings" is shown
+
+walk rename-plugin fs=fixtures/full expect="Customize" : @Customize t360,122 @"Rename Sketchpad" type:Notes
+check checkbox "Notes" is state=checked
+check button "Rename Notes" is shown
+
+walk rename-catalog fs=fixtures/catalog-plugins expect="Customize" : @Customize t360,122 @"Rename Catalog One" type:CatalogBooks
+check checkbox "CatalogBooks" is state=checked
+
+walk rename-long fs=fixtures/full expect="The Glass Tide" : @Customize t360,122 @"Rename Sudoku" type:SuperLongRenamedShortcut @Done
+check button "SuperLongRenamedShortcut" is style=tile
+check not button "Sudoku" is shown
+
+walk rename-write-fail fs=fixtures/save-fail expect="Customize" : @Customize t360,122 @"Rename Library" type:Books
+check text "Couldn't save layout" is shown
+check checkbox "Books" is state=checked
+
+walk rename-corrupt-labels fs=fixtures/labels-corrupt expect="The Glass Tide" : @Customize t360,122 @"Rename Library" type:Books @Done
+check button "Books" is shown
+check not button "Library" is shown
+
+walk rename-migration fs=fixtures/saved-reordered expect="The Glass Tide" : @Customize t360,122 @"Rename Settings" type:Prefs @Done
+check button "Reading Stats" left of button "Library"
+check button "Library" left of button "Prefs"
+
+walk rename-persisted-home fs=fixtures/renamed expect="The Glass Tide" :
+check button "Books" left of button "Prefs"
+check button "Send" is shown
+check button "Notes" is shown
+check button "SuperLongRenamedShortcut" is style=tile
+
+walk rename-persisted-customize fs=fixtures/renamed expect="Customize" : @Customize t360,122
+check text "6 of 6 optional shown" is shown
+check checkbox "Books" is state=checked
+check checkbox "Notes" is state=checked
+check row "Prefs" is policy="always shown"
+check row "Send" is policy="always shown"
+check button "Rename Books" is shown
+
+# ============================================================ Overflow ===
+
+# overflow has 12 retained entries; only the first 8 shortcuts (4+4) are
+# visible (no paging), the rest stay in Customize for swapping.
+walk overflow-layout fs=fixtures/overflow expect="The Glass Tide" :
+check not text "Shortcuts" is shown
+check button "Library" is shown
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "Reading Stats" is shown
+check button "File Explorer" is shown
+check button "Plugins" is shown
+check button "Compass" is shown
+check button "Notes" is shown
+check not button "Radio" is shown
+check not button "Sketchpad" is shown
+check not button "Sudoku" is shown
+check not button "Timer" is shown
+check not button "More" is shown
+check not button "Back" is shown
+
+walk overflow-entries-scroll fs=fixtures/overflow expect="Shortcuts" : @Customize t360,122 ^ ^ ^
+check text "6 of 10 optional shown" is shown
+check text "Maximum 8 shortcuts" is shown
+check checkbox "Sketchpad" is state=unchecked disabled=yes
+check checkbox "Sudoku" is state=unchecked disabled=yes
+check checkbox "Timer" is state=unchecked disabled=yes
+check not button "Move Timer down" is shown
+check not button "Move Library up" is shown
+
+walk overflow-entries-keys-scroll board=buttons fs=fixtures/overflow expect="Shortcuts" : n c n n n c ^ ^ ^
+check text "6 of 10 optional shown" is shown
+check checkbox "Timer" is state=unchecked disabled=yes
+
+# ======================================================= Max eight shortcuts ==
+
+walk max-eight-screen fs=fixtures/max-eight expect="Extra App" :
+check not text "Shortcuts" is shown
+check button "Library" is shown
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "Reading Stats" is shown
+check button "File Explorer" is shown
+check button "Plugins" is shown
+check button "Extra App" is shown
+check button "Sketchpad" is shown
+check not button "Sudoku" is shown
+
+walk max-eight-customize fs=fixtures/max-eight expect="Shortcuts" : @Customize t360,122
+check text "6 of 7 optional shown" is shown
+check text "Maximum 8 shortcuts" is shown
+check row "Settings" is policy="always shown"
+check row "File Transfer" is policy="always shown"
+check not row "Plugins" is shown
+check checkbox "Plugins" is state=checked
+check checkbox "File Explorer" is state=checked
+check checkbox "Sudoku" is state=unchecked disabled=yes
+check checkbox "Library" is state=checked disabled=no
+
+walk max-eight-disabled-tap fs=fixtures/max-eight expect="Shortcuts" : @Customize t360,122 @Sudoku
+check text "6 of 7 optional shown" is shown
+check checkbox "Sudoku" is state=unchecked disabled=yes focus=no
+check text "Maximum 8 shortcuts" is shown
+
+walk max-eight-keys-disabled board=buttons fs=fixtures/max-eight expect="Shortcuts" : n c n n n c n n
+check checkbox "Sudoku" is state=unchecked disabled=yes
+check checkbox "Library" is state=checked
+check button "Move Sudoku down" is focus=yes
+
+walk max-eight-swap fs=fixtures/max-eight expect="Shortcuts" : @Customize t360,122 @Library @Sudoku
+check checkbox "Library" is state=unchecked
+check checkbox "Sudoku" is state=checked disabled=no
+check text "6 of 7 optional shown" is shown
+check text "Maximum 8 shortcuts" is shown
+
+walk max-eight-swap-home fs=fixtures/max-eight expect="The Glass Tide" : @Customize t360,122 @Library @Sudoku @Done
+check button "Sudoku" is shown
+check not button "Library" is shown
+check button "Settings" is shown
+check button "Extra App" is shown
+
+# ======================================================== Shortcut grid sizes ==
+
+walk shortcuts-3 fs=fixtures/shortcuts-3 expect="Plugins" :
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "Plugins" is shown
+check not button "File Explorer" is shown
+check not button "Library" is shown
+
+walk shortcuts-4 fs=fixtures/shortcuts-4 expect="Plugins" :
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "File Explorer" is shown
+check button "Plugins" is shown
+check not button "Library" is shown
+
+walk shortcuts-5 fs=fixtures/shortcuts-5 expect="Plugins" :
+check button "Library" is shown
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "File Explorer" is shown
+check button "Plugins" is shown
+check not button "Reading Stats" is shown
+check button "File Explorer" below button "Library"
+
+walk shortcuts-6 fs=fixtures/shortcuts-6 expect="Plugins" :
+check button "Library" is shown
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "Reading Stats" is shown
+check button "File Explorer" is shown
+check button "Plugins" is shown
+check not button "Sketchpad" is shown
+check button "Reading Stats" below button "Library"
+
+walk shortcuts-7 fs=fixtures/shortcuts-7 expect="Plugins" :
+check button "Library" is shown
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "Reading Stats" is shown
+check button "File Explorer" is shown
+check button "Plugins" is shown
+check button "Sketchpad" is shown
+check not button "Sudoku" is shown
+check button "Sketchpad" below button "Library"
+
+# ========================================================= Files option ==
+
+walk files-toggle fs=fixtures/full expect="Shortcuts" : @Customize t360,122 @"File Explorer"
+check checkbox "File Explorer" is state=unchecked focus=yes
+check text "5 of 6 optional shown" is shown
+check text "Up to 8 shortcuts" is shown
+check not text "Maximum 8 shortcuts" is shown
+
+walk files-toggle-home fs=fixtures/full expect="The Glass Tide" : @Customize t360,122 @"File Explorer" @Done
+check not button "File Explorer" is shown
+check button "Library" is shown
+check button "Sketchpad" is shown
+check button "Sudoku" is shown
+
+# ====================================================== Device catalog plugins ==
+
+# ====================================================== Device catalog plugins ==
+
+walk catalog-plugins fs=fixtures/catalog-plugins expect="Catalog One" :
+check not text "Shortcuts" is shown
+check button "Settings" is shown
+check button "File Transfer" is shown
+check button "Plugins" is shown
+check button "Catalog One" is style=tile
+check icon "Catalog One" is state=image
+check button "Catalog One" is opens="Plugins picker"
+check button "Device Catalog" is style=tile
+check icon "Device Catalog" is state=glyph
+check button "Device Catalog" is opens="Plugins picker"
+check button "App Wins" is style=tile
+check not "Catalog Loses" is shown
+check not button "Web Only" is shown
+check not button "Events Only" is shown
+check not button "Empty Browse" is shown
+check not button "Bad URL Type" is shown
+check not button "Corrupt Device" is shown
+check not button "Installing Cat" is shown
+check not button "Webjsonly" is shown
+check not button "More" is shown
+
+walk catalog-customize-entries fs=fixtures/catalog-plugins expect="Shortcuts" : @Customize t360,122
+check tabs "Shortcuts" is focus=none
+check text "6 of 6 optional shown" is shown
+check text "Maximum 8 shortcuts" is shown
+check row "Settings" is policy="always shown"
+check row "File Transfer" is policy="always shown"
+check not row "Plugins" is shown
+check checkbox "Plugins" is state=checked
+check checkbox "File Explorer" is state=checked
+check checkbox "Reading Stats" is state=checked
+check checkbox "Catalog One" is state=checked
+check checkbox "Device Catalog" is state=checked
+check checkbox "App Wins" is state=checked
+check not checkbox "Web Only" is shown
+check not checkbox "Events Only" is shown
+check not checkbox "Corrupt Device" is shown
+check not button "Move Catalog One down" is shown
+check button "Move App Wins up" is shown
+
+walk catalog-toggle fs=fixtures/catalog-plugins expect="Shortcuts" : @Customize t360,122 @"Catalog One"
+check checkbox "Catalog One" is state=unchecked focus=yes
+check text "5 of 6 optional shown" is shown
+check text "Up to 8 shortcuts" is shown
+
+walk catalog-toggle-home fs=fixtures/catalog-plugins expect="The Glass Tide" : @Customize t360,122 @"Catalog One" @Done
+check not button "Catalog One" is shown
+check button "Device Catalog" is shown
+check button "App Wins" is shown
+check button "Settings" is shown
+
+walk catalog-reorder fs=fixtures/catalog-plugins expect="Shortcuts" : @Customize t360,122 @"Move Catalog One up"
+check checkbox "Catalog One" above checkbox "Device Catalog"
+check button "Move Catalog One up" is focus=yes
+
+walk catalog-reorder-home fs=fixtures/catalog-plugins expect="The Glass Tide" : @Customize t360,122 @"Move Catalog One up" @Done
+check button "Catalog One" left of button "Device Catalog"
+
+walk catalog-persisted fs=fixtures/catalog-persisted expect="Catalog One" :
+check button "Catalog One" left of button "Settings"
+check button "App Wins" is shown
+check not button "Device Catalog" is shown
+check button "Settings" is shown
+
+walk catalog-persisted-customize fs=fixtures/catalog-persisted expect="Shortcuts" : @Customize t360,122
+check text "5 of 6 optional shown" is shown
+check checkbox "Catalog One" is state=checked
+check checkbox "App Wins" is state=checked
+check checkbox "Device Catalog" is state=unchecked disabled=no
+check checkbox "File Explorer" is state=checked
+
+walk catalog-probe-fail fs=fixtures/catalog-probe-fail expect="Couldn't open Catalog One" : @"Catalog One"
+check text "Couldn't open Catalog One" is shown
+check not text "Shortcuts" is shown
+check button "Catalog One" is shown
+check button "Settings" is shown
+
+walk catalog-launch fs=fixtures/catalog-plugins : @"Catalog One"
+walk catalog-app-precedence-launch fs=fixtures/catalog-plugins : @"App Wins"
+
+# ================================================================= Icons ==
+
+walk icons-bad-states fs=fixtures/icons-bad expect="Cached" :
+check icon "Cached" is state=image
+check icon "Convert Me" is state=image
+check icon "Bad PNG" is state=glyph
+check button "Bad PNG" is shown
+
+# ============================================================ Reading Stats ==
+
+walk stats-full fs=fixtures/full expect="Reading stats" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check "72%" right of "16:00"
+check text "16:00" above text "Reading stats"
+check text "72%" above text "Reading stats"
+check text "Reading stats" above "This week"
+check text "This week" is shown
+check text "Mon 24 Nov" is shown
+check text "Current streak" is shown
+check text "4 days" is shown
+check text "Best: 5 days" is shown
+check text "Books" is shown
+check text "About 2 books" is shown
+check text "estimated from reading progress" is shown
+check text "Min today" is shown
+check text "45" is shown
+check text "Weekly min" is shown
+check text "Daily avg" is shown
+check text "6" is shown
+check text "min per day" is shown
+check text "Minutes per day" is shown
+check text "Week total: 45 min" is shown
+check text "Mon" is shown
+check text "Sun" is shown
+check text "Now reading" is shown
+check text "The Glass Tide" is shown
+check image "Cover" is state=placeholder
+check progress "Reading progress" is value="37%"
+
+walk stats-back fs=fixtures/full expect="The Glass Tide" : @"Reading Stats" @back
+check not text "Shortcuts" is shown
+
+walk stats-cover fs=fixtures/full covers expect="Reading stats" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check image "Cover" is state=ready
+
+walk stats-strip-open fs=fixtures/full expect="Reading stats" : @"Reading pulse"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "About 2 books" is shown
+
+walk stats-strip-open-back fs=fixtures/full expect="The Glass Tide" : @"Reading pulse" @back
+check not text "Shortcuts" is shown
+
+walk stats-books-worth fs=fixtures/session-books-worth expect="Books' worth" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "Reading stats" above "This week"
+check text "Books' worth" is shown
+check text "1.6" is shown
+check text "estimated from reading progress" is shown
+check text "Min today" is shown
+check text "10" is shown
+check text "Mon" is shown
+check button "Reading stats" is role=back
+
+walk stats-cache-valid-home fs=fixtures/stats-cache-valid expect="The Glass Tide" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check text "4" is shown
+check text "45 min" is shown
+
+walk home-large-stats fs=fixtures/large-stats expect="The Glass Tide" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check text "123" is shown
+check text "5h 18m" #1 is shown
+
+walk stats-cache-valid-stats fs=fixtures/stats-cache-valid expect="Reading stats" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "4 days" is shown
+check text "Best: 5 days" is shown
+check text "About 2 books" is shown
+check text "45" is shown
+
+walk stats-cache-corrupt-home fs=fixtures/stats-cache-corrupt expect="The Glass Tide" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check text "4" is shown
+check text "45 min" is shown
+
+walk stats-cache-append-stats fs=fixtures/stats-cache-append expect="Reading stats" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "4 days" is shown
+check text "Best: 5 days" is shown
+check text "About 2 books" is shown
+check text "45" is shown
+
+walk stats-empty-missing fs=fixtures/no-sessions expect="STREAK" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats" description="No sessions yet. Read a book to begin. Open Reading Stats."
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check not text "45 min" is shown
+check not text "No sessions yet" is shown
+
+walk stats-empty-missing-screen fs=fixtures/no-sessions expect="No reading sessions yet" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check "72%" right of "16:00"
+check text "16:00" above text "Reading stats"
+check text "Reading stats" above "This week"
+check text "No reading sessions yet" is shown
+check text "Sessions appear after you read a book." is shown
+check text "The Glass Tide" is shown
+check image "Cover" is state=placeholder
+check not text "0 books" is shown
+
+walk stats-empty-zero fs=fixtures/empty-sessions expect="STREAK" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check not text "45 min" is shown
+
+walk stats-empty-zero-screen fs=fixtures/empty-sessions expect="No reading sessions yet" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "Reading stats" above "This week"
+check text "No reading sessions yet" is shown
+check text "Sessions appear after you read a book." is shown
+
+walk stats-corrupt fs=fixtures/corrupt-sessions expect="STREAK" :
+check button "Reading pulse" is style=strip focus=no opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "WEEK" is shown
+check not text "45 min" is shown
+
+walk stats-corrupt-screen fs=fixtures/corrupt-sessions expect="Reading history unavailable" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "Reading history unavailable" is shown
+check text "Could not read the reading history." is shown
+check not "No reading sessions yet" is shown
+check text "The Glass Tide" is shown
+check image "Cover" is state=placeholder
+
+walk stats-no-book fs=fixtures/no-book expect="Reading stats" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "Reading stats" above "This week"
+check text "Reading stats" is shown
+check text "Current streak" is shown
+check not image "Cover" is shown
+check not text "Now reading" is shown
+
+walk stats-no-strip-fallback fs=fixtures/saved-minimal expect="Reading stats" : @"Reading Stats"
+check text "Current streak" is shown
+check text "About 2 books" is shown
+check text "The Glass Tide" is shown
+
+walk stats-long-log fs=fixtures/long-log expect="Reading stats" : @"Reading Stats"
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+check text "Current streak" is shown
+check text "30 days" is shown
+check text "Best: 30 days" is shown
+check not text "0 books" is shown
+check text "Books' worth" is shown
+check text "0.0" is shown
+
+# ================================================= Boxed shelf rows / progress ==
+
+# Reserve rows = max actual rows across Added/Recent/Pinned (3/2/1/0).
+walk shelves-two fs=fixtures/shelves-2 expect="The Glass Tide" :
+check tabs "Recently Added" is focus=none
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1" badge=""
+check row "Tidewright" is subtitle="Mira Vell · Tidefall · Book 3" badge=""
+check not row "Lantern Coast Stories" is shown
+check not text "Shortcuts" is shown
+
+walk shelves-two-recent fs=fixtures/shelves-2 expect="The Glass Tide" : @Recent
+check tabs "Recent" is shown
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check not row "Lantern Coast Stories" is shown
+check text "37%" is shown
+check text "10%" is shown
+
+walk shelves-two-pinned fs=fixtures/shelves-2 expect="The Glass Tide" : @Pinned
+check tabs "Pinned" is shown
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+check not row "Lantern Coast Stories" is shown
+
+walk shelves-one fs=fixtures/shelves-1 expect="The Glass Tide" :
+check tabs "Recently Added" is focus=none
+check row "Glasshouse Morning" is subtitle="Mira Vell · Glasshouse · Book 1" badge=""
+check not row "Tidewright" is shown
+check not row "Lantern Coast Stories" is shown
+
+walk shelves-one-recent fs=fixtures/shelves-1 expect="The Glass Tide" : @Recent
+check row "The Glass Tide" is subtitle="Rowan Hale · Tidefall · Book 1" badge="37%"
+check not row "Night Orchard" is shown
+check text "37%" is shown
+
+walk shelves-none fs=fixtures/shelves-0 expect="No recently added books" :
+check tabs "Recently Added" is focus=none
+check text "No recently added books" is shown
+check not text "Shortcuts" is shown
+check button "Library" is shown
+check button "Settings" is shown
+
+walk long-titles-added fs=fixtures/long-titles expect="The Glass Tide" :
+check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is subtitle="Rowan Hale · Tidefall · Book 1" badge=""
+check row "Night Orchard and the Unreasonably Long Book Title That Must Ellipsize" is subtitle="Nell Okoro" badge=""
+check row "Lantern Coast Stories: An Extremely Long Title Spanning Far Beyond the Shelf Width" is subtitle="Rowan Hale · Harbor Lights · Book 2" badge=""
+
+walk long-titles-recent fs=fixtures/long-titles expect="The Glass Tide" : @Recent
+check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is badge="37%"
+check row "Night Orchard and the Unreasonably Long Book Title That Must Ellipsize" is badge="10%"
+check row "Lantern Coast Stories: An Extremely Long Title Spanning Far Beyond the Shelf Width" is badge="Read"
+check text "37%" is shown
+check text "10%" is shown
+check text "Read" is shown
+
+walk long-titles-pinned-selected board=buttons fs=fixtures/long-titles expect="Pinned" : n n n n n n c n
+check row "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room" is selected=yes badge="37%"
+check text "37%" is shown
+
+# ============================================================ Launch walks ==
+
+walk launch-hero fs=fixtures/full : @"The Glass Tide"
+walk launch-row fs=fixtures/full : @"Glasshouse Morning"
+walk launch-library fs=fixtures/full : @Library
+walk launch-sketchpad fs=fixtures/full : @Sketchpad
+walk launch-settings fs=fixtures/full : @Settings
+walk launch-transfer fs=fixtures/full : @"File Transfer"
+walk launch-explorer fs=fixtures/full : @"File Explorer"
+walk launch-plugins fs=fixtures/full : @Plugins
+
+walk keys-open-library board=buttons fs=fixtures/full : n n n n n n n n n n c
+walk keys-open-customize board=buttons fs=fixtures/full : n c
+walk keys-open-stats board=buttons fs=fixtures/full : n n n c
+check bar "Reading stats" is pushed=yes
+check button "Reading stats" is role=back
+check text "16:00" is font=small ink_height=12
+check text "16:00" above text "Reading stats"
+
+walk keys-open-stats-back board=buttons fs=fixtures/full expect="The Glass Tide" : n n n c b
+check not text "Shortcuts" is shown
+
+walk home-strip-focus board=buttons fs=fixtures/full expect="The Glass Tide" : n n n
+check button "Reading pulse" is style=strip focus=yes opens="Reading Stats"
+check text "STREAK" is shown
+check text "TODAY" is shown
+check text "4" is shown
+
+walk home-tab-focus board=buttons fs=fixtures/full expect="The Glass Tide" : n n n n
+check tabs "Recently Added" is focus=added
+check button "Reading pulse" is style=strip focus=no
+check text "TODAY" is shown
+
+walk home-tab-focus-inactive board=buttons fs=fixtures/full expect="The Glass Tide" : n n n n n
+check tabs "Recently Added" is focus=recent
+check button "Reading pulse" is style=strip focus=no
+check text "TODAY" is shown
+
+walk home-settings-focus board=buttons fs=fixtures/full expect="The Glass Tide" : n n n n n n n n n n n
+check button "Settings" is style=tile focus=yes
+check icon "Settings" is state=glyph
+
+walk keys-customize-modules-toggle board=buttons fs=fixtures/full expect="2 of 3 optional shown" : n c n n n n c
+check checkbox "Current book" is state=unchecked
+check text "2 of 3 optional shown" is shown
+
+walk keys-customize-entries board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n c n c
+check tabs "Shortcuts" is shown
+check checkbox "Library" is state=unchecked focus=yes
+check text "5 of 6 optional shown" is shown
+check text "Up to 8 shortcuts" is shown
+
+walk keys-customize-done board=buttons fs=fixtures/full expect="The Glass Tide" : n c n n n n n n n n c
+check button "Customize" is shown
+check not text "Shortcuts" is shown
+
+walk touch-recent-then-pinned board=touch fs=fixtures/full expect="Pinned" : @Recent @Pinned
+check tabs "Pinned" is shown
+
+walk touch-module-toggle board=touch fs=fixtures/full expect="1 of 3 optional shown" : @Customize @"Current book" @"Reading stats strip"
+check checkbox "Current book" is state=unchecked
+check checkbox "Reading stats strip" is state=unchecked
+check text "1 of 3 optional shown" is shown
+check button "Preview" is shown
+
+
+# ====================================================== New edge fixtures ==
+
+walk read-current fs=fixtures/read-current expect="The Glass Tide" :
+check text "Read" is shown
+check progress "Reading progress" is value="Read"
+
+walk read-current-recent fs=fixtures/read-current expect="The Glass Tide" : @Recent
+check row "The Glass Tide" is badge="Read"
+check row "Night Orchard" is badge="10%"
+check row "Lantern Coast Stories" is badge="Read"
+
+walk empty-library fs=fixtures/empty-library expect="The Glass Tide" :
+check not "Library data unavailable" is shown
+check button "Library" is shown
+check not "Tidefall" is shown
+check text "No recently added books" is shown
+
+walk empty-library-recent fs=fixtures/empty-library expect="The Glass Tide" : @Recent
+check row "The Glass Tide" is subtitle="Rowan Hale" badge="37%"
+check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
+
+walk empty-library-pinned fs=fixtures/empty-library expect="No pinned books" : @Pinned
+check text "No pinned books" is shown
+check not "Library data unavailable" is shown
+
+walk customization-saved-fewer-modules fs=fixtures/saved-fewer expect="Home preview" : @Customize @Preview
+check text "Sketchpad" is state="hidden shortcut"
+check text "Sudoku" is state="hidden shortcut"
+check not text "Shortcuts" is shown
+
+walk key-entries-move board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n c n n n c
+check row "Settings" above checkbox "Library"
+check checkbox "Library" is state=checked
+check button "Move Library down" is focus=yes
+
+walk touch-entries-move board=touch fs=fixtures/full expect="Shortcuts" : @Customize t360,122 @"Move Library down"
+check row "Settings" above checkbox "Library"
+check checkbox "Library" is state=checked
+
+walk touch-entries-toggle board=touch fs=fixtures/full expect="Shortcuts" : @Customize t360,122 @Sudoku
+check checkbox "Sudoku" is state=unchecked focus=yes
+check text "5 of 6 optional shown" is shown
+
+walk stats-key-back board=buttons fs=fixtures/full expect="The Glass Tide" : @"Reading Stats" b
+check not text "Shortcuts" is shown
+
+walk launch-row-recent fs=fixtures/full : @Recent @"Night Orchard"
+walk launch-row-pinned fs=fixtures/full : @Pinned @"Lantern Coast Stories"
+
+walk home-back-root fs=fixtures/full expect="The Glass Tide" : b
+check not text "Shortcuts" is shown

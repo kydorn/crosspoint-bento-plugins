@@ -1,0 +1,15 @@
+text 20,158 128x18 | 2 of 3 optional shown
+text 364,401 84x18 | Always shown
+text 74,318 159x34 | Built-in library
+text 74,186 152x34 | Current book
+text 84,32 119x34 | Customize
+text 396,49 32x18 | Done
+text 106,113 52x18 | Modules
+text 84,66 125x18 | Modules & shortcuts
+text 74,220 160x18 | Now reading tile and cover
+text 216,467 47x18 | Preview
+text 74,252 212x34 | Reading stats strip
+text 74,352 211x18 | Recently Added, Recent and Pinned
+text 319,113 58x18 | Shortcuts
+text 74,393 110x34 | Shortcuts
+text 74,286 164x18 | Streak, today and this week

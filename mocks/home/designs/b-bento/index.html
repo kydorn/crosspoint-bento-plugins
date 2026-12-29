@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bento Home — Home Mock (480x800)</title>
+  <link rel="stylesheet" href="../../mocker/mocker.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-design="b-bento">
+  <div class="preview-shell">
+    <header class="preview-header">
+      <div>
+        <div class="preview-title">Bento Home · Home replacement</div>
+        <div class="preview-sub">480×800 e-ink screen · modular bento dashboard · fabricated content · every control inside the device is clickable</div>
+      </div>
+    </header>
+    <nav class="preview-tabs" data-preview-tabs aria-label="Mock screens"></nav>
+    <div class="preview-hint">Use these tabs, ←/→ keys, or tap controls inside the device. Deep link: <code>index.html?screen=gear-entries</code></div>
+    <div class="device-stage">
+      <div class="device-fit">
+        <div class="device-bezel">
+          <div class="device-viewport">
+            <div class="device-screen" id="screen-root">
+
+              <!-- HOME (root screen; variant screens reuse it with preset state) -->
+              <section class="screen bento-screen" data-screen="home" data-label="Home"
+                data-description="Bento dashboard: black Now Reading tile with the shared cover, streak/stats pair, built-in Library shelves (Recently Added) and one agnostic launcher of 8 entry points">
+                <div class="statusbar" data-status></div>
+                <header class="app-header">
+                  <div class="header-title">
+                    <h1>Good morning</h1>
+                    <div class="eyebrow"><span data-fixture="device.date"></span> · One launcher</div>
+                  </div>
+                  <button type="button" class="icon-btn customize-btn" data-action="toggle-gear"
+                    aria-label="Customize home modules and entry points" aria-expanded="false" title="Customize home">
+                    <span data-icon="sliders"></span>
+                  </button>
+                </header>
+
+                <div class="bento-board">
+
+                  <!-- 01 · Current book -->
+                  <div class="bento-module" data-module-block="book">
+                    <article class="bento-tile book-tile" aria-label="Current book">
+                      <span class="book-cover book-cover--invert book-tile__cover" data-cover="the-glass-tide" style="--cover-w:88px"></span>
+                      <div class="book-tile__body">
+                        <div class="book-tile__top">
+                          <span class="tag tag--invert">Now reading</span>
+                          <span class="book-tile__pct"><span data-fixture="currentBook.progress"></span><span class="pct-sign">%</span></span>
+                        </div>
+                        <h2 class="book-tile__title" data-fixture="currentBook.title"></h2>
+                        <div class="book-tile__meta">
+                          <span data-fixture="currentBook.author"></span>
+                          <span class="meta-dot">·</span>
+                          <span data-fixture="currentBook.series"></span>
+                        </div>
+                        <div class="progress" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37">
+                          <div class="progress-fill" style="--value:37%"></div>
+                        </div>
+                        <div class="book-tile__foot">
+                          <span data-fixture="currentBook.chapter"></span>
+                          <span data-fixture="currentBook.remaining"></span>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+
+                  <!-- 02 · Reading pulse -->
+                  <div class="bento-module bento-stats" data-module-block="stats-strip">
+                    <button type="button" class="bento-tile stat-streak" data-goto="stats"
+                      aria-label="12 day reading streak. Open reading stats">
+                      <span class="stat-streak__num" data-fixture="stats.streakDays"></span>
+                      <span class="stat-streak__label">Day streak</span>
+                    </button>
+                    <button type="button" class="bento-tile stat-pulse" data-goto="stats"
+                      aria-label="45 minutes today, 318 minutes this week. Open reading stats">
+                      <span class="pulse-icon" data-icon="flame"></span>
+                      <span class="pulse-text">
+                        <span class="pulse-main"><span class="pulse-num" data-fixture="stats.minutesToday"></span> min today</span>
+                        <span class="pulse-sub"><span data-fixture="stats.minutesWeek"></span> min this week</span>
+                      </span>
+                      <span class="pulse-arrow" data-icon="chevron-right"></span>
+                    </button>
+                  </div>
+
+                  <!-- 03 · Built-in library shelves (home owns the library; rows come from the Library plugin's catalogue data) -->
+                  <div class="bento-module bento-library" data-module-block="library">
+                    <div class="tabs bento-tabs" role="tablist" aria-label="Library shelves">
+                      <button type="button" class="tab is-active" role="tab" aria-pressed="true"
+                        data-action="set-lib-tab" data-tab="added">Recently Added</button>
+                      <button type="button" class="tab" role="tab" aria-pressed="false"
+                        data-action="set-lib-tab" data-tab="recent">Recent</button>
+                      <button type="button" class="tab" role="tab" aria-pressed="false"
+                        data-action="set-lib-tab" data-tab="pinned">Pinned</button>
+                    </div>
+                    <div class="list bento-list" data-lib-panel="added" data-select-group="added" aria-label="Recently added books"></div>
+                    <div class="list bento-list" data-lib-panel="recent" data-select-group="recent" aria-label="Recent books" hidden></div>
+                    <div class="list bento-list" data-lib-panel="pinned" data-select-group="pinned" aria-label="Pinned books" hidden></div>
+                  </div>
+
+                  <!-- 04 · One agnostic launcher: every entry point has the same tile shape (own icon + label) -->
+                  <div class="bento-module bento-entries" data-module-block="entries">
+                    <div class="deck-head">
+                      <span class="eyebrow">Entry points</span>
+                      <span class="deck-note" data-entry-count>8 shortcuts</span>
+                    </div>
+                    <div class="entry-deck" data-select-group="entries" aria-label="Entry points"></div>
+                  </div>
+
+                </div>
+
+                <!-- Customize sheet (opened by the sliders button): Modules / Entry points tabs; layout preview on Modules, reorderable list on Entry points -->
+                <div class="overlay gear-overlay" data-gear-panel role="dialog" aria-label="Customize home">
+                  <div class="statusbar" data-status></div>
+                  <header class="app-header">
+                    <div class="header-title">
+                      <h1>Customize</h1>
+                      <div class="eyebrow">Modules &amp; entry points</div>
+                    </div>
+                    <button type="button" class="btn btn--primary" data-action="close-gear">Done</button>
+                  </header>
+
+                  <div class="tabs gear-tabs" role="tablist" aria-label="Customize sections">
+                    <button type="button" class="tab is-active" role="tab" aria-pressed="true"
+                      data-action="set-gear-tab" data-gear-tab="modules">
+                      <span data-icon="sliders"></span>Modules
+                    </button>
+                    <button type="button" class="tab" role="tab" aria-pressed="false"
+                      data-action="set-gear-tab" data-gear-tab="entries">
+                      <span data-icon="grid"></span>Entry points
+                    </button>
+                  </div>
+
+                  <div class="gear-section" data-gear-section="modules">
+                    <div class="gear-head">
+                      <span class="eyebrow">Home modules</span>
+                      <span class="gear-note" data-module-count>3 of 3 optional shown · 1 always shown</span>
+                    </div>
+                    <div class="toggle-list" id="module-list"></div>
+                  </div>
+
+                  <div class="gear-section" data-gear-section="entries" hidden>
+                    <div class="gear-head">
+                      <span class="eyebrow">Entry points</span>
+                      <span class="gear-note" data-entry-toggle-count>4 of 4 optional shown · 4 always shown</span>
+                    </div>
+                    <p class="entries-hint">Arrows reorder. Optional rows can be hidden.</p>
+                    <div class="entry-rows" id="entry-row-list"></div>
+                  </div>
+
+                  <section class="layout-preview" aria-label="Home layout preview">
+                    <div class="lp-head">
+                      <span class="eyebrow">Home layout</span>
+                      <span class="lp-badge" data-preview-count>8 shortcuts</span>
+                    </div>
+                    <div class="lp-grid">
+                      <div class="lp-slot lp-slot--book" data-preview-module="book" data-off-label="Current book hidden">
+                        <span class="book-cover book-cover--invert lp-cover" data-cover="the-glass-tide" style="--cover-w:64px"></span>
+                        <span class="lp-tag">Now reading</span>
+                        <span class="lp-name">The Glass Tide</span>
+                        <span class="lp-pct">37%</span>
+                      </div>
+                      <div class="lp-slot lp-slot--stats" data-preview-module="stats-strip" data-off-label="Reading stats hidden">
+                        <span class="lp-mini lp-mini--solid"><b>12</b> streak</span>
+                        <span class="lp-mini"><b>45</b> min today</span>
+                      </div>
+                      <div class="lp-slot lp-slot--lib" data-preview-module="library" data-off-label="Built-in library hidden">
+                        <span class="lp-name">Library</span>
+                        <span class="lp-note">3 shelves</span>
+                      </div>
+                      <div class="lp-slot lp-slot--entries" data-preview-module="entries" data-off-label="Entry points hidden">
+                        <div class="lp-entries" data-preview-entries></div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </section>
+
+              <!-- VARIANT SCREENS: reuse Home with preset state -->
+              <section class="screen" data-screen="recent" data-label="Library: Recent" data-base="home"
+                data-lib-tab="recent" data-description="Built-in Library shelves switched to Recent (content filter inside the library module)"></section>
+              <section class="screen" data-screen="pinned" data-label="Library: Pinned" data-base="home"
+                data-lib-tab="pinned" data-description="Pinned shelf with The Glass Tide selected as a solid-black row"></section>
+              <section class="screen" data-screen="gear" data-label="Customize: Modules" data-base="home"
+                data-gear-open data-description="Customize sheet, Modules tab: three optional module toggles, the always-shown Entry points row with a lock and no toggle, and the live home-layout preview"></section>
+              <section class="screen" data-screen="gear-entries" data-label="Customize: Entries" data-base="home"
+                data-gear-open data-gear-tab="entries" data-entries-off="sketchpad,sudoku"
+                data-description="Customize sheet, Entry points tab: four fixed rows show a lock and Always shown with reorder arrows only, four optional rows add a 56 px visibility checkbox; Sketchpad and Sudoku are hidden"></section>
+              <section class="screen" data-screen="reordered" data-label="Home: Reordered" data-base="home"
+                data-entry-order="reading-stats,library,settings,file-transfer,file-explorer,plugins,sketchpad,sudoku"
+                data-description="Reorder in action: Reading Stats moved to the first slot of the launcher from Customize, with the new order kept on Home"></section>
+              <section class="screen" data-screen="fewer-entries" data-label="Launcher: Six Entries" data-base="home"
+                data-entries-off="sketchpad,sudoku"
+                data-description="Entry-point visibility in action: optional Sketchpad and Sudoku are hidden while the four fixed entries stay; 6 shortcuts remain"></section>
+              <section class="screen" data-screen="minimal" data-label="Focus Layout" data-base="home"
+                data-modules-off="stats-strip,library"
+                data-description="Module visibility in action: optional stats pair and built-in Library shelves hidden; Now Reading and the always-shown Entry points launcher stay, so mandatory entries remain reachable"></section>
+
+              <!-- STATS PAGE (pushed from Home: top-left back arrow returns to Home; no tab bar) -->
+              <section class="screen stats-screen" data-screen="stats" data-label="Reading Stats"
+                data-description="Bento stats page: streak and books-finished tiles, today/week/daily-average boxes, tall weekly bars and a current-book strip with the shared cover, progress bar and remaining time">
+                <div class="statusbar" data-status></div>
+                <header class="app-header">
+                  <button type="button" class="icon-btn" data-goto="home" aria-label="Back to Home">
+                    <span data-icon="arrow-left"></span>
+                  </button>
+                  <div class="header-title grow">
+                    <h1>Reading stats</h1>
+                    <div class="eyebrow">This week · <span data-fixture="device.date"></span></div>
+                  </div>
+                  <span class="tag tag--solid">On track</span>
+                </header>
+
+                <div class="bento-board stats-board">
+                  <div class="stats-row stats-row--top">
+                    <article class="bento-tile streak-tile" aria-label="Current reading streak">
+                      <div class="tile-top">
+                        <span class="tag tag--invert">Current streak</span>
+                        <span class="tile-icon" data-icon="flame"></span>
+                      </div>
+                      <div class="stat-big">
+                        <span class="stat-big__num" data-fixture="stats.streakDays"></span>
+                        <span class="stat-big__unit">days</span>
+                      </div>
+                      <div class="tile-foot">Best streak: 21 days</div>
+                    </article>
+                    <article class="bento-tile finished-tile" aria-label="Books finished">
+                      <div class="tile-top">
+                        <span class="tag">Books finished</span>
+                        <span class="tile-icon" data-icon="book"></span>
+                      </div>
+                      <div class="stat-big">
+                        <span class="stat-big__num" data-fixture="stats.booksFinished"></span>
+                        <span class="stat-big__unit">books</span>
+                      </div>
+                      <div class="tile-foot">Goal 12 · 3 to go</div>
+                    </article>
+                  </div>
+
+                  <div class="stats-row stats-row--mid">
+                    <article class="bento-tile stat-box">
+                      <span class="stat-box__label">Min today</span>
+                      <span class="stat-box__num" data-fixture="stats.minutesToday"></span>
+                      <span class="stat-box__foot"><span data-fixture="stats.pagesToday"></span> pages read</span>
+                    </article>
+                    <article class="bento-tile stat-box">
+                      <span class="stat-box__label">Min this week</span>
+                      <span class="stat-box__num" data-fixture="stats.minutesWeek"></span>
+                      <span class="stat-box__foot">5h 18m total</span>
+                    </article>
+                    <article class="bento-tile stat-box">
+                      <span class="stat-box__label">Daily avg</span>
+                      <span class="stat-box__num">45</span>
+                      <span class="stat-box__foot">min per day</span>
+                    </article>
+                  </div>
+
+                  <article class="bento-tile chart-tile" aria-label="Minutes per day this week">
+                    <div class="chart-head">
+                      <span class="eyebrow">Minutes per day</span>
+                      <span class="chart-total">Week total · 5h 18m</span>
+                    </div>
+                    <div class="bars" id="weekly-bars"></div>
+                  </article>
+
+                  <div class="bento-tile current-strip" aria-label="Current book progress">
+                    <span class="book-cover current-strip__cover" data-cover="the-glass-tide" style="--cover-w:64px"></span>
+                    <div class="current-strip__main">
+                      <div class="current-strip__top">
+                        <span class="eyebrow">Now reading</span>
+                        <span class="current-strip__pct"><span data-fixture="currentBook.progress"></span><span class="pct-sign">%</span></span>
+                      </div>
+                      <div class="current-strip__title" data-fixture="currentBook.title"></div>
+                      <div class="current-strip__sub"><span data-fixture="currentBook.author"></span> · <span data-fixture="currentBook.series"></span></div>
+                      <div class="progress" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37">
+                        <div class="progress-fill" style="--value:37%"></div>
+                      </div>
+                      <div class="current-strip__foot">
+                        <span data-fixture="currentBook.chapter"></span>
+                        <span data-fixture="currentBook.remaining"></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../mocker/fixtures.js"></script>
+  <script src="bento.js"></script>
+  <script src="../../mocker/mocker.js"></script>
+</body>
+</html>

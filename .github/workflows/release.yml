@@ -1,13 +1,16 @@
-# A tag v<version> (app.json's version): the app's checks and screen tests
-# with the dessen-test action, then a GitHub release with the card folder
-# (<app>-<tag>.zip, to unzip into /plugins/ on a reader's card). Its notes
-# are CHANGELOG.md's section for the tag, else the changes since the last tag
+# A release tag (<app>-v<version>, or legacy v<version> when exactly one app's
+# app.json matches): that app's checks and screen tests with the dessen-test
+# action, then a GitHub release with the card folder (<app>-<tag>.zip, to
+# unzip into /plugins/ on a reader's card). Its notes are CHANGELOG.md's
+# section for the app version, else the changes since the last tag
 # (`dsn changelog --release-notes`).
 name: release
 
 on:
   push:
-    tags: ["v*"]
+    tags:
+      - "v*"
+      - "*-v*"
 
 permissions:
   contents: write
@@ -20,19 +23,52 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the tags and history dsn changelog reads
-      - name: The tag is the app's version
+      - name: Find the app and version for this tag
+        id: app
         run: |
-          version=$(jq -r .version library/app.json)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, app.json $version" >&2; exit 1; }
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          case "$tag" in
+            *-v*)
+              app="${tag%-v*}"
+              version="${tag##*-v}"
+              [ -f "$app/app.json" ] || { echo "no app folder '$app' for tag $tag" >&2; exit 1; }
+              ;;
+            v*)
+              version="${tag#v}"
+              matches=()
+              for dir in */; do
+                dir="${dir%/}"
+                [ -f "$dir/app.json" ] || continue
+                if [ "$(jq -r .version "$dir/app.json")" = "$version" ]; then
+                  matches+=("$dir")
+                fi
+              done
+              [ "${#matches[@]}" -eq 1 ] || {
+                echo "tag $tag matches ${#matches[@]} apps; use <app>-v<version> when more than one" >&2
+                exit 1
+              }
+              app="${matches[0]}"
+              ;;
+            *)
+              echo "unsupported tag $tag" >&2
+              exit 1
+              ;;
+          esac
+          actual=$(jq -r .version "$app/app.json")
+          [ "$actual" = "$version" ] || { echo "tag $tag expects $app version $version, app.json has $actual" >&2; exit 1; }
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
         with:
-          app: library
+          app: ${{ steps.app.outputs.app }}
       - name: The card folder
         run: |
-          app=$(ls library/build/plugin)
-          (cd library/build/plugin && zip -qr "$GITHUB_WORKSPACE/$app-$GITHUB_REF_NAME.zip" "$app")
+          set -euo pipefail
+          app=$(ls "${{ steps.app.outputs.app }}/build/plugin")
+          (cd "${{ steps.app.outputs.app }}/build/plugin" && zip -qr "$GITHUB_WORKSPACE/$app-$GITHUB_REF_NAME.zip" "$app")
           echo "APP_ZIP=$app-$GITHUB_REF_NAME.zip" >> "$GITHUB_ENV"
-      - run: dsn changelog --app library --to "$GITHUB_REF_NAME" --release-notes > "$RUNNER_TEMP/notes.md"
+      - run: dsn changelog --app "${{ steps.app.outputs.app }}" --to "$GITHUB_REF_NAME" --title "${{ steps.app.outputs.version }}" --release-notes > "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }} # to read who wrote the commits
       - run: gh release create "$GITHUB_REF_NAME" "$APP_ZIP" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
