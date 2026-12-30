@@ -29,6 +29,16 @@ and no device calls.
 - `json`: bounded slice scanner/string-array decoder (`parse_object`, `Field`)
   and `json::stream` ranged-read streaming parser (256-byte chunks over
   `ReadAt`, 128 KB cap, used by the Firmware Downloader).
+- `gzip`: forward-only streaming gzip reader (`GzipReader`, `ChunkSource`,
+  `is_gzip_magic`, `GzipError`) that parses the RFC 1952 single-member header
+  (magic, CM=8, reserved/bad flags rejected, FEXTRA/FNAME/FCOMMENT/FHCRC
+  consumed) and streams raw DEFLATE on demand through a boxed `miniz_oxide`
+  `InflateState` with a 4 KiB compressed input buffer, without buffering the
+  whole output; the 8-byte CRC32/ISIZE trailer is required and skipped, not
+  validated. Available for apps that fetch compressed data; on-VM inflate is
+  slow (Daily Grind 4.19 MB feed needed ~115 s vs ~20 s raw), so the Web
+  Novel Updater uses Pawchive's small HTML listing and detail endpoints
+  instead of requesting gzip.
 - `hash` / `fmt`: FNV-1a 64-bit hashing helpers and `push_u32` decimal
   formatting without `format!`.
 
@@ -38,14 +48,17 @@ back, Library rebuilds its own cache).
 
 ## Tests and fixtures
 
-`cargo test` runs 28 unit tests plus `tests/library_guard.rs` (3 guard tests)
+`cargo test` runs 34 unit tests plus `tests/library_guard.rs` (3 guard tests)
 over copied fabricated CAT3/reading-log fixture bytes in `tests/fixtures/` (no
 repo-root or `../library` paths). The cache-lifecycle (v2 roundtrip, v1 rejection, append/repair),
 all-time totals across old-ring sessions, and packed reading-days ring tests
-live in `reading.rs`. Regenerate the guard fixtures
-with `python3 bento-home/tools/gen_fixtures.py` from the repo root (or
-`python3 tools/gen_fixtures.py` from `bento-home/`); the Reading Stats plugin
-regenerates its own log/cache fixtures with
+live in `reading.rs`. The gzip tests in `gzip.rs` use `tests/fixtures/gzip/`
+(`plain.json`, `plain.json.gz`, and `fields.json.gz` with FEXTRA/FNAME/
+FCOMMENT/FHCRC); regenerate them with
+`python3 tests/fixtures/gzip/gen.py` from this crate folder. Regenerate the
+guard fixtures with `python3 bento-home/tools/gen_fixtures.py` from the repo
+root (or `python3 tools/gen_fixtures.py` from `bento-home/`); the Reading
+Stats plugin regenerates its own log/cache fixtures with
 `python3 reading-stats/tools/gen_fixtures.py`.
 
 ## Build, test and lint

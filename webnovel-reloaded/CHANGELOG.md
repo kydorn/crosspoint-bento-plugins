@@ -1,0 +1,62 @@
+# Changelog
+
+## 0.1.3
+
+- Renamed the plugin to Web Novel Reloaded (`webnovel-reloaded`); the shared
+  metadata folder stays `/.webnovels/`.
+- Moved the browser plugin source (`plugin.js`), JS helper tests and browser
+  docs into this mono-repo app folder; `stage-card.sh` now stages the complete
+  two-surface card folder (merged manifest, `plugin.js`, `device.json`, README).
+- Preserves the browser plugin's series overrides (`customSeries` /
+  `customSeriesNumber` in `library.json`) and writes them into rebuilt EPUBs
+  as `calibre:series` / `calibre:series_index` OPF metadata plus
+  `series`/`seriesNumber` in `META-INF/royalroad.json`. Books with no library
+  override keep the old EPUB's series fields. 39 host unit tests.
+
+## 0.1.2
+
+- Pawchive discovery now reads the creator/search HTML listing (~64 KB, 50
+  post cards with id/title/date) instead of the 4.19 MB API page that embeds
+  every chapter's HTML, and fetches the per-post API detail only for new
+  chapters an update needs (~16-80 KB each). Check makes no detail requests;
+  Daily Grind check/update no longer downloads or parses the 4.19 MB page.
+- Progress is a full-screen modal (grey scrim + centered rounded white card)
+  with operation, book title/index, stage, percent and progress bar, driven
+  by tick-based job steps; unchanged checks/updates skip rewriting
+  `library.json`.
+- Startup now paints a `Loading library…` screen immediately and loads the
+  library/restore work after it; card covers are cached in the app folder
+  keyed by book path/size/height. Temp files are cleaned before each job
+  instead of on startup. New book-and-download-arrow app icon.
+- 39 host unit tests, 13 screen walks.
+
+## 0.1.1
+
+- RoundedRaff UI matching the other dessen apps: shared status strip with
+  clock/battery, back/title/rule header on every screen (root Back exits,
+  Book Back returns to the library), prominent/outlined RoundedRaff buttons,
+  and book cards with EPUB covers and wrapped titles/subtitles/meta.
+- Fixed Pawchive updates apparently hanging in "Reading Pawchive posts":
+  the large feed page no longer decodes content/excerpt HTML for posts that
+  are not new chapters, and duplicate User-Agent headers no longer confuse
+  Cloudflare. Added per-page and per-chapter progress messages.
+- Fixed the out-of-memory crash on 4 MB+ Pawchive feed pages (e.g. The Daily
+  Grind): the saved feed is streamed from the card through the parser's
+  32 KiB window instead of being read whole into a Vec. Also stopped the
+  partial-feed online count from double-counting chapters already seen by a
+  Check.
+- Kept custom titles/covers and progress remapping; pending restore notice
+  is shown in the Book screen with a shorter footer message.
+- 37 host unit tests, 13 screen walks.
+
+## 0.1.0
+
+- Native on-device check/update app for books managed by the CrossPoint Web
+  Novels browser plugin (`/.webnovels/library.json`).
+- Supports Royal Road, Scribble Hub, AO3 and Pawchive library entries.
+- Preserves custom display titles and covers, and remaps reading progress and
+  clippings across EPUB updates on stock develop firmware (direct cache write
+  or `reader.open` sidecar/event fallback).
+- Rebuilds EPUBs in the plugin's `META-INF/royalroad.json` layout, raw-copying
+  old chapters/images/cover and adding new chapters.
+- Screen tests (30 walks, 480x800 + 800x480 goldens) and 35 host unit tests.

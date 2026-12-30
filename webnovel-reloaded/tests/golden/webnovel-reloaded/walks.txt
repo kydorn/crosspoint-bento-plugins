@@ -1,0 +1,13 @@
+root-empty root-empty waiting
+root root waiting
+book book waiting
+check-all check-all waiting
+update-all update-all waiting
+check-book check-book waiting
+update-book update-book waiting
+multi-check-all multi-check-all waiting
+multi-update-all multi-update-all waiting
+pending-restore pending-restore waiting
+back-arrow-exits root [exit 0]
+keys-open-book book waiting
+card-focused card-focused waiting

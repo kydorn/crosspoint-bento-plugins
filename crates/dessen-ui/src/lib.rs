@@ -13,6 +13,7 @@ extern crate alloc;
 pub mod geometry;
 pub mod glyph;
 pub mod header;
+pub mod progress;
 pub mod status;
 pub mod status_font;
 pub mod tabs;

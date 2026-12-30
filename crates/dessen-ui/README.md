@@ -16,6 +16,11 @@ no device calls, solid ink/paper only (never grey/dither).
   3-stroke back arrow in a 56 px `Trigger::Back` target, bold title, 1 px rule,
   trailing-control reservation (`header_layout_with_trailing`) and
   `draw_header` inspect descriptions.
+- `progress`: generic presentation-only `ProgressModal` (`Node`/`View` over
+  any message type) with `ProgressModalData` (operation, optional
+  `ProgressStep`, title, stage, percent): full-screen scrim, centred rounded
+  white card, eyebrow with optional step counter, two-line wrapped title,
+  stage/percent row, outlined progress bar and inspect `progress` description.
 - `status` / `status_font`: native CrossPoint-matched top status strip
   (panel top 10, height 20, 22 px inset): 24-hour clock, battery percent +
   16×12 glyph with 2×6 nub, floored fill and charging bolt; unknown battery
@@ -26,7 +31,8 @@ no device calls, solid ink/paper only (never grey/dither).
   active solid black inner pill with white text, optional active
   `TabDirection` ascending/descending triangle, solid ink/paper focus rings.
 - `text`: `Clock`, date/greeting labels, `Buf`, duration/count/progress
-  wording and `push_u32` (re-exported from `dessen-data`).
+  wording, `progress_fill`, the shared two-line `wrap_two_lines`/`TwoLines`
+  title wrap with ellipsis, and `push_u32` (re-exported from `dessen-data`).
 
 Attribution: sources are Bento Home/CrossPoint/XPUI shared primitives; each
 module preserves its CrossPoint/XPUI attribution comments. No plugin icons
@@ -43,7 +49,7 @@ This crate is standalone: it has its own `Cargo.toml`, committed `Cargo.lock`,
 Its config/toolchain apply only when Cargo runs with this folder as cwd; do not
 run `--manifest-path crates/dessen-ui/Cargo.toml` from a plugin folder or the
 repo root (Cargo reads `.cargo/config.toml` from cwd and would inherit the
-plugin's riscv target/flags). Run from this folder (17 host unit tests):
+plugin's riscv target/flags). Run from this folder (18 host unit tests):
 
 ```sh
 cargo fmt --check

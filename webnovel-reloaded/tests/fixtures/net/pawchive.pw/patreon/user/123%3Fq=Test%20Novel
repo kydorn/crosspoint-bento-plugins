@@ -1,0 +1,22 @@
+<!doctype html><html><body><div class="card-list">
+<div class="card-list__items">
+<article class="post-card post-card--preview" data-id="3" data-service="patreon" data-user="123">
+<a href="/patreon/user/123/post/3">
+<header class="post-card__header">Test Novel — Chapter 3</header>
+<footer class="post-card__footer"><time class="timestamp" datetime="2026-01-03 00:00:00">2026-01-03 00:00</time></footer>
+</a>
+</article>
+<article class="post-card post-card--preview" data-id="2" data-service="patreon" data-user="123">
+<a href="/patreon/user/123/post/2">
+<header class="post-card__header">Test Novel — Chapter 2</header>
+<footer class="post-card__footer"><time class="timestamp" datetime="2026-01-02 00:00:00">2026-01-02 00:00</time></footer>
+</a>
+</article>
+<article class="post-card post-card--preview" data-id="1" data-service="patreon" data-user="123">
+<a href="/patreon/user/123/post/1">
+<header class="post-card__header">Test Novel — Chapter 1</header>
+<footer class="post-card__footer"><time class="timestamp" datetime="2026-01-01 00:00:00">2026-01-01 00:00</time></footer>
+</a>
+</article>
+</div>
+</div></body></html>
