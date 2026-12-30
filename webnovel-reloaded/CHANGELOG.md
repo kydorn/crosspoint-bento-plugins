@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5
+
+- **Cached Update all:** `UpdateTask` now uses the saved `ids`/`chNums`/
+  `hasMeta` chapter list from `/.webnovels/library.json` for the up-to-date
+  check instead of unconditionally opening the EPUB in its Open stage. The
+  EPUB is opened only when missing chapters actually need downloading and
+  rebuilding. Progress shows "Using library cache" for cached books (also in
+  Check), and a regression fixture with no EPUB file proves an up-to-date
+  Update all succeeds from cache.
+
 ## 0.1.4
 
 - **Library skeleton on startup:** the loading screen now mirrors the real

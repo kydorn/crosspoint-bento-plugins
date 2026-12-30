@@ -44,6 +44,11 @@ check row "My Custom Title" is meta="2 chapters · 3 online · +1 new"
 
 walk update-all fs=fixtures/storage/basic covers net=fixtures/net expect="Updated 1 book — 1 new chapter" : @"Update all"
 
+# An up-to-date Update all uses ids/chNums from library.json: it does not open
+# the EPUB (this fixture has no EPUB file at all), so it succeeds from cache.
+walk update-all-up-to-date fs=fixtures/storage/cached-up-to-date covers net=fixtures/net expect="Updated 1 book — 0 new chapters" : @"Update all"
+check text "Updated 1 book — 0 new chapters" is shown
+
 walk check-book pushed fs=fixtures/storage/basic covers net=fixtures/net expect="My Custom Title: 1 new chapter" : @"My Custom Title" @"Check"
 check text "1 new chapter found" is shown
 check text "My Custom Title: 1 new chapter" is shown

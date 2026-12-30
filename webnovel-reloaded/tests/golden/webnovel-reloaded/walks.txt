@@ -11,3 +11,4 @@ pending-restore pending-restore waiting
 back-arrow-exits root [exit 0]
 keys-open-book book waiting
 card-focused card-focused waiting
+update-all-up-to-date update-all-up-to-date waiting

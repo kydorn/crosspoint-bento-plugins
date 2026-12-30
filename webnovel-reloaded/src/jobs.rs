@@ -993,7 +993,14 @@ impl CheckTask {
         match self.stage {
             CheckStage::Open => {
                 progress.phase(0, 10);
-                progress.report(0, "Opening EPUB");
+                progress.report(
+                    0,
+                    if self.book.has_meta {
+                        "Using library cache"
+                    } else {
+                        "Opening EPUB"
+                    },
+                );
             }
             CheckStage::Fetch => {
                 progress.phase(10, 90);
@@ -1191,7 +1198,14 @@ impl UpdateTask {
         match self.stage {
             UpdateStage::Open => {
                 progress.phase(0, 10);
-                progress.report(0, "Opening EPUB");
+                progress.report(
+                    0,
+                    if self.book.has_meta {
+                        "Using library cache"
+                    } else {
+                        "Opening EPUB"
+                    },
+                );
             }
             UpdateStage::Fetch => {
                 progress.phase(10, 50);
@@ -1237,6 +1251,12 @@ impl UpdateTask {
     fn step(&mut self, progress: &mut JobProgress) -> Result<TaskFlow, JobError> {
         match self.stage {
             UpdateStage::Open => {
+                if self.book.has_meta {
+                    self.old_ids = self.book.ids.clone();
+                    self.old_nums = self.book.ch_nums.clone();
+                    self.stage = UpdateStage::Fetch;
+                    return Ok(TaskFlow::Continue);
+                }
                 let (actual, old_size, archive, info) = open_archive(&self.book)?;
                 self.actual = actual;
                 self.old_size = old_size;
@@ -1286,7 +1306,7 @@ impl UpdateTask {
                 if self.missing.is_empty() {
                     self.empty_update = true;
                     let online_now = online_value.max(self.book.chapters);
-                    let chapters_now = self.old_info.chapters.len() as u32;
+                    let chapters_now = self.old_ids.len() as u32;
                     let old_ids = core::mem::take(&mut self.old_ids);
                     let old_nums = core::mem::take(&mut self.old_nums);
                     let changed = {
@@ -1330,6 +1350,13 @@ impl UpdateTask {
                     self.stage = UpdateStage::Save;
                 } else {
                     self.empty_update = false;
+                    if self.old_archive.is_none() {
+                        let (actual, old_size, archive, info) = open_archive(&self.book)?;
+                        self.actual = actual;
+                        self.old_size = old_size;
+                        self.old_archive = Some(archive);
+                        self.old_info = info;
+                    }
                     self.stage = UpdateStage::Prepare;
                 }
                 Ok(TaskFlow::Continue)
