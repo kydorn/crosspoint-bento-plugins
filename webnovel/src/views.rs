@@ -881,7 +881,7 @@ impl Node<crate::screens::Msg> for LoadingView<'_> {
             card.width() - 32,
             Ink::Black,
         );
-        let sub = "/.webnovels/library.json";
+        let sub = "Please wait…";
         let sw = small.text_width(sub).min(card.width() - 32);
         Renderer::draw_truncated(
             Point::new(card.x() + (card.width() - sw) / 2, card.y() + 76),
