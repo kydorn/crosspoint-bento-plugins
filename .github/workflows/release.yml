@@ -70,6 +70,9 @@ jobs:
           if [ -f "$src/device.json" ]; then
             cp "$src/device.json" "$src/build/plugin/$app/device.json"
           fi
+          if [ -x "$src/stage-card.sh" ]; then
+            (cd "$src" && ./stage-card.sh)
+          fi
           (cd "${{ steps.app.outputs.app }}/build/plugin" && zip -qr "$GITHUB_WORKSPACE/$app-$GITHUB_REF_NAME.zip" "$app")
           echo "APP_ZIP=$app-$GITHUB_REF_NAME.zip" >> "$GITHUB_ENV"
       - run: dsn changelog --app "${{ steps.app.outputs.app }}" --to "$GITHUB_REF_NAME" --title "${{ steps.app.outputs.version }}" --release-notes > "$RUNNER_TEMP/notes.md"

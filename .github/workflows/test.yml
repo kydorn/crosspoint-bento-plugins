@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware, bento-home, reading-stats, webnovel]
+        app: [library, firmware, bento-home, reading-stats, webnovel-reloaded]
     steps:
       - uses: actions/checkout@v4
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware, bento-home, reading-stats, webnovel]
+        app: [library, firmware, bento-home, reading-stats, webnovel-reloaded]
     defaults:
       run:
         working-directory: ${{ matrix.app }}
@@ -55,6 +55,7 @@ jobs:
         working-directory: ${{ matrix.app }}/tests/unit
       - run: cargo test --locked
         working-directory: ${{ matrix.app }}/tests/unit
+      - run: test ! -f test_plugin.js || node test_plugin.js
 
   shared-crates:
     runs-on: ubuntu-24.04

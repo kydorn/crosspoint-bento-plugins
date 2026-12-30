@@ -10,7 +10,7 @@ Dessen apps/plugins for CrossPoint Reader, written in Rust on
 | [`firmware/`](firmware/) | Firmware Downloader for PSRAM boards (Xteink X4 Pro and other CrossPoint readers): auto-detects the reader, downloads Stable, Release candidate and Nightly firmware from crosspointreader.com to the SD card, with the Nightly summary and changelog |
 | [`bento-home/`](bento-home/) | Bento Home for the Xteink X4 Pro (PSRAM): home-replacement dashboard with current book and real cover (or placeholder), reading-pulse strip launching the standalone Reading Stats plugin, read-only boxed Library shelves, agnostic Shortcuts grid, Customize/Preview and catalog launch — [screenshots, docs and demo video](bento-home/README.md) |
 | [`reading-stats/`](reading-stats/) | Reading Stats for the Xteink X4 Pro (PSRAM): standalone full Stats screen with Overview (streak/books/minutes tiles, totals row + flexible Mon–Sun bars) and Reading days (Month / 3 months / Year ink-only calendar grid) pages — [screenshots and docs](reading-stats/README.md) |
-| [`webnovel/`](webnovel/) | Web Novels for the Xteink X4 Pro (PSRAM): on-device check/update companion for books downloaded by the CrossPoint Web Novels browser plugin (Royal Road, Scribble Hub, AO3, Pawchive); keeps custom titles and covers and remaps reading progress — [screenshots and docs](webnovel/README.md) |
+| [`webnovel-reloaded/`](webnovel-reloaded/) | Web Novel Reloaded for the Xteink X4 Pro (PSRAM): unified browser + on-device plugin for Royal Road, Scribble Hub, AO3 and Pawchive; search/download/edit in the browser surface and check/update EPUBs on device, keeping titles, covers, series and reading progress — [screenshots and docs](webnovel-reloaded/README.md) |
 
 Shared, host-testable crates live at the repo root:
 
@@ -21,7 +21,7 @@ Shared, host-testable crates live at the repo root:
 
 Each plugin is an app folder in the `dsn new` layout, so `dsn check`, `dsn
 build` and `dsn test` work from inside it (`cd library`, `cd firmware`, `cd
-bento-home`, `cd reading-stats`, `cd webnovel`). There is no root Cargo workspace: each plugin and each shared
+bento-home`, `cd reading-stats`, `cd webnovel-reloaded`). There is no root Cargo workspace: each plugin and each shared
 crate is standalone with its own `Cargo.toml`, committed `Cargo.lock`,
 `.cargo/config.toml` and toolchain. Source builds need the full repo checkout
 because plugins consume the shared crates as path dependencies
