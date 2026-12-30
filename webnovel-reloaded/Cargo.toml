@@ -1,6 +1,6 @@
 [package]
 name = "webnovel-reloaded"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -47,8 +47,8 @@ panic = "abort"
 panic = "abort"
 
 [package.metadata.dessen.budget]
-asks = 3477568
-code = 252640
-heap_peak = 2398552
-stack_peak = 8148
+asks = 3478512
+code = 253052
+heap_peak = 2400416
+stack_peak = 8324
 slack = 1024

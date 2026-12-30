@@ -58,7 +58,7 @@ xpui_dessen::heap!(3_200_000);
 #[cfg(feature = "inspect")]
 xpui_dessen::heap!(540_000);
 #[cfg(not(feature = "inspect"))]
-xpui_dessen::stack!(8_960);
+xpui_dessen::stack!(9_472);
 #[cfg(feature = "inspect")]
 xpui_dessen::stack!(16_384);
 
