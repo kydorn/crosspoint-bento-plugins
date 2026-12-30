@@ -10,6 +10,7 @@
 
 extern crate alloc;
 
+pub mod frame;
 pub mod geometry;
 pub mod glyph;
 pub mod header;

@@ -23,12 +23,13 @@ pub struct ProgressModalData<'a> {
     pub step: Option<ProgressStep<'a>>,
     pub title: &'a str,
     pub stage: &'a str,
-    pub percent: u32,
+    /// Progress share; `None` is indeterminate (no percent text or bar).
+    pub percent: Option<u32>,
 }
 
 impl ProgressModalData<'_> {
-    pub fn clamped_percent(&self) -> u32 {
-        self.percent.min(100)
+    pub fn clamped_percent(&self) -> Option<u32> {
+        self.percent.map(|percent| percent.min(100))
     }
 
     /// Eyebrow line: `Operation · Book 2 of 4` when the step has multiple
@@ -46,12 +47,12 @@ impl ProgressModalData<'_> {
         }
     }
 
-    /// Filled bar width inside the track's inner width.
+    /// Filled bar width inside the track's inner width (0 when indeterminate).
     pub fn fill_width(&self, inner_w: i32) -> i32 {
-        progress_fill(
-            i32::try_from(self.clamped_percent()).unwrap_or(100),
-            inner_w,
-        )
+        match self.clamped_percent() {
+            Some(percent) => progress_fill(i32::try_from(percent).unwrap_or(100), inner_w),
+            None => 0,
+        }
     }
 }
 
@@ -121,7 +122,9 @@ impl<M> Node<M> for ProgressModal<'_> {
         let full = Rect::new(origin.x, origin.y, w, h);
         Renderer::scrim(full);
         let card_w = (w - 48).clamp(280, 520).min(w);
-        let card_h = 248.min(h);
+        let p = &self.data;
+        let pct = p.clamped_percent();
+        let card_h = if pct.is_some() { 248 } else { 220 }.min(h);
         let card = Rect::new(
             origin.x + (w - card_w) / 2,
             origin.y + (h - card_h) / 2,
@@ -137,7 +140,6 @@ impl<M> Node<M> for ProgressModal<'_> {
         let small_bold = small.bold();
         let body = Font::ui().bold();
         let mut y = card.y() + 26;
-        let p = &self.data;
         let eyebrow = p.eyebrow();
         Renderer::draw_truncated(Point::new(x, y), &eyebrow, small_bold, inner_w, Ink::Black);
         y += small_lh() + 8;
@@ -152,36 +154,40 @@ impl<M> Node<M> for ProgressModal<'_> {
             Ink::Black,
         );
         y += body_lh() * 2 + 8;
-        let pct = p.clamped_percent();
-        let pct_text = format!("{pct}%");
-        let stage_w = (inner_w - body.text_width(&pct_text) - 12).max(0);
-        Renderer::draw_truncated(Point::new(x, y), p.stage, small_bold, stage_w, Ink::Black);
-        let pct_w = body.text_width(&pct_text);
-        Renderer::draw_truncated(
-            Point::new(x + inner_w - pct_w, y - 6),
-            &pct_text,
-            body,
-            inner_w,
-            Ink::Black,
-        );
-        y += small_lh() + 14;
-        let track = Rect::new(x, y, inner_w, 14);
-        Renderer::fill_shape(track, Shape::Rounded(7), Ink::White);
-        Renderer::stroke_shape(track, Shape::Rounded(7), 2, Ink::Black);
-        let fill_w = p.fill_width((inner_w - 6).max(0));
-        if fill_w > 0 {
-            Renderer::fill_shape(
-                Rect::new(track.x() + 3, track.y() + 3, fill_w, 8),
-                Shape::Rounded(4),
+        if let Some(pct) = pct {
+            let pct_text = format!("{pct}%");
+            let stage_w = (inner_w - body.text_width(&pct_text) - 12).max(0);
+            Renderer::draw_truncated(Point::new(x, y), p.stage, small_bold, stage_w, Ink::Black);
+            let pct_w = body.text_width(&pct_text);
+            Renderer::draw_truncated(
+                Point::new(x + inner_w - pct_w, y - 6),
+                &pct_text,
+                body,
+                inner_w,
                 Ink::Black,
             );
+            y += small_lh() + 14;
+            let track = Rect::new(x, y, inner_w, 14);
+            Renderer::fill_shape(track, Shape::Rounded(7), Ink::White);
+            Renderer::stroke_shape(track, Shape::Rounded(7), 2, Ink::Black);
+            let fill_w = p.fill_width((inner_w - 6).max(0));
+            if fill_w > 0 {
+                Renderer::fill_shape(
+                    Rect::new(track.x() + 3, track.y() + 3, fill_w, 8),
+                    Shape::Rounded(4),
+                    Ink::Black,
+                );
+            }
+            xpui::describe!(
+                "progress",
+                track,
+                p.stage,
+                "percent" => format!("{}", pct).as_str()
+            );
+        } else {
+            Renderer::draw_truncated(Point::new(x, y), p.stage, small_bold, inner_w, Ink::Black);
+            xpui::describe!("progress", card, p.stage);
         }
-        xpui::describe!(
-            "progress",
-            track,
-            p.stage,
-            "percent" => format!("{}", pct).as_str()
-        );
     }
     fn interactions(&mut self, _origin: Point, _out: &mut Interactions<M>) {}
 }
@@ -206,12 +212,19 @@ mod tests {
             step: None,
             title: "A Book",
             stage: "Fetching",
-            percent: 150,
+            percent: Some(150),
         };
         assert_eq!(base.eyebrow(), "Checking");
-        assert_eq!(base.clamped_percent(), 100);
+        assert_eq!(base.clamped_percent(), Some(100));
         assert_eq!(base.fill_width(94), 94);
         assert_eq!(base.fill_width(-1), 0);
+
+        let indeterminate = ProgressModalData {
+            percent: None,
+            ..base
+        };
+        assert_eq!(indeterminate.clamped_percent(), None);
+        assert_eq!(indeterminate.fill_width(94), 0);
 
         let single = ProgressModalData {
             step: Some(ProgressStep {
@@ -230,11 +243,11 @@ mod tests {
                 index: 1,
                 total: 4,
             }),
-            percent: 50,
+            percent: Some(50),
             ..base
         };
         assert_eq!(multi.eyebrow(), "Updating · Book 2 of 4");
-        assert_eq!(multi.clamped_percent(), 50);
+        assert_eq!(multi.clamped_percent(), Some(50));
         assert_eq!(multi.fill_width(120), 60);
         assert_eq!(multi.fill_width(0), 0);
     }

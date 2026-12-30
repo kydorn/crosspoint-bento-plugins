@@ -472,6 +472,22 @@ def write_rescan_fixture():
     shelf.write_text("")
     print("wrote rescan-unchanged: 3 books + matching catalogue")
 
+    # Same path, rewritten EPUB: the old cached slot has no series and the
+    # old file size; Refresh sees the size change and re-reads its metadata
+    # while keeping first_seen.
+    old_alpha = Book("alpha.epub", "Alpha Book", "Author One", "", "", "/")
+    new_alpha = Book("alpha.epub", "Alpha Book", "Author One", "Alpha Cycle", "1", "/")
+    write_epubs("rescan-changed", [new_alpha])
+    app = FIXTURES / "rescan-changed" / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    write_cached_catalogue(
+        app, [("/alpha.epub", 1, "Alpha Book", "Author One", len(epub_bytes(old_alpha)))]
+    )
+    shelf = FIXTURES / "rescan-changed" / ".dessen" / "shelf.tsv"
+    shelf.parent.mkdir(parents=True, exist_ok=True)
+    shelf.write_text("")
+    print("wrote rescan-changed: 1 rewritten EPUB + stale catalogue")
+
 
 def write_recover_cache_fixture():
     """Cached startup with a same-length corrupt Recent permutation (duplicate

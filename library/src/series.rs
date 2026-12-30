@@ -924,6 +924,31 @@ fn probe_size_and_eocd<R: ReadAt + ?Sized>(
     Ok((file_size, entries, cd_offset))
 }
 
+/// Compares the file behind `reader` with `cached_size` using ranged reads at
+/// and just before the old end: `Some(true)` when it grew or shrank,
+/// `Some(false)` when it still has that size, `None` when the file cannot be
+/// read (for example deleted or an I/O error).
+pub fn file_size_changed<R: ReadAt + ?Sized>(reader: &R, cached_size: u32) -> Option<bool> {
+    let mut tail = [0u8; 2];
+    let offset = cached_size.saturating_sub(1);
+    let got = reader.read_at(offset, &mut tail);
+    if got < 0 {
+        return None;
+    }
+    if cached_size == 0 {
+        return Some(got > 0);
+    }
+    // One byte at the old last offset means the size is unchanged; zero
+    // means it shrank; two means it grew.
+    Some(got != 1)
+}
+
+/// Whether the file behind `reader` still has exactly `cached_size` bytes.
+/// Unreadable files count as changed for explicit Refresh.
+pub fn file_size_matches<R: ReadAt + ?Sized>(reader: &R, cached_size: u32) -> bool {
+    file_size_changed(reader, cached_size) == Some(false)
+}
+
 /// Reads a standalone OPF (for example a Calibre/BookOrbit `metadata.opf`
 /// sidecar beside an EPUB), bounded by the same XML output cap as an OPF
 /// inside a ZIP. Returns `None` when the file is empty or unreadable.
@@ -1013,6 +1038,38 @@ mod tests {
             out[..n].copy_from_slice(&self.0[start..start + n]);
             n as i32
         }
+    }
+
+    #[test]
+    fn file_size_probe_checks_both_edges_of_the_cached_length() {
+        let data = b"0123456789";
+        let slice = Slice(data);
+        struct Counted<'a>(&'a Slice<'a>, core::cell::Cell<usize>);
+        impl ReadAt for Counted<'_> {
+            fn read_at(&self, offset: u32, out: &mut [u8]) -> i32 {
+                self.1.set(self.1.get() + 1);
+                self.0.read_at(offset, out)
+            }
+        }
+        let counted = Counted(&slice, core::cell::Cell::new(0));
+        assert!(file_size_matches(&counted, 10));
+        assert_eq!(counted.1.get(), 1);
+        assert!(file_size_matches(&slice, 10));
+        assert!(!file_size_matches(&slice, 9));
+        assert!(!file_size_matches(&slice, 11));
+        assert!(file_size_matches(&Slice(b""), 0));
+        assert!(!file_size_matches(&Slice(b"x"), 0));
+        assert_eq!(file_size_changed(&slice, 10), Some(false));
+        assert_eq!(file_size_changed(&slice, 9), Some(true));
+        assert_eq!(file_size_changed(&slice, 11), Some(true));
+        struct Failing;
+        impl ReadAt for Failing {
+            fn read_at(&self, _: u32, _: &mut [u8]) -> i32 {
+                -2
+            }
+        }
+        assert_eq!(file_size_changed(&Failing, 10), None);
+        assert!(!file_size_matches(&Failing, 10));
     }
 
     #[test]

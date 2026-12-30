@@ -104,6 +104,9 @@ rescan-cached-title rescan-cached-title waiting
 rescan-recent rescan-recent waiting
 rescan-unchanged-cached rescan-cached waiting
 rescan-unchanged-refresh rescan-unchanged-refresh waiting
+rescan-changed-cached rescan-changed-cached waiting
+rescan-changed-refresh rescan-changed-refresh waiting
+rescan-changed-sheet rescan-changed-sheet waiting
 refresh-unchanged-preserves-selection refresh-unchanged-preserves-selection waiting
 recover-corrupt-cache rescan-cached waiting
 scan-failure-retry scan-failure-retry waiting

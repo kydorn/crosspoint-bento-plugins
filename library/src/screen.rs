@@ -7,11 +7,12 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use xpui::{
-    Input, Key, Popup, Renderer, Screen, ShownPopup, Size, SwipeDir, Theme, ThemeMetric, View,
-    dismiss, zstack,
+    Input, Key, Renderer, Screen, Size, SwipeDir, Theme, ThemeMetric, View, dismiss, zstack,
 };
 
+use dessen_ui::frame::flush_painted;
 use dessen_ui::header::header_layout_with_trailing;
+use dessen_ui::progress::{ProgressModal, ProgressModalData};
 use dessen_ui::status::Status;
 
 use crate::catalog::{Book, SlotView, SortOrder};
@@ -21,7 +22,9 @@ use crate::pins;
 use crate::recents::{self, ProgressMark, RecentEntry};
 use crate::sheet::{self, Action, Cover, SheetBook};
 use crate::text;
-use crate::views::{Metrics, PageView, PickerView, Row, SheetData, SheetView};
+use crate::views::{
+    LoadingRoot, Metrics, PageView, PickerView, Row, SheetData, SheetView, SkeletonView,
+};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -41,7 +44,9 @@ pub enum Msg {
     SwipeNext,
     SwipePrev,
     Refresh,
+    Init,
     PrepareCatalog,
+    RefreshStep,
     LoadCover,
     Ignore,
 }
@@ -172,9 +177,19 @@ pub struct Library {
     /// overview, so Back returns to that overview instead of exiting.
     entered_from_overview: bool,
     overview_group: usize,
+    /// First frame paints the loading view, then `tick` opens the catalogue
+    /// and activates the cached one (or starts the scan). Keeps opening fast.
+    opening: bool,
     /// The first frame paints the loading state, then `tick` runs the SD walk
     /// and rebuilds the catalogue if paths changed.
     catalog_pending: bool,
+    /// Stepwise scan/refresh state while catalog_pending.
+    refresh_job: Option<device::RefreshJob>,
+    progress_stage: String,
+    progress_percent: Option<u32>,
+    /// Next tick hands the already-painted progress frame to the panel
+    /// before running the next blocking refresh step.
+    progress_flush_due: bool,
     /// Copy and progress wording for a pending scan: initial load or manual
     /// refresh (including automatic cache recovery).
     pending_reason: PendingReason,
@@ -194,17 +209,10 @@ impl Library {
         let content_height = (size.height - hints_height.max(0) - content_top).max(0);
         let content_width = (size.width - 2 * metrics.list_inset).max(0);
 
-        let mut buf = [0u8; 64];
-        let n = device::load_config(&mut buf);
-        let mut config = if n > 0 {
-            Config::parse(&buf[..n as usize]).unwrap_or_default()
-        } else {
-            Config::default()
-        };
-        config.sanitize();
-
+        let config = Config::default();
         let initial_mask = config.visible;
-        let mut library = Library {
+        let initial_order = SortOrder::for_tab(config.active, config.descending);
+        let library = Library {
             catalog: None,
             config,
             problem: Vec::new(),
@@ -217,7 +225,7 @@ impl Library {
             content_height,
             content_width,
             list_height,
-            order: SortOrder::for_tab(config.active, config.descending),
+            order: initial_order,
             order_perm: Vec::new(),
             rows: Vec::new(),
             selection: 0,
@@ -233,7 +241,7 @@ impl Library {
             position: String::new(),
             picker_open: false,
             picker_mask: initial_mask,
-            picker_cursor: config.active.min(3) as usize,
+            picker_cursor: 0,
             picker_from_tabs: false,
             pinned: Vec::new(),
             book_pins: Vec::new(),
@@ -241,30 +249,63 @@ impl Library {
             sheet: None,
             entered_from_overview: false,
             overview_group: 0,
-            catalog_pending: true,
+            opening: true,
+            catalog_pending: false,
+            refresh_job: None,
+            progress_stage: String::from("Checking the SD card"),
+            progress_percent: None,
+            progress_flush_due: false,
             pending_reason: PendingReason::Initial,
         };
+        #[cfg(feature = "inspect")]
+        let library = {
+            let mut library = library;
+            library.finish_opening();
+            library
+        };
+        library
+    }
 
+    fn finish_opening(&mut self) {
+        if !self.opening {
+            return;
+        }
+        self.opening = false;
+        let mut buf = [0u8; 64];
+        let n = device::load_config(&mut buf);
+        if n > 0 {
+            self.config = Config::parse(&buf[..n as usize]).unwrap_or_default();
+        } else {
+            self.config = Config::default();
+        }
+        self.config.sanitize();
+        self.picker_mask = self.config.visible;
+        self.picker_cursor = self.config.active.min(3) as usize;
+        self.order = SortOrder::for_tab(self.config.active, self.config.descending);
         match Catalog::open() {
             Some(catalog) => {
                 let cached = catalog.has_cache();
-                library.catalog = Some(catalog);
+                self.catalog = Some(catalog);
                 if cached {
-                    library.catalog_pending = false;
-                    library.activate_catalog(true, PendingReason::Initial);
+                    self.activate_catalog(true, PendingReason::Initial);
                 } else {
-                    library.rebuild_rows();
+                    self.catalog_pending = true;
+                    self.refresh_job = None;
+                    self.progress_stage = String::from("Checking the SD card");
+                    self.progress_percent = None;
+                    self.progress_flush_due = true;
+                    self.pending_reason = PendingReason::Initial;
+                    self.rebuild_rows();
                 }
             }
             None => {
-                library.catalog_pending = false;
-                library.set_problem(
+                self.catalog_pending = false;
+                self.set_problem(
                     "Library storage unavailable",
                     "Could not open the app folder.",
                 );
             }
         }
-        library
     }
 
     fn series_available(&self) -> bool {
@@ -342,48 +383,128 @@ impl Library {
         self.catalog.as_ref()?.book(ordinal)
     }
 
+    fn loading_progress(&self) -> ProgressModalData<'_> {
+        let operation = match self.pending_reason {
+            PendingReason::Initial => "Loading",
+            PendingReason::Refresh => "Refreshing",
+        };
+        ProgressModalData {
+            operation,
+            step: None,
+            title: "Library",
+            stage: self.progress_stage.as_str(),
+            percent: self.progress_percent,
+        }
+    }
+
+    fn update_refresh_progress(&mut self, job: &device::RefreshJob) {
+        let (done, total, label) = job.progress();
+        if total == 0 {
+            self.progress_stage = String::from("Saving catalogue");
+            self.progress_percent = None;
+            return;
+        }
+        let mut stage = String::new();
+        stage.push_str(label);
+        stage.push(' ');
+        config::push_u32(&mut stage, u32::from(done));
+        stage.push('/');
+        config::push_u32(&mut stage, u32::from(total));
+        self.progress_stage = stage;
+        self.progress_percent = Some(u32::from(done) * 100 / u32::from(total));
+    }
+
     fn finish_catalog_refresh(&mut self) {
         if !self.catalog_pending {
             return;
         }
+        self.progress_flush_due = false;
         let reason = self.pending_reason;
-        let mut progress_popup: Option<ShownPopup<'static, ()>> = None;
-        let result = match self.catalog.as_mut() {
-            Some(catalog) => catalog.refresh(|phase, done, total| {
-                let mut message = String::new();
-                match phase {
-                    device::RefreshPhase::Scanning => message.push_str("Checking for changes..."),
-                    device::RefreshPhase::Reading => {
-                        message.push_str("Reading books ");
-                        config::push_u32(&mut message, u32::from(done));
-                        message.push('/');
-                        config::push_u32(&mut message, u32::from(total));
-                        let percent = if total == 0 {
-                            100
-                        } else {
-                            u32::from(done) * 100 / u32::from(total)
-                        };
-                        message.push_str(" (");
-                        config::push_u32(&mut message, percent);
-                        message.push_str("%)");
-                    }
-                    device::RefreshPhase::Saving => message.push_str("Saving catalogue..."),
-                }
-                if let Some(popup) = progress_popup.as_mut() {
-                    popup.message(message);
-                } else {
-                    progress_popup = Some(Popup::new(message).show());
-                }
-            }),
+        let outcome = match self.catalog.as_mut() {
+            Some(catalog) => catalog.refresh_start(),
             None => Err(()),
         };
-        drop(progress_popup);
-        self.catalog_pending = false;
-        match result {
-            Err(()) => self.set_problem("Library scan failed", "Could not read the SD card."),
-            Ok(changed) => {
+        match outcome {
+            Err(()) => {
+                self.catalog_pending = false;
+                self.refresh_job = None;
+                self.progress_stage.clear();
+                self.progress_percent = None;
+                self.progress_flush_due = false;
+                self.set_problem("Library scan failed", "Could not read the SD card.");
+            }
+            Ok(device::RefreshOutcome::Unchanged) => {
+                self.catalog_pending = false;
+                self.refresh_job = None;
+                self.progress_stage.clear();
+                self.progress_percent = None;
+                self.progress_flush_due = false;
                 self.problem.clear();
-                self.activate_catalog(changed, reason);
+                self.activate_catalog(false, reason);
+            }
+            Ok(device::RefreshOutcome::Job(job)) => {
+                self.update_refresh_progress(&job);
+                self.refresh_job = Some(job);
+                self.progress_flush_due = false;
+                #[cfg(feature = "inspect")]
+                while self.refresh_job.is_some() {
+                    self.step_refresh_job();
+                }
+            }
+        }
+    }
+
+    fn step_refresh_job(&mut self) {
+        self.progress_flush_due = false;
+        let Some(mut job) = self.refresh_job.take() else {
+            return;
+        };
+        let drawn_bucket = self.progress_percent.map(|percent| percent / 20);
+        loop {
+            let result = match (self.catalog.as_mut(), &mut job) {
+                (Some(catalog), device::RefreshJob::Sizes(job)) => catalog.step_size_refresh(job),
+                (Some(catalog), device::RefreshJob::Rebuild(job)) => catalog.step_rebuild(job),
+                _ => Err(()),
+            };
+            match result {
+                Ok(device::RefreshStep::Continue) => {
+                    self.update_refresh_progress(&job);
+                    let bucket = self.progress_percent.map(|percent| percent / 20);
+                    if bucket.is_some_and(|bucket| drawn_bucket.is_none_or(|drawn| bucket > drawn))
+                    {
+                        self.refresh_job = Some(job);
+                        self.progress_flush_due = true;
+                        return;
+                    }
+                }
+                Ok(device::RefreshStep::Saving) => {
+                    self.refresh_job = Some(job);
+                    self.progress_stage.clear();
+                    self.progress_stage.push_str("Saving catalogue");
+                    self.progress_percent = None;
+                    self.progress_flush_due = true;
+                    return;
+                }
+                Ok(device::RefreshStep::Done(changed)) => {
+                    self.refresh_job = None;
+                    self.catalog_pending = false;
+                    self.progress_stage.clear();
+                    self.progress_percent = None;
+                    self.progress_flush_due = false;
+                    self.problem.clear();
+                    let reason = self.pending_reason;
+                    self.activate_catalog(changed, reason);
+                    return;
+                }
+                Err(()) => {
+                    self.refresh_job = None;
+                    self.catalog_pending = false;
+                    self.progress_stage.clear();
+                    self.progress_percent = None;
+                    self.progress_flush_due = false;
+                    self.set_problem("Library scan failed", "Could not read the SD card.");
+                    return;
+                }
             }
         }
     }
@@ -438,6 +559,14 @@ impl Library {
         }
         self.problem.clear();
         self.pending_reason = reason;
+        self.refresh_job = None;
+        self.progress_stage.clear();
+        self.progress_stage.push_str(match reason {
+            PendingReason::Initial => "Checking the SD card",
+            PendingReason::Refresh => "Checking for changes",
+        });
+        self.progress_percent = None;
+        self.progress_flush_due = true;
         self.catalog_pending = true;
         self.sheet = None;
         self.entered_from_overview = false;
@@ -459,6 +588,11 @@ impl Library {
         }
         self.problem.clear();
         self.pending_reason = PendingReason::Refresh;
+        self.refresh_job = None;
+        self.progress_stage.clear();
+        self.progress_stage.push_str("Checking for changes");
+        self.progress_percent = None;
+        self.progress_flush_due = false;
         self.catalog_pending = true;
         self.matches.clear();
         self.groups.clear();
@@ -1627,6 +1761,11 @@ impl Library {
         // Self-heal the catalogue from the changed card tree.
         self.problem.clear();
         self.pending_reason = PendingReason::Refresh;
+        self.refresh_job = None;
+        self.progress_stage.clear();
+        self.progress_stage.push_str("Checking for changes");
+        self.progress_percent = None;
+        self.progress_flush_due = false;
         self.catalog_pending = true;
         self.matches.clear();
         self.groups.clear();
@@ -2057,6 +2196,12 @@ impl Library {
     }
 
     fn on_key_update(&mut self, key: Key) {
+        if self.opening {
+            if key == Key::Back {
+                dismiss();
+            }
+            return;
+        }
         if self.sheet.is_some() {
             self.sheet_key(key);
             return;
@@ -2109,6 +2254,21 @@ impl Screen for Library {
     }
 
     fn body(&self) -> impl View<Msg> {
+        if self.opening || self.catalog_pending {
+            let root = if self.opening {
+                LoadingRoot::Skeleton(SkeletonView {
+                    status: &self.status,
+                    inset_top: self.inset_top,
+                    measured: Size::ZERO,
+                })
+            } else {
+                LoadingRoot::Progress(ProgressModal {
+                    data: self.loading_progress(),
+                    measured: Size::ZERO,
+                })
+            };
+            return xpui::Either::First(root);
+        }
         let show_tabs = self.problem.is_empty() && self.catalog.is_some() && !self.catalog_pending;
         let searching = !self.query.is_empty();
         let show_refresh = self.catalog.is_some() && !self.catalog_pending && !searching;
@@ -2184,12 +2344,13 @@ impl Screen for Library {
                 error: sheet.error.as_deref(),
             }))
         });
-        zstack![page, picker, sheet_view]
+        xpui::Either::Second(zstack![page, picker, sheet_view])
     }
 
     fn update(&mut self, message: Msg) {
         match message {
             Msg::Ignore | Msg::PickerNone => {}
+            Msg::Init => self.finish_opening(),
             Msg::Key(key) => self.on_key_update(key),
             Msg::RowTap(entry) => self.on_row_tap(entry),
             Msg::HeadingTap(entry) => {
@@ -2219,12 +2380,26 @@ impl Screen for Library {
             Msg::SwipePrev => self.page_step(-1),
             Msg::Refresh => self.start_refresh(),
             Msg::PrepareCatalog => self.finish_catalog_refresh(),
+            Msg::RefreshStep => self.step_refresh_job(),
             Msg::LoadCover => self.load_sheet_cover(),
         }
     }
 
     fn tick(&self) -> Option<Msg> {
+        if self.opening {
+            return Some(Msg::Init);
+        }
+        if self.refresh_job.is_some() {
+            if self.progress_flush_due {
+                flush_painted();
+            }
+            return Some(Msg::RefreshStep);
+        }
         if self.catalog_pending {
+            #[cfg(not(feature = "inspect"))]
+            if self.progress_flush_due {
+                flush_painted();
+            }
             return Some(Msg::PrepareCatalog);
         }
         if self.sheet.as_ref().is_some_and(|sheet| !sheet.cover_tried) {
@@ -2238,7 +2413,7 @@ impl Screen for Library {
     }
 
     fn on_swipe(&self, direction: SwipeDir) -> Option<Msg> {
-        if self.picker_open || self.sheet.is_some() || self.catalog_pending {
+        if self.opening || self.picker_open || self.sheet.is_some() || self.catalog_pending {
             return Some(Msg::Ignore);
         }
         match direction {

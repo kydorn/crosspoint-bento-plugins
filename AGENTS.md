@@ -274,11 +274,25 @@ hardware check.
   `catalog-meta` (count, next first-seen, sorted path-tree hash), cached u16
   permutations (`cat-<tab>-<asc|desc>`) and group-start maps. On launch with
   valid meta (and no rebuild marker) open the cache directly; do **not** walk
-  the card or scan shards. Rescan only on explicit **Refresh** (or when no
-  cache): walk sorted paths, compare the tree hash, reuse unchanged slots by
-  path hash (preserving metadata and `first_seen`), give new paths the next
-  `first_seen`, drop deleted paths. There is no mtime/stat API, so same-path
-  content replacement is not detected until cached files are removed.
+  the card or scan shards. Opening paints a Library skeleton first, then opens
+  the cached catalogue directly; there is no startup EPUB size probe and no
+  cross-plugin invalidation marker. Rescan only on explicit **Refresh** (or
+  when no cache): walk sorted paths, compare the tree hash, check each cached
+  EPUB's stored file size with one 2-byte ranged tail read, reuse unchanged
+  slots by path hash (preserving metadata and `first_seen`), give new paths
+  the next `first_seen`, drop deleted paths. If only EPUB sizes changed at
+  unchanged paths, Refresh runs the shard-stepped in-place update of affected
+  canonical shards and order files under the shared `ProgressModal`; resized
+  EPUBs keep `first_seen`. Full tree changes use a resumable depth-first
+  `RebuildJob` that reads/writes 8-book batches across ticks and finalizes
+  after a `Saving catalogue` phase; both jobs show an indeterminate check /
+  saving state and descriptive `Checking books` / `Reading books` percent at
+  20% buckets. Painted progress frames reach the panel before the next
+  blocking step via `dessen_ui::frame::flush_painted` (a clip-suppressed XPUI
+  `Popup::show`, the only public mid-frame refresh path; replace with
+  `xpui::Renderer::refresh` if XPUI exposes it). There is no mtime/stat API,
+  so same-size content replacement is not detected until cached files are
+  removed.
 - **Rebuild safety:** stage new shards under temporary names (`cat-new-<n>`),
   copy them over canonical shards, write meta last, and keep an app-folder
   rebuild marker that is written before canonical order files are replaced
@@ -295,13 +309,14 @@ hardware check.
   heap made OPF extraction fail via fallible allocations and silently fall
   back to filenames with no metadata — check `dsn test --peaks` and raise the
   heap/`APP_MEM` rather than guessing. Firmware allows up to 4 MiB app memory
-  on PSRAM boards (`MAX_APP_MEMORY`); Library 0.5.0 uses
-  `APP_HEAP_BYTES=163_840` (~15.6% over the 141,768 B measured heap peak),
-  `stack!(8192)` (~22.9% over the 6,668 B stack peak), and `APP_MEM=360448`
-  (352 KiB, leaving 1,712 B headroom above the 348,736 B measured asks; code
-  170,232 B, within 256 B budget slack; the 32 KiB XML inflation buffer is
-  reused). Keep heap/stack within peak+10%..+50% and update `Cargo.toml` budget
-  with `dsn report --update-budget`.
+  on PSRAM boards (`MAX_APP_MEMORY`); Library 0.5.10 uses
+  `APP_HEAP_BYTES=163_840` (~13.9% over the 143,800 B measured heap peak),
+  `stack!(6656)` (inside the 10%..50% rule for the 4,468 B release / 5,524 B
+  test-build stack peaks, with `APP_STACK=6656` in `.cargo/config.toml`), and
+  `APP_MEM=368640` (360 KiB, leaving 8,320 B headroom above the 360,320 B
+  measured asks; code 183,036 B, within 256 B budget slack; the 32 KiB XML
+  inflation buffer is reused). Keep heap/stack within peak+10%..+50% and
+  update `Cargo.toml` budget with `dsn report --update-budget`.
 - **EPUB metadata parsing:** read ZIP/OPF via `dsn_fs_read_at`; support stored
   and deflated unencrypted entries with a compressed cap (32 KiB) and a fixed
   bounded inflate output (32 KiB). Avoid
@@ -367,8 +382,11 @@ hardware check.
   the compact 12 px finished-book checkmark (`CHECKMARK_W`/`CHECKMARK_H=12`,
   `checkmark_strokes`, `draw_checkmark`), a presentation-only `ProgressModal`
   (`ProgressModalData`: operation, optional `ProgressStep`, title, stage,
-  percent; scrim + rounded card + two-line wrapped title + stage/percent row +
-  bar), and text/date/duration/two-line-wrap helpers (18 unit tests). All four plugins use its status/header chrome; Library uses
+  `percent: Option<u32>` — `Some` draws the stage/percent row and outlined bar,
+  `None` draws the shorter indeterminate card with just the stage), a
+  `frame::flush_painted()` helper (clip-suppressed XPUI popup refresh used by
+  Library's stepped progress), and text/date/duration/two-line-wrap helpers (18
+  unit tests). All four plugins use its status/header chrome; Library uses
   tabs/glyphs (including the finished checkmark), Bento uses tabs/glyphs/text,
   Reading Stats uses status/header + tabs (top-level page tabs and Reading
   days range pills) + text helpers.

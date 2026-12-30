@@ -217,6 +217,16 @@ impl<'a> SlotView<'a> {
     }
 
     #[inline]
+    pub fn file_size(&self) -> u32 {
+        u32::from_le_bytes([
+            self.bytes[20],
+            self.bytes[21],
+            self.bytes[22],
+            self.bytes[23],
+        ])
+    }
+
+    #[inline]
     pub fn display_title(&self) -> &'a str {
         let title = self.title();
         if !title.is_empty() {
@@ -617,6 +627,7 @@ mod tests {
         assert_eq!(view.display_title(), "A Book");
         assert_eq!(view.series(), "A Series");
         assert_eq!(view.first_seen(), 7);
+        assert_eq!(view.file_size(), 123);
         assert_eq!(decode_slot(&bytes).unwrap(), book);
         assert!(!slot_is_row(&bytes[..SLOT_BYTES - 1]));
     }

@@ -65,8 +65,8 @@ Library** (it can also be launched by a home launcher or `dsn_open_app`). The ap
 is a normal plugin, not a home screen launcher (`home` is absent).
 
 Requires firmware with the dessen runtime and plugins enabled, and PSRAM
-(`"requires": ["psram"]`; the release build asks 348,736 B with code 170,232 B,
-a 160 KiB heap and an 8 KiB stack; `APP_MEM=360448` leaves 1,712 B headroom).
+(`"requires": ["psram"]`; the release build asks 360,320 B with code 183,036 B,
+a 160 KiB heap and a 6,656 B stack; `APP_MEM=368640` leaves 8,320 B headroom).
 
 ## Catalogue and rescan
 
@@ -116,33 +116,48 @@ a 160 KiB heap and an 8 KiB stack; `APP_MEM=360448` leaves 1,712 B headroom).
   orders and group map it loads (exact length and complete content); Refresh
   validates every order, group map and `cat-hashes` file (length and content)
   too. If `catalog-meta` is valid (and no interrupted-rebuild marker is
-  present), startup loads the cached catalogue, settings, visible rows and
-  pinned recents directly — no card walk and no EPUB reads. The startup
-  auto-scan runs when there is no valid cache. Tap the Refresh icon in the
-  header to walk the card and compare the path-tree hash on demand: unchanged
-  valid caches return without touching metadata; added, removed, renamed paths
-  or a stale/partial cache rebuild with new shards staged as `cat-new-<n>`,
-  copied over the canonical shards, and `catalog-meta` written last. Unchanged
-  paths reuse their raw cached slot (metadata, `first_seen` and file size) by
-  path hash, using `cat-hashes` (or a one-off old-shard scan for older caches);
-  new paths get the next `first_seen` (newest first), deleted paths disappear
-  and extra old shards are removed. A corrupt or missing permutation/group map
-  invalidates the cache and automatically schedules a rescan instead of
-  showing a permanent error; a failed rebuild drops `catalog-meta` (or leaves
-  the rebuild marker if it cannot) so the next open rescans. Refresh also works
-  from the scan-failure problem state and clears the problem on success. There
-  is no mtime or stat API, so recently-added order is scan order and replacing
-  a file's contents at the same path is not noticed until the cached catalogue
-  files are removed.
-- **Loading and refresh:** the first launch paints `Loading library` /
-  `Checking the SD card once.` / `This can take a minute.`; a manual Refresh
-  paints `Refreshing library` / `Checking for added or removed books`. Pending
-  states hide the tabs and title-bar toolbar/gear (the back arrow stays), then
-  `tick` runs the blocking scan with phase popups: `Checking for changes...`,
-  `Reading books
-  <done>/<total> (<percent>%)` updated after each 8-book shard, and `Saving
-  catalogue...` during order/group writing and shard copy. A filled cache skips
-  the loading screen entirely. An unchanged Refresh keeps the selected row and
+  present), startup paints the skeleton for one frame then loads the cached
+  catalogue directly — no card walk, no EPUB reads and no cross-plugin marker
+  dependency. The startup auto-scan runs when there is no valid cache. Tap the
+  Refresh icon in the header to walk the card and compare the path-tree hash on
+  demand: unchanged valid caches check each cached EPUB's stored size with one
+  2-byte ranged tail read; every unchanged-tree Refresh runs this shard-stepped
+  in-place check/update job (8-book steps, progress modal flushing at 20%
+  buckets; `Saving catalogue` when sizes changed), updating affected canonical
+  shards and sort/group files without staging every shard. A changed path (added, removed or
+  renamed) or stale/partial cache still rebuilds with new shards staged as
+  `cat-new-<n>`, copied over canonical shards, and `catalog-meta` written last. Unchanged paths reuse their raw cached slot (metadata, `first_seen` and
+  file size) by path hash, using `cat-hashes` (or a one-off old-shard scan for
+  older caches); a resized EPUB at the same path gets fresh OPF metadata while
+  keeping its `first_seen`, new paths get the next `first_seen` (newest
+  first), deleted paths disappear and extra old shards are removed. A corrupt
+  or missing permutation/group map invalidates the cache and automatically
+  schedules a rescan instead of showing a permanent error; a failed rebuild
+  drops `catalog-meta` (or leaves the rebuild marker if it cannot) so the next
+  open rescans. Refresh also works from the scan-failure problem state and
+  clears the problem on success. There is no mtime or stat API, so
+  recently-added order is scan order and replacing a file's contents at the
+  same path with the exact same byte size is not noticed until the cached
+  catalogue files are removed.
+- **Loading and refresh:** opening paints a Library skeleton (real status/header
+  plus tab-strip, section-heading and unboxed left-aligned row title/subtitle
+  placeholders) on the first frame while the following tick opens the
+  catalogue and activates the cached view (back arrow still exits). A cold
+  scan opens the shared `ProgressModal` without a percentage before the
+  blocking tree walk (`Loading` · `Library` · `Checking the SD card`), then
+  shows `Reading books <done>/<total>` with a percent at 20% buckets (changed
+  EPUBs re-read, unchanged slots reused) and an indeterminate `Saving
+  catalogue` phase while staged shards and order/group files are written.
+  Explicit **Refresh** opens the same modal without a percentage (`Refreshing`
+  · `Library` · `Checking for changes`), then shows `Checking books
+  <done>/<total>` at 20% buckets for an unchanged tree (`Saving catalogue` when
+  a changed size requires order rebuild), or `Reading books <done>/<total>`
+  then `Saving catalogue` for a changed tree. Each painted progress frame is
+  handed to the panel before the next blocking step by
+  `dessen_ui::frame::flush_painted` (a clip-suppressed XPUI popup refresh), so
+  the shared modal advances on device. Pending states hide the tabs and
+  title-bar toolbar/gear (the back arrow stays). A filled cache skips the
+  loading screen entirely. An unchanged Refresh keeps the selected row and
   `page_start`; a changed Refresh resets to the top.
 - **Sorting and search:** orders are built one at a time from compact 8-byte
   folded-key prefixes and a 64-bit full-key hash, reading full slots only to
@@ -325,7 +340,7 @@ a 160 KiB heap and an 8 KiB stack; `APP_MEM=360448` leaves 1,712 B headroom).
 ## Layout and code
 
 ```
-src/main.rs      heap!(163,840) / stack!(8192) and the XPUI app entry
+src/main.rs      heap!(163,840) / stack!(6656) and the XPUI app entry
 src/text.rs      fold(), search matching, headings, series group keys and
                  wrap_two_lines (up to two measured lines, ellipsis beyond line 2)
 src/config.rs    app-local settings: visible mask, active tab, directions, collapsed
@@ -413,13 +428,13 @@ cargo clippy --release --target riscv32im-unknown-none-elf --features inspect --
 (cd ../crates/dessen-ui && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo test --locked)
 ```
 
-Last measured: asks 348,736 B, code 170,232 B (`Cargo.toml` budget slack
-256 B); declared `heap!(163,840)` (`APP_HEAP_BYTES=163840`, ~15.6% over the
-measured 141,768 B heap peak), `stack!(8192)` (~22.9% over the 6,668 B stack
-peak) and link ceiling `APP_MEM=360448` (352 KiB, leaving 1,712 B headroom
-above asks; PSRAM boards allow up to 4 MiB). `dsn check` reports 0
-problems/warnings, 162 screen walks pass (156 scenario walks / 162 walk runs,
-106 golden screens at 480x800), and 29 host unit tests pass.
+Last measured: asks 360,320 B, code 183,036 B (`Cargo.toml` budget slack
+256 B); declared `heap!(163,840)` (`APP_HEAP_BYTES=163840`, ~13.9% over the
+measured 143,800 B heap peak), `stack!(6656)` (within 10%..50% of the 4,468 B
+release peak and the 5,524 B test-build peak) and link ceiling `APP_MEM=368640`
+(360 KiB, leaving 8,320 B headroom above asks; PSRAM boards allow up to
+4 MiB). `dsn check` reports 0 problems/warnings, 165 screen walks pass, and 30
+host unit tests pass.
 
 The catalogue keeps memory bounded by storing fixed fields in shards and never
 loading whole files: a scan holds the 48 KiB directory-listing buffer, a 12.8
@@ -428,7 +443,7 @@ buffers (inflate reuses the XML buffer instead of a second 32 KiB allocation;
 the integrated size probe reuses one 16 KiB block). Each sort order uses
 compact key arrays one order at a time plus the 12.8 KiB rebuild slot cache and
 4 B/book cached series volumes. The measured heap peak across all walks is
-141,768 B (measured by `dsn test --peaks`); the open sheet keeps only its
+143,800 B (measured by `dsn test --peaks`); the open sheet keeps only its
 metadata strings and one responsive cover buffer (~2.3 KB at 136 px) and
 releases them when closed. If an allocation or directory listing
 fails, the screen shows a scan/storage problem instead of crashing; damaged
@@ -479,7 +494,7 @@ ghosting.
   skipped). Book count is capped at 65,535 by `u16` ordinals; practically the
   160 KiB heap limits very large cards: a changed-cache Refresh holds a 10
   B/book old-hash index during the scan (~2,000 books is a safe ceiling at the
-  measured 141,768 B peak) and order rebuilds scale at roughly 24–26 B/book
+  measured 141,832 B peak) and order rebuilds scale at roughly 24–26 B/book
   plus the 12.8 KiB slot cache (host unit tests build 4,096-book orders; the
   largest screen fixture is 120 books). Oversized refresh attempts fail with
   the scan problem rather than crashing.
@@ -491,8 +506,9 @@ ghosting.
   511). EPUB paths must fit the 511-byte card path limit.
 - No mtime/stat call: file sizes are discovered during metadata extraction and
   cached (corrupt/unsupported EPUBs store size 0), recently-added order is
-  deterministic scan order, and same-path file replacement keeps cached
-  metadata until the app-folder catalogue files are deleted.
+  deterministic scan order; Refresh re-reads an EPUB when its cached size no
+  longer matches (one 2-byte ranged read at the old tail), while a same-size replacement keeps
+  cached metadata until the app-folder catalogue files are deleted.
 - Firmware recents are read once at launch/refresh; changes made by the reader
   while the app stays open are not re-read until reopen/Refresh. Pinned books
   outside the catalogue are shown/opened from the recent store or their stored
@@ -506,7 +522,7 @@ ghosting.
   solid black active/selected cards and quiet hairline section captions (no
   outlined heading chips or dithered fills) to reduce it, and new modals avoid
   grey/dithered scrims.
-- PSRAM is required because the measured code image (170,232 B) exceeds the
+- PSRAM is required because the measured code image (183,036 B) exceeds the
   61,440 B non-PSRAM ceiling and the scan/sort heap is 160 KiB.
 
 ## License

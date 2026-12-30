@@ -6,6 +6,8 @@ no device calls, solid ink/paper only (never grey/dither).
 
 ## Modules
 
+- `frame`: `flush_painted()`, which hands the frame already painted to the
+  panel mid-work through a clip-suppressed XPUI `Popup::show`.
 - `geometry`: neutral `RectI`/rect helpers and three-zone column split.
 - `glyph`: solid-ink drawing helpers (`draw_text`, rounded outlines, back
   arrow, pencil, flame, chevrons, sliders, lock, book, settings gear and the
@@ -18,9 +20,11 @@ no device calls, solid ink/paper only (never grey/dither).
   `draw_header` inspect descriptions.
 - `progress`: generic presentation-only `ProgressModal` (`Node`/`View` over
   any message type) with `ProgressModalData` (operation, optional
-  `ProgressStep`, title, stage, percent): full-screen scrim, centred rounded
-  white card, eyebrow with optional step counter, two-line wrapped title,
-  stage/percent row, outlined progress bar and inspect `progress` description.
+  `ProgressStep`, title, stage, optional percent): full-screen scrim, centred
+  rounded white card, eyebrow with optional step counter, two-line wrapped
+  title, stage/percent row and outlined progress bar when a percent is given,
+  or a shorter indeterminate card with just the stage when `percent` is `None`,
+  plus inspect `progress` description.
 - `status` / `status_font`: native CrossPoint-matched top status strip
   (panel top 10, height 20, 22 px inset): 24-hour clock, battery percent +
   16×12 glyph with 2×6 nub, floored fill and charging bolt; unknown battery
