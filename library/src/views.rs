@@ -18,8 +18,11 @@ use xpui::{
 
 use dessen_data::library::{ProgressMark, progress_mark};
 use dessen_ui::geometry::{RectI, rect, rect_i};
-use dessen_ui::glyph::{CHECKMARK_H, CHECKMARK_W, draw_checkmark, draw_settings_gear};
+use dessen_ui::glyph::{
+    CHECKMARK_H, CHECKMARK_W, draw_checkmark, draw_settings_gear, outline_rounded,
+};
 use dessen_ui::header::{HeaderGeometry, MIN_TOUCH, draw_header, header_layout_with_trailing};
+use dessen_ui::progress::ProgressModal;
 use dessen_ui::status::Status;
 use dessen_ui::tabs::{
     PILL_H, ROW_H, TabDirection, TabsGeometry, draw_tabs_with_direction, tabs_geometry_count,
@@ -175,6 +178,229 @@ pub struct Row {
     pub title_wrap: TwoLines,
     /// Wrapped section-heading ranges when `heading` is shown.
     pub heading_wrap: Option<TwoLines>,
+}
+
+/// Neutral library skeleton for the first opening frame: real status/header
+/// plus tab-strip and row-card placeholder shapes (no full-screen modal).
+pub struct SkeletonView<'a> {
+    pub status: &'a Status,
+    pub inset_top: i32,
+    pub measured: Size,
+}
+
+impl SkeletonView<'_> {
+    fn bar_centered(area: RectI, width: i32, height: i32, ink: Ink) {
+        let w = width.min(area.w).max(0);
+        if w <= 0 || area.h <= 0 {
+            return;
+        }
+        Renderer::fill_shape(
+            Rect::new(
+                area.x + (area.w - w) / 2,
+                area.y + (area.h - height).max(0) / 2,
+                w,
+                height,
+            ),
+            Shape::Rounded(height / 2),
+            ink,
+        );
+    }
+
+    fn bar_left(area: RectI, width: i32, height: i32, ink: Ink) {
+        let w = width.min(area.w).max(0);
+        if w <= 0 || area.h <= 0 {
+            return;
+        }
+        Renderer::fill_shape(
+            Rect::new(area.x, area.y + (area.h - height).max(0) / 2, w, height),
+            Shape::Rounded(height / 2),
+            ink,
+        );
+    }
+
+    fn heading(content_x: i32, content_w: i32, y: i32, label_w: i32, ink: Ink) -> i32 {
+        let font_h = Font::ui_small().line_height().max(1);
+        let row_h = font_h + 2 * HEADING_VPAD;
+        Self::bar_left(
+            RectI::new(content_x, y + HEADING_VPAD, label_w, font_h),
+            label_w,
+            8,
+            ink,
+        );
+        let rule_x = content_x + label_w + HEADING_RULE_GAP;
+        let right = content_x + content_w;
+        if rule_x < right {
+            Renderer::fill_shape(
+                Rect::new(rule_x, y + HEADING_VPAD + font_h / 2 - 1, right - rule_x, 1),
+                Shape::Rect,
+                ink,
+            );
+        }
+        row_h
+    }
+}
+
+impl Node<Msg> for SkeletonView<'_> {
+    fn measure(&mut self, available: Size) {
+        self.measured = Size::new(available.width.max(0), available.height.max(0));
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        let w = self.measured.width.max(0);
+        let h = self.measured.height.max(0);
+        Renderer::fill_shape(Rect::new(origin.x, origin.y, w, h), Shape::Rect, Ink::White);
+        let title_w = Font::ui().bold().text_width("Library");
+        let base = header_layout_with_trailing(
+            w,
+            self.inset_top,
+            title_w,
+            Font::ui().line_height().max(1),
+            0,
+        );
+        let geo = HeaderGeometry {
+            status: shift_rect_i(base.status, origin),
+            header: shift_rect_i(base.header, origin),
+            arrow: shift_rect_i(base.arrow, origin),
+            back_target: shift_rect_i(base.back_target, origin),
+            title: shift_rect_i(base.title, origin),
+            trailing: shift_rect_i(base.trailing, origin),
+            rule: shift_rect_i(base.rule, origin),
+            content_top: base.content_top + origin.y,
+        };
+        draw_header(&geo, self.status, "Library");
+        let content_x = origin.x + LIST_INSET;
+        let content_w = (w - 2 * LIST_INSET).max(0);
+        if content_w <= 0 {
+            return;
+        }
+        let tabs_row = rect_i(content_x, geo.content_top, content_w, ROW_H);
+        let tabs = tabs_geometry_count::<4>(tabs_row, 3, 0);
+        outline_rounded(tabs.outer, 18, 2, Ink::Black, Ink::White);
+        for seg in tabs.segments.iter().take(3) {
+            if seg.w <= 0 {
+                continue;
+            }
+            Self::bar_centered(
+                RectI::new(seg.x + 12, seg.y, (seg.w - 24).max(0), seg.h),
+                52,
+                6,
+                Ink::Black,
+            );
+        }
+        let mut y = tabs_row.y + ROW_H + LIST_GAP;
+        let bottom = origin.y + h - BOTTOM_MARGIN;
+        let row_h = 64;
+        let headings = [76, 132, 104];
+        let mut index = 0usize;
+        while y + 8 + 10 + ROW_GAP + row_h <= bottom {
+            y += Self::heading(
+                content_x,
+                content_w,
+                y,
+                headings[(index / 3) % headings.len()],
+                Ink::Black,
+            ) + ROW_GAP;
+            for _ in 0..3 {
+                if y + row_h > bottom {
+                    break;
+                }
+                let text_x = content_x + ROW_TEXT_PAD;
+                let text_w = (content_w - 2 * ROW_TEXT_PAD).max(0);
+                let title_w = match index % 3 {
+                    0 => 152,
+                    1 => 116,
+                    _ => 176,
+                };
+                Self::bar_left(
+                    RectI::new(text_x, y + 16, text_w, 10),
+                    title_w.min(text_w),
+                    8,
+                    Ink::Black,
+                );
+                Self::bar_left(
+                    RectI::new(text_x, y + 40, text_w, 8),
+                    92.min(text_w),
+                    6,
+                    Ink::Black,
+                );
+                y += row_h + ROW_GAP;
+                index += 1;
+            }
+        }
+    }
+
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
+        let w = self.measured.width.max(0);
+        let title_w = Font::ui().bold().text_width("Library");
+        let base = header_layout_with_trailing(
+            w,
+            self.inset_top,
+            title_w,
+            Font::ui().line_height().max(1),
+            0,
+        );
+        out.declare(
+            rect(shift_rect_i(base.back_target, origin)),
+            InputMask::TAP,
+            Trigger::Back,
+        );
+    }
+}
+
+impl View<Msg> for SkeletonView<'_> {
+    fn body(self) -> impl View<Msg> {
+        self
+    }
+    fn lower(self, _: Seal) -> impl Node<Msg> {
+        self
+    }
+}
+
+/// Library loading root: skeleton for the first opening frame or the shared
+/// progress modal while the SD card is being scanned/refreshed.
+pub enum LoadingRoot<'a> {
+    Skeleton(SkeletonView<'a>),
+    Progress(ProgressModal<'a>),
+}
+
+impl Node<Msg> for LoadingRoot<'_> {
+    fn measure(&mut self, available: Size) {
+        match self {
+            LoadingRoot::Skeleton(view) => Node::<Msg>::measure(view, available),
+            LoadingRoot::Progress(view) => Node::<Msg>::measure(view, available),
+        }
+    }
+    fn size(&self) -> Size {
+        match self {
+            LoadingRoot::Skeleton(view) => Node::<Msg>::size(view),
+            LoadingRoot::Progress(view) => Node::<Msg>::size(view),
+        }
+    }
+    fn render(&self, origin: Point) {
+        match self {
+            LoadingRoot::Skeleton(view) => Node::<Msg>::render(view, origin),
+            LoadingRoot::Progress(view) => Node::<Msg>::render(view, origin),
+        }
+    }
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
+        match self {
+            LoadingRoot::Skeleton(view) => Node::<Msg>::interactions(view, origin, out),
+            LoadingRoot::Progress(view) => Node::<Msg>::interactions(view, origin, out),
+        }
+    }
+}
+
+impl View<Msg> for LoadingRoot<'_> {
+    fn body(self) -> impl View<Msg> {
+        self
+    }
+    fn lower(self, _: Seal) -> impl Node<Msg> {
+        self
+    }
 }
 
 pub struct PageView<'a> {

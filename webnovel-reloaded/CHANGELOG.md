@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+- **Library skeleton on startup:** the loading screen now mirrors the real
+  library instead of showing a centered "Loading library…" card: real
+  status/back/title/rule header, outlined Update all / Check all button
+  placeholders with centered label bars, and boxed RoundedRaff card
+  placeholders (outlined cover boxes plus left-aligned title/subtitle/meta
+  bars) sized by the same layout as the loaded library. Back still exits.
+
 ## 0.1.3
 
 - Renamed the plugin to Web Novel Reloaded (`webnovel-reloaded`); the shared

@@ -17,7 +17,7 @@ Shared, host-testable crates live at the repo root:
 | Shared crate | What |
 |---|---|
 | [`crates/dessen-data/`](crates/dessen-data/) | Pure `no_std` + `alloc` data formats: Library CAT3 catalogue/recents/pins parsers with byte-guard fixtures, reading-session log + stats math (all-time totals), BTS1 v2 cache orchestration and 371-day heat ring, bounded JSON slice helpers and a streaming ranged-read JSON parser, forward-only streaming gzip inflater, neutral hash/format helpers |
-| [`crates/dessen-ui/`](crates/dessen-ui/) | Shared XPUI/dessen UI primitives: native-matched status strip, Bento-style status + back + title + rule header, generic progress modal, segmented pill tabs, generic built-in glyphs, text/date/duration/two-line-wrap helpers |
+| [`crates/dessen-ui/`](crates/dessen-ui/) | Shared XPUI/dessen UI primitives: native-matched status strip, Bento-style status + back + title + rule header, optional-percent / indeterminate progress modal, clipped-popup frame flush helper, segmented pill tabs, generic built-in glyphs, text/date/duration/two-line-wrap helpers |
 
 Each plugin is an app folder in the `dsn new` layout, so `dsn check`, `dsn
 build` and `dsn test` work from inside it (`cd library`, `cd firmware`, `cd

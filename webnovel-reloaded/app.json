@@ -3,7 +3,7 @@
   "title": "Web Novel Reloaded",
   "description": "Search, download and update web novels as EPUBs",
   "id": "org.example.webnovel-reloaded",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "authors": [
     "Web Novel Reloaded <webnovel-reloaded@example.org>"
   ],

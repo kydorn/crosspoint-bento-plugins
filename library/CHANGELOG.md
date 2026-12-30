@@ -1,5 +1,111 @@
 # Changelog
 
+## 0.5.10
+
+- **Visible progress for scans and Refresh:** `dessen_ui::ProgressModal` now
+  accepts `percent: Option<u32>`; `None` draws an indeterminate card with only
+  the stage (no `%` text or bar). Library opens Refresh (and a cold scan after
+  the opening skeleton) without a percentage while checking the tree, then
+  shows descriptive `Reading books done/total` / `Checking books done/total`
+  percentages updated at 20% buckets, and an indeterminate `Saving catalogue`
+  phase while order/group files and staged shards are written. Full rebuilds
+  now use a resumable depth-first walk (`RebuildJob`) so progress yields
+  between 8-book batches without re-walking the card, and unchanged-tree
+  Refresh uses the same stepped `SizeRefreshJob` (including `Saving catalogue`
+  when sizes changed). Painted progress frames are handed to the panel before
+  the next blocking step through `dessen_ui::frame::flush_painted` (a
+  clip-suppressed XPUI `Popup::show`, the only public mid-frame refresh path),
+  verified on the x4pro emulator with no popup artifact. Stack lowered to
+  6,656 B (4,468 B release peak / 5,524 B test-build peak) and heap kept at
+  163,840 B (143,800 B peak).
+
+## 0.5.9
+
+- **Refresh progress even when up to date:** an unchanged-tree Refresh now
+  always runs the shard-stepped check/update job (staged in place under the
+  rebuild marker) instead of returning immediately after the blocking tree
+  scan. Even an up-to-date refresh therefore advances the shared
+  `ProgressModal` through 20/40/60/80% while checking cached EPUB sizes;
+  changed books are still re-read in place during the same pass. This removes
+  the double size-check walk as well (0.5.10 makes those frames reach the
+  panel).
+## 0.5.8
+
+- **Skeleton matches the page:** row title/subtitle bars are left-aligned like
+  real rows (no centered bars or boxes), with quiet section-heading
+  placeholders (label bar + hairline rule) between row groups, matching the
+  Library list hierarchy.
+- **Refresh progress updates:** the targeted changed-size refresh yields a
+  frame each 20% progress bucket instead of only after a 1 s time budget, so
+  the shared ProgressModal advances 20/40/60/80% before closing even on fast
+  cards.
+## 0.5.7
+
+- **Matching skeleton and Refresh-only size recheck:** the skeleton no longer
+  boxes rows (it mirrors the unboxed rest rows with just title/subtitle bars).
+  Cached opening shows the cached library directly with no EPUB size probing
+  or cross-plugin marker dependency. Explicit Refresh checks cached EPUB sizes
+  (one 2-byte tail read per EPUB); when only sizes changed, it updates the
+  affected canonical shards and order files in place (shard-stepped progress
+  modal) instead of a full staged rebuild. Added/removed/renamed paths still
+  rebuild normally; size-0 slots are skipped; same-size replacement remains
+  undetected without mtime/stat.
+
+## 0.5.6
+
+- **Loading UX:** the first opening frame is now a library skeleton (status/header
+  with tab-strip and row-card placeholders) instead of a full-screen loading
+  card. SD scanning and the targeted changed-size refresh use the shared
+  `ProgressModal` component from Web Novel Reloaded (`Loading`/`Refreshing`/
+  `Updating` · `Library`, stage, percent, progress bar); the targeted refresh
+  runs shard-by-shard with a 1 s budget between frames so progress updates
+  without per-shard e-ink churn.
+## 0.5.5
+
+- **Faster stale-size checks and in-place open refresh:** the size probe reads
+  two bytes at the old tail in one ranged call (0 = shrank, 1 = same, 2 = grew)
+  instead of two calls; slots with stored size 0 (corrupt/unsupported) are
+  skipped so they are not re-read on every open. When opening finds changed
+  EPUB sizes, only the affected canonical shard is rewritten (under the
+  rebuild marker) and only the sort/group files are rebuilt — no directory
+  walk, no staged copy of every shard, and no long `Saving catalogue...` phase.
+  The opening and first-scan loading states share the single `Loading library…`
+  view instead of showing a second loading page. Explicit Refresh still
+  handles added, removed, renamed or missing paths.
+
+## 0.5.4
+
+- **Opening checks cached EPUB sizes:** a cached launch now scans its stored
+  slots (no directory walk) and verifies each EPUB's file size with two ranged
+  reads; a changed size automatically runs the normal rebuild/refresh path
+  under the loading view instead of requiring a manual Refresh. Missing or
+  unreadable cached paths still wait for explicit Refresh (stale-tree cached
+  startup stays unchanged), and added/removed/renamed books still refresh
+  explicitly. Picks up series/title metadata written by Web Novel Reloaded as
+  soon as Library opens, and Bento Home then reads the refreshed cache.
+
+## 0.5.3
+
+- **Fast-show startup loading page:** opening Library now builds only the
+  initial screen state and paints a `Loading library…` / `Please wait…`
+  loading view on the first frame; the following tick opens the catalogue and
+  activates the cached view (or starts the first scan). Cached startup no
+  longer blocks before the first paint. The inspect test build keeps the
+  eager open so screen walks start on the loaded screen.
+- Stack raised to 8,448 B for the deeper opening path (measured 7,548 B peak,
+  ~12% headroom).
+
+## 0.5.2
+
+- **Changed EPUBs picked up by Refresh:** when the path tree is unchanged,
+  Refresh now compares each cached EPUB's stored file size with two ranged
+  reads at the old end (no stat call). A changed size re-reads that book's
+  OPF metadata (title/author/series/index) while keeping its `first_seen`
+  slot order; unchanged books reuse their cached slots untouched. This picks
+  up series/title metadata added by the Web Novel Reloaded updater and the
+  browser plugin at the same path. Same-size content replacement remains
+  undetected because the host exposes no mtime/stat.
+
 ## 0.5.1
 
 - **Continued section headings:** when a section (grouped Title/Author/Series

@@ -202,49 +202,56 @@ struct LibraryLayout {
     cards: Rect,
 }
 
+fn library_layout(origin: Point, w: i32, h: i32, inset_top: i32) -> LibraryLayout {
+    let full = Rect::new(origin.x, origin.y, w, h);
+    let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
+    let mut header = header_layout(w, inset_top, title_w, body_lh());
+    header.status = shift(header.status, origin);
+    header.header = shift(header.header, origin);
+    header.arrow = shift(header.arrow, origin);
+    header.back_target = shift(header.back_target, origin);
+    header.title = shift(header.title, origin);
+    header.trailing = shift(header.trailing, origin);
+    header.rule = shift(header.rule, origin);
+    header.content_top += origin.y;
+    let content_x = origin.x + MARGIN;
+    let content_w = (w - 2 * MARGIN).max(0);
+    let gap = 8;
+    let btn_w = ((content_w - gap) / 2).max(0);
+    let btn_y = header.content_top;
+    let update_all = Rect::new(content_x, btn_y, btn_w, BUTTON_H);
+    let check_all = Rect::new(
+        content_x + btn_w + gap,
+        btn_y,
+        content_w - btn_w - gap,
+        BUTTON_H,
+    );
+    let list_top = btn_y + BUTTON_H + 10;
+    let notice_h = small_lh() * 2 + 6;
+    let list_bottom = (origin.y + h - 8 - notice_h).max(list_top);
+    let cards = Rect::new(
+        content_x,
+        list_top,
+        content_w,
+        (list_bottom - list_top).max(0),
+    );
+    LibraryLayout {
+        full,
+        header,
+        update_all,
+        check_all,
+        cards,
+    }
+}
+
 impl LibraryView<'_> {
     fn layout(&self, origin: Point) -> LibraryLayout {
-        let w = self.measured.width.max(0);
-        let h = self.measured.height.max(0);
-        let full = Rect::new(origin.x, origin.y, w, h);
-        let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
-        let mut header = header_layout(w, self.inset_top, title_w, body_lh());
-        header.status = shift(header.status, origin);
-        header.header = shift(header.header, origin);
-        header.arrow = shift(header.arrow, origin);
-        header.back_target = shift(header.back_target, origin);
-        header.title = shift(header.title, origin);
-        header.trailing = shift(header.trailing, origin);
-        header.rule = shift(header.rule, origin);
-        header.content_top += origin.y;
-        let content_x = origin.x + MARGIN;
-        let content_w = (w - 2 * MARGIN).max(0);
-        let gap = 8;
-        let btn_w = ((content_w - gap) / 2).max(0);
-        let btn_y = header.content_top;
-        let update_all = Rect::new(content_x, btn_y, btn_w, BUTTON_H);
-        let check_all = Rect::new(
-            content_x + btn_w + gap,
-            btn_y,
-            content_w - btn_w - gap,
-            BUTTON_H,
-        );
-        let list_top = btn_y + BUTTON_H + 10;
-        let notice_h = small_lh() * 2 + 6;
-        let list_bottom = (origin.y + h - 8 - notice_h).max(list_top);
-        let cards = Rect::new(
-            content_x,
-            list_top,
-            content_w,
-            (list_bottom - list_top).max(0),
-        );
-        LibraryLayout {
-            full,
-            header,
-            update_all,
-            check_all,
-            cards,
-        }
+        library_layout(
+            origin,
+            self.measured.width.max(0),
+            self.measured.height.max(0),
+            self.inset_top,
+        )
     }
 }
 
@@ -734,13 +741,52 @@ impl View<crate::screens::Msg> for BookView<'_> {
     }
 }
 
-pub struct LoadingView<'a> {
+/// Library loading skeleton: real status/header, outlined Update all and Check
+/// all placeholders, and the same boxed RoundedRaff cards (cover boxes and
+/// left-aligned title/subtitle/meta bars) the loaded library shows.
+pub struct SkeletonView<'a> {
     pub status: &'a Status,
     pub inset_top: i32,
     pub measured: Size,
 }
 
-impl Node<crate::screens::Msg> for LoadingView<'_> {
+impl SkeletonView<'_> {
+    fn bar_centered(area: Rect, width: i32, height: i32, ink: Ink) {
+        let w = width.min(area.width()).max(0);
+        if w <= 0 || area.height() <= 0 {
+            return;
+        }
+        Renderer::fill_shape(
+            Rect::new(
+                area.x() + (area.width() - w) / 2,
+                area.y() + (area.height() - height).max(0) / 2,
+                w,
+                height,
+            ),
+            Shape::Rounded(height / 2),
+            ink,
+        );
+    }
+
+    fn bar_left(area: Rect, width: i32, height: i32, ink: Ink) {
+        let w = width.min(area.width()).max(0);
+        if w <= 0 || area.height() <= 0 {
+            return;
+        }
+        Renderer::fill_shape(
+            Rect::new(
+                area.x(),
+                area.y() + (area.height() - height).max(0) / 2,
+                w,
+                height,
+            ),
+            Shape::Rounded(height / 2),
+            ink,
+        );
+    }
+}
+
+impl Node<crate::screens::Msg> for SkeletonView<'_> {
     fn measure(&mut self, available: Size) {
         self.measured = Size::new(available.width.max(0), available.height.max(0));
     }
@@ -750,61 +796,83 @@ impl Node<crate::screens::Msg> for LoadingView<'_> {
     fn render(&self, origin: Point) {
         let w = self.measured.width.max(0);
         let h = self.measured.height.max(0);
-        Renderer::fill_shape(Rect::new(origin.x, origin.y, w, h), Shape::Rect, Ink::White);
-        let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
-        let mut header = header_layout(w, self.inset_top, title_w, body_lh());
-        header.status = shift(header.status, origin);
-        header.header = shift(header.header, origin);
-        header.arrow = shift(header.arrow, origin);
-        header.back_target = shift(header.back_target, origin);
-        header.title = shift(header.title, origin);
-        header.trailing = shift(header.trailing, origin);
-        header.rule = shift(header.rule, origin);
-        header.content_top += origin.y;
-        draw_header(&header, self.status, "Web Novel Reloaded");
-        let body = Font::ui().bold();
-        let small = Font::ui_small();
-        let card = Rect::new(origin.x + MARGIN, header.content_top, w - 2 * MARGIN, 128);
-        outline_rounded(
-            rect_i(card.x(), card.y(), card.width(), card.height()),
-            CARD_RADIUS,
-            2,
-            Ink::Black,
-            Ink::White,
-        );
-        let heading = "Loading library…";
-        let hw = body.text_width(heading).min(card.width() - 32);
-        Renderer::draw_truncated(
-            Point::new(card.x() + (card.width() - hw) / 2, card.y() + 34),
-            heading,
-            body,
-            card.width() - 32,
-            Ink::Black,
-        );
-        let sub = "Please wait…";
-        let sw = small.text_width(sub).min(card.width() - 32);
-        Renderer::draw_truncated(
-            Point::new(card.x() + (card.width() - sw) / 2, card.y() + 76),
-            sub,
-            small,
-            card.width() - 32,
-            Ink::Black,
-        );
+        let layout = library_layout(origin, w, h, self.inset_top);
+        Renderer::fill_shape(layout.full, Shape::Rect, Ink::White);
+        draw_header(&layout.header, self.status, "Web Novel Reloaded");
+
+        for (rect, bar_w) in [(layout.update_all, 76), (layout.check_all, 64)] {
+            Renderer::fill_shape(rect, Shape::Rounded(BUTTON_RADIUS), Ink::White);
+            Renderer::stroke_shape(rect, Shape::Rounded(BUTTON_RADIUS), 2, Ink::Black);
+            Self::bar_centered(rect, bar_w, 6, Ink::Black);
+        }
+
+        let capacity = ((layout.cards.height() + CARD_GAP) / (CARD_H + CARD_GAP)).max(1) as usize;
+        let mut y = layout.cards.y();
+        let title_widths = [188, 148, 220, 164];
+        let sub_widths = [156, 196, 132, 176];
+        let meta_widths = [96, 120, 84, 108];
+        for index in 0..capacity {
+            let rect = Rect::new(layout.cards.x(), y, layout.cards.width(), CARD_H);
+            outline_rounded(
+                rect_i(rect.x(), rect.y(), rect.width(), rect.height()),
+                CARD_RADIUS,
+                2,
+                Ink::Black,
+                Ink::White,
+            );
+            let cover_rect = Rect::new(
+                rect.x() + CARD_PAD,
+                rect.y() + (CARD_H - COVER_H) / 2,
+                COVER_W,
+                COVER_H,
+            );
+            Renderer::fill_shape(cover_rect, Shape::Rounded(8), Ink::White);
+            Renderer::stroke_shape(cover_rect, Shape::Rounded(8), 2, Ink::Black);
+            let text_x = cover_rect.right() + 12;
+            let text_w = (rect.right() - CARD_PAD - text_x).max(0);
+            let title_h = body_lh();
+            let small_h = small_lh();
+            let block_h = title_h + 2 + small_h + 2 + small_h;
+            let mut ty = rect.y() + (CARD_H - block_h).max(0) / 2;
+            Self::bar_left(
+                Rect::new(text_x, ty, text_w, title_h),
+                title_widths[index % title_widths.len()],
+                10,
+                Ink::Black,
+            );
+            ty += title_h + 2;
+            Self::bar_left(
+                Rect::new(text_x, ty, text_w, small_h),
+                sub_widths[index % sub_widths.len()],
+                6,
+                Ink::Black,
+            );
+            ty += small_h + 2;
+            Self::bar_left(
+                Rect::new(text_x, ty, text_w, small_h),
+                meta_widths[index % meta_widths.len()],
+                6,
+                Ink::Black,
+            );
+            y += CARD_H + CARD_GAP;
+            if y + CARD_H > layout.cards.bottom() {
+                break;
+            }
+        }
     }
     fn interactions(&mut self, origin: Point, out: &mut Interactions<crate::screens::Msg>) {
         let w = self.measured.width.max(0);
-        let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
-        let header = header_layout(w, self.inset_top, title_w, body_lh());
-        let back = shift(header.back_target, origin);
+        let h = self.measured.height.max(0);
+        let layout = library_layout(origin, w, h, self.inset_top);
         out.declare(
-            rect(back),
+            rect(layout.header.back_target),
             InputMask::TAP,
-            Trigger::Message(crate::screens::Msg::Key(xpui::Key::Back)),
+            Trigger::Back,
         );
     }
 }
 
-impl View<crate::screens::Msg> for LoadingView<'_> {
+impl View<crate::screens::Msg> for SkeletonView<'_> {
     fn body(self) -> impl View<crate::screens::Msg> {
         self
     }

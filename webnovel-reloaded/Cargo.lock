@@ -39,7 +39,7 @@ dependencies = [
 
 [[package]]
 name = "webnovel-reloaded"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "dessen-ui",
  "miniz_oxide",

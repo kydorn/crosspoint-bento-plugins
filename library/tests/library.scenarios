@@ -876,6 +876,16 @@ check "Gamma Book" above "Beta Book"
 check "Alpha Book" below "Beta Book"
 check text "2/3 books" is font=small
 
+# A rewritten EPUB at the same path changes the cached file size; cached
+# opening shows the cached metadata, and explicit Refresh re-reads the changed
+# EPUB (series/index) keeping first_seen order.
+walk rescan-changed-cached fs=fixtures/rescan-changed expect="Alpha Book" :
+check row "Alpha Book" is subtitle="Author One"
+walk rescan-changed-refresh fs=fixtures/rescan-changed expect="Alpha Book" : @Refresh
+check row "Alpha Book" is subtitle="#1 · Author One"
+walk rescan-changed-sheet fs=fixtures/rescan-changed expect="Book" : @Refresh @"Alpha Book"
+check text "Alpha Cycle #1" is shown
+
 # Full fixture: select a row after the first scan writes the cache, then tap
 # Refresh; an unchanged card must preserve the selection and position.
 walk refresh-unchanged-preserves-selection fs=fixtures/full expect="7 Lanterns" : n n @Refresh

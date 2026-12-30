@@ -16,7 +16,7 @@ use crate::library::Book;
 use crate::progress_restore;
 use crate::session::Session;
 use crate::sys;
-use crate::views::{BookDetail, BookView, CardData, LibraryView, LoadingView, ReopenView};
+use crate::views::{BookDetail, BookView, CardData, LibraryView, ReopenView, SkeletonView};
 use dessen_ui::progress::{ProgressModal, ProgressModalData, ProgressStep};
 use dessen_ui::status::Status;
 
@@ -447,13 +447,13 @@ impl Screen for WebNovelScreen {
                     }),
                     title: &p.title,
                     stage: &p.stage,
-                    percent: p.percent,
+                    percent: Some(p.percent),
                 },
                 measured: Size::ZERO,
             });
         }
         xpui::Either::Second(if self.loading {
-            xpui::Either::First(LoadingView {
+            xpui::Either::First(SkeletonView {
                 status: &self.status,
                 inset_top: self.inset_top,
                 measured: Size::ZERO,

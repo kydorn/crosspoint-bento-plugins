@@ -3,6 +3,7 @@
 //! the firmware keyboard and opening a book. Every host call lives here; pure
 //! parsing/sorting lives in `series`, `catalog`, `recents` and `text`.
 
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -36,13 +37,71 @@ const HASH_RECORD_BYTES: usize = 10;
 const WALK_BUFFER_BYTES: usize = 48 * 1024;
 const MAX_LIBRARY_DEPTH: u8 = 5;
 
-/// Phases reported by [`Catalog::refresh`] so the screen can show feedback
-/// even when the card tree turns out unchanged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RefreshPhase {
-    Scanning,
-    Reading,
+/// Stepwise changed-size metadata refresh state (one shard per step so the
+/// screen can render progress between chunks without walking directories).
+pub struct SizeRefreshJob {
+    count: u16,
+    done: u16,
+    old_shards: u16,
+    next_shard: u16,
+    changed: bool,
+    saving: bool,
+    shard_buf: Vec<u8>,
+}
+
+struct WalkFrame {
+    dir: String,
+    depth: u8,
+    subdirs: Vec<String>,
+    next_subdir: usize,
+    next_entry: usize,
+    files_done: bool,
+}
+
+/// Stepwise full rebuild state: resumable depth-first card walk plus staged
+/// shard writing and the old catalogue lookup index.
+pub struct RebuildJob {
+    total: u16,
+    done: u16,
+    old_count: u16,
+    old_shards: u32,
+    old_hash_records: Vec<u8>,
+    old_hashes: Vec<u64>,
+    old_perm: Vec<u16>,
+    old_slot: Vec<u8>,
+    next_first_seen: u32,
+    shard_buf: Vec<u8>,
+    shard_index: u16,
+    actual_hash: u64,
+    listing: Vec<u8>,
+    entries: Vec<(u32, u16)>,
+    frames: Vec<WalkFrame>,
+    saving: bool,
+}
+
+pub enum RefreshJob {
+    Sizes(SizeRefreshJob),
+    Rebuild(Box<RebuildJob>),
+}
+
+impl RefreshJob {
+    pub fn progress(&self) -> (u16, u16, &'static str) {
+        match self {
+            RefreshJob::Sizes(job) => (job.done, job.count, "Checking books"),
+            RefreshJob::Rebuild(job) => (job.done, job.total, "Reading books"),
+        }
+    }
+}
+
+pub enum RefreshStep {
+    Continue,
     Saving,
+    Done(bool),
+}
+
+pub enum RefreshOutcome {
+    Unchanged,
+    Job(RefreshJob),
 }
 
 /// Reads ranges of one book file on the card for the EPUB metadata parser.
@@ -206,6 +265,26 @@ pub fn inset_top() -> i32 {
 fn has_epub_extension(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 5 && bytes[bytes.len() - 5..].eq_ignore_ascii_case(b".epub")
+}
+
+fn epub_size_matches(path: &str, cached_size: u32) -> bool {
+    if cached_size == 0 {
+        return true;
+    }
+    let reader = PathReader {
+        path: path.as_bytes(),
+    };
+    series::file_size_matches(&reader, cached_size)
+}
+
+fn epub_size_changed(path: &str, cached_size: u32) -> bool {
+    if cached_size == 0 {
+        return false;
+    }
+    let reader = PathReader {
+        path: path.as_bytes(),
+    };
+    series::file_size_changed(&reader, cached_size) == Some(true)
 }
 
 fn base_name(path: &str) -> &str {
@@ -403,7 +482,10 @@ impl Catalog {
         catalog::decode_slot(&bytes)
     }
 
-    fn read_old_slot_bytes(&self, ordinal: u16, out: &mut [u8; SLOT_BYTES]) -> bool {
+    fn read_old_slot_bytes(&self, ordinal: u16, out: &mut [u8]) -> bool {
+        if out.len() != SLOT_BYTES {
+            return false;
+        }
         let shard = ordinal / SLOTS_PER_SHARD;
         let slot = usize::from(ordinal % SLOTS_PER_SHARD);
         let mut suffix = [0u8; 24];
@@ -599,121 +681,475 @@ impl Catalog {
         Some((count as u16, hash))
     }
 
-    /// Validates the card tree against the cached catalogue and rebuilds it
-    /// when paths were added, removed or renamed. Returns `Ok(false)` when the
-    /// tree is unchanged, `Ok(true)` after a rebuild, or `Err(())` when
-    /// scanning or rebuilding failed. Unchanged paths keep their metadata and
-    /// `first_seen` by path hash; only new EPUB paths are read.
-    pub fn refresh(
-        &mut self,
-        mut progress: impl FnMut(RefreshPhase, u16, u16),
-    ) -> Result<bool, ()> {
+    fn load_old_index(&self, old_count: u16) -> Option<(Vec<u8>, Vec<u64>, Vec<u16>)> {
+        let mut old_hash_records: Vec<u8> = Vec::new();
+        let mut old_hashes: Vec<u64> = Vec::new();
+        let mut old_perm: Vec<u16> = Vec::new();
+        if old_count == 0 {
+            return Some((old_hash_records, old_hashes, old_perm));
+        }
+        let mut records = Vec::new();
+        if self.load_hash_records(&mut records) {
+            old_hash_records = records;
+            return Some((old_hash_records, old_hashes, old_perm));
+        }
+        let count = usize::from(old_count);
+        if old_hashes.try_reserve_exact(count).is_err()
+            || old_perm.try_reserve_exact(count).is_err()
+        {
+            return None;
+        }
+        old_hashes.resize(count, 0);
+        old_perm.extend(0..old_count);
+        let old_shards =
+            (u32::from(old_count) + u32::from(SLOTS_PER_SHARD) - 1) / u32::from(SLOTS_PER_SHARD);
+        let mut shard_buf: Vec<u8> = Vec::new();
+        for shard in 0..old_shards as u16 {
+            if !self.read_shard(shard, &mut shard_buf) {
+                continue;
+            }
+            let base = shard * SLOTS_PER_SHARD;
+            let slots = usize::from((old_count - base).min(SLOTS_PER_SHARD));
+            for i in 0..slots {
+                let start = i * SLOT_BYTES;
+                let Some(slot) = shard_buf.get(start..start + SLOT_BYTES) else {
+                    break;
+                };
+                if let Some(hash) = catalog::slot_path_hash(slot)
+                    && hash != 0
+                {
+                    old_hashes[usize::from(base + i as u16)] = hash;
+                }
+            }
+        }
+        old_perm.sort_unstable_by_key(|&ordinal| (old_hashes[usize::from(ordinal)], ordinal));
+        Some((old_hash_records, old_hashes, old_perm))
+    }
+
+    pub fn begin_size_refresh(&self) -> Option<SizeRefreshJob> {
+        if !self.meta_valid || self.meta.book_count == 0 {
+            return None;
+        }
+        let count = self.meta.book_count;
+        let old_shards =
+            (u32::from(count) + u32::from(SLOTS_PER_SHARD) - 1) / u32::from(SLOTS_PER_SHARD);
+        let mut shard_buf: Vec<u8> = Vec::new();
+        if shard_buf.try_reserve_exact(SHARD_BYTES).is_err() {
+            return None;
+        }
+        if !self.write_suffix(REBUILD_MARKER, b"1") {
+            return None;
+        }
+        Some(SizeRefreshJob {
+            count,
+            old_shards: old_shards as u16,
+            next_shard: 0,
+            done: 0,
+            changed: false,
+            saving: false,
+            shard_buf,
+        })
+    }
+
+    pub fn step_size_refresh(&mut self, job: &mut SizeRefreshJob) -> Result<RefreshStep, ()> {
+        if job.saving {
+            let count = job.count;
+            let mut lookup = TempLookup::new_canonical(self);
+            let mut writer = CatalogWriterImpl { catalog: self };
+            if !catalog::build_orders_and_store(count, &mut lookup, &mut writer) {
+                self.invalidate_cache();
+                return Err(());
+            }
+            drop(lookup);
+            if !self.delete_suffix(REBUILD_MARKER) {
+                self.invalidate_cache();
+                return Err(());
+            }
+            return Ok(RefreshStep::Done(true));
+        }
+        if job.next_shard < job.old_shards {
+            let shard = job.next_shard;
+            if !self.read_shard(shard, &mut job.shard_buf) {
+                self.invalidate_cache();
+                return Err(());
+            }
+            let base = shard * SLOTS_PER_SHARD;
+            let slots = usize::from((job.count - base).min(SLOTS_PER_SHARD));
+            let bytes = slots * SLOT_BYTES;
+            if job.shard_buf.len() != bytes {
+                self.invalidate_cache();
+                return Err(());
+            }
+            let mut shard_changed = false;
+            for i in 0..slots {
+                let start = i * SLOT_BYTES;
+                let (path, name, path_hash, first_seen) = {
+                    let Some(slot) = job.shard_buf.get(start..start + SLOT_BYTES) else {
+                        self.invalidate_cache();
+                        return Err(());
+                    };
+                    let Some(view) = catalog::SlotView::parse(slot) else {
+                        self.invalidate_cache();
+                        return Err(());
+                    };
+                    if !has_epub_extension(view.path())
+                        || !epub_size_changed(view.path(), view.file_size())
+                    {
+                        continue;
+                    }
+                    (
+                        String::from(view.path()),
+                        String::from(view.name()),
+                        view.path_hash(),
+                        view.first_seen(),
+                    )
+                };
+                shard_changed = true;
+                job.changed = true;
+                let reader = PathReader {
+                    path: path.as_bytes(),
+                };
+                let (mut meta, file_size) = series::extract_epub_metadata(&reader)
+                    .unwrap_or_else(|_| (series::BookMeta::default(), 0));
+                merge_sidecar_series(&path, &mut meta);
+                let book = Book {
+                    path,
+                    name,
+                    title: meta.title,
+                    author: meta.author,
+                    series: meta.series,
+                    series_index: meta.series_index,
+                    path_hash,
+                    first_seen,
+                    file_size,
+                };
+                catalog::encode_slot(&book, &mut job.shard_buf[start..start + SLOT_BYTES]);
+            }
+            if shard_changed {
+                let mut suffix = [0u8; 24];
+                let len = shard_suffix(RECORD_PREFIX, shard, &mut suffix);
+                if !self.write_suffix(&suffix[..len], &job.shard_buf[..bytes]) {
+                    self.invalidate_cache();
+                    return Err(());
+                }
+            }
+            job.next_shard += 1;
+            job.done = job.done.saturating_add(slots as u16);
+            if job.next_shard < job.old_shards {
+                return Ok(RefreshStep::Continue);
+            }
+        }
+        if !job.changed {
+            let _ = self.delete_suffix(REBUILD_MARKER);
+            return Ok(RefreshStep::Done(false));
+        }
+        job.saving = true;
+        Ok(RefreshStep::Saving)
+    }
+
+    /// Validates the card tree against the cached catalogue. Returns
+    /// `Unchanged` when the cache is current, or a stepped refresh job:
+    /// `Sizes` when only cached EPUB sizes need checking, `Rebuild` when paths
+    /// were added, removed or renamed. Unchanged paths keep their metadata and
+    /// `first_seen` by path hash; only new or resized EPUBs are read.
+    pub fn refresh_start(&mut self) -> Result<RefreshOutcome, ()> {
         let mut listing: Vec<u8> = Vec::new();
         if listing.try_reserve_exact(WALK_BUFFER_BYTES).is_err() {
             return Err(());
         }
         listing.resize(WALK_BUFFER_BYTES, 0);
         let mut entries: Vec<(u32, u16)> = Vec::new();
-        progress(RefreshPhase::Scanning, 0, 0);
         let Some((scan_count, scan_hash)) = self.scan_tree(&mut listing, &mut entries) else {
             return Err(());
+        };
+        let old_count = if self.meta_valid {
+            self.meta.book_count
+        } else {
+            0
         };
         if self.meta_valid
             && self.meta.book_count == scan_count
             && self.meta.tree_hash == scan_hash
             && self.orders_valid(scan_count)
         {
-            return Ok(false);
+            if self.meta.book_count == 0 {
+                return Ok(RefreshOutcome::Unchanged);
+            }
+            drop(listing);
+            drop(entries);
+            let job = self.begin_size_refresh().ok_or(())?;
+            return Ok(RefreshOutcome::Job(RefreshJob::Sizes(job)));
         }
+        let job = self
+            .begin_rebuild_job(old_count, scan_count, listing, entries)
+            .ok_or(())?;
+        Ok(RefreshOutcome::Job(RefreshJob::Rebuild(Box::new(job))))
+    }
 
-        let old_count = if self.meta_valid {
-            self.meta.book_count
-        } else {
-            0
-        };
+    fn begin_rebuild_job(
+        &self,
+        old_count: u16,
+        total: u16,
+        listing: Vec<u8>,
+        entries: Vec<(u32, u16)>,
+    ) -> Option<RebuildJob> {
+        let (old_hash_records, old_hashes, old_perm) = self.load_old_index(old_count)?;
         let old_shards =
             (u32::from(old_count) + u32::from(SLOTS_PER_SHARD) - 1) / u32::from(SLOTS_PER_SHARD);
-        let mut old_hash_records: Vec<u8> = Vec::new();
-        let mut old_hashes: Vec<u64> = Vec::new();
-        let mut old_perm: Vec<u16> = Vec::new();
-        if old_count > 0 {
-            let loaded = {
-                let mut records = Vec::new();
-                if self.load_hash_records(&mut records) {
-                    old_hash_records = records;
-                    true
-                } else {
-                    false
-                }
-            };
-            if !loaded {
-                let count = usize::from(old_count);
-                if old_hashes.try_reserve_exact(count).is_err()
-                    || old_perm.try_reserve_exact(count).is_err()
-                {
-                    return Err(());
-                }
-                old_hashes.resize(count, 0);
-                old_perm.extend(0..old_count);
-                let mut shard_buf: Vec<u8> = Vec::new();
-                for shard in 0..old_shards as u16 {
-                    if !self.read_shard(shard, &mut shard_buf) {
-                        continue;
-                    }
-                    let base = shard * SLOTS_PER_SHARD;
-                    let slots = usize::from((old_count - base).min(SLOTS_PER_SHARD));
-                    for i in 0..slots {
-                        let start = i * SLOT_BYTES;
-                        let Some(slot) = shard_buf.get(start..start + SLOT_BYTES) else {
-                            break;
-                        };
-                        if let Some(hash) = catalog::slot_path_hash(slot)
-                            && hash != 0
-                        {
-                            old_hashes[usize::from(base + i as u16)] = hash;
-                        }
-                    }
-                }
-                drop(shard_buf);
-                old_perm
-                    .sort_unstable_by_key(|&ordinal| (old_hashes[usize::from(ordinal)], ordinal));
-            }
-        }
-
         let mut shard_buf: Vec<u8> = Vec::new();
         if shard_buf.try_reserve_exact(SHARD_BYTES).is_err() {
-            return Err(());
+            return None;
         }
         shard_buf.resize(SHARD_BYTES, 0);
-        let mut old_slot = [0u8; SLOT_BYTES];
-        let mut next_first_seen = if self.meta_valid {
-            self.meta.next_first_seen.max(1)
-        } else {
-            1
-        };
-        let total = scan_count;
-        if total > 0 {
-            progress(RefreshPhase::Reading, 0, total);
+        let mut old_slot: Vec<u8> = Vec::new();
+        if old_slot.try_reserve_exact(SLOT_BYTES).is_err() {
+            return None;
         }
-        let mut new_count: u16 = 0;
-        let mut shard_index: u16 = 0;
-        let mut actual_hash: u64 = 0xCBF2_9CE4_8422_2325;
-        let ok = self.walk_books(&mut listing, &mut entries, "/", 0, &mut |path| {
-            if new_count == u16::MAX {
-                return false;
+        old_slot.resize(SLOT_BYTES, 0);
+        let mut job = RebuildJob {
+            total,
+            done: 0,
+            old_count,
+            old_shards,
+            old_hash_records,
+            old_hashes,
+            old_perm,
+            old_slot,
+            next_first_seen: if self.meta_valid {
+                self.meta.next_first_seen.max(1)
+            } else {
+                1
+            },
+            shard_buf,
+            shard_index: 0,
+            actual_hash: 0xCBF2_9CE4_8422_2325,
+            listing,
+            entries,
+            frames: Vec::new(),
+            saving: false,
+        };
+        match self.load_walk_frame(&mut job, "/", 0) {
+            Ok(Some(frame)) => {
+                job.frames.push(frame);
+                Some(job)
             }
-            let hash = catalog::path_hash(path);
-            let reused = if !old_hash_records.is_empty() {
-                self.match_hash_records(&old_hash_records, hash, path, old_count, &mut old_slot)
-            } else {
-                self.match_hash_hashes(&old_hashes, &old_perm, hash, path, &mut old_slot)
+            _ => None,
+        }
+    }
+
+    fn load_walk_frame(
+        &self,
+        job: &mut RebuildJob,
+        dir: &str,
+        depth: u8,
+    ) -> Result<Option<WalkFrame>, ()> {
+        let got = self.list_dir(dir, &mut job.listing);
+        if got < 0 {
+            return if depth == 0 { Err(()) } else { Ok(None) };
+        }
+        let len = (got as usize).min(job.listing.len());
+        job.entries.clear();
+        let mut pos = 0usize;
+        while pos < len {
+            let end = job.listing[pos..len]
+                .iter()
+                .position(|&byte| byte == b'\n')
+                .map(|at| pos + at)
+                .unwrap_or(len);
+            if end > pos {
+                let line_len = end - pos;
+                if line_len <= u16::MAX as usize {
+                    job.entries.push((pos as u32, line_len as u16));
+                }
+            }
+            pos = if end < len { end + 1 } else { len };
+        }
+        job.entries.sort_unstable_by(|&(sa, la), &(sb, lb)| {
+            let a = &job.listing[sa as usize..sa as usize + usize::from(la)];
+            let b = &job.listing[sb as usize..sb as usize + usize::from(lb)];
+            a.cmp(b)
+        });
+        let mut subdirs: Vec<String> = Vec::new();
+        let mut path = String::new();
+        for &(start, line_len) in job.entries.iter() {
+            let raw = &job.listing[start as usize..start as usize + usize::from(line_len)];
+            let is_dir = raw.last() == Some(&b'/');
+            let name_bytes = if is_dir { &raw[..raw.len() - 1] } else { raw };
+            let Ok(name) = core::str::from_utf8(name_bytes) else {
+                continue;
             };
-            let slot_in_shard = usize::from(new_count % SLOTS_PER_SHARD);
-            let start = slot_in_shard * SLOT_BYTES;
-            if reused.is_some() {
-                shard_buf[start..start + SLOT_BYTES].copy_from_slice(&old_slot);
+            if !is_dir {
+                continue;
+            }
+            if name.is_empty()
+                || name.starts_with('.')
+                || hidden_system(name)
+                || (depth == 0 && resource_folder(name))
+            {
+                continue;
+            }
+            path.clear();
+            path.push_str(dir);
+            if !path.ends_with('/') {
+                path.push('/');
+            }
+            path.push_str(name);
+            if path.len() > catalog::MAX_PATH_BYTES {
+                continue;
+            }
+            if depth < MAX_LIBRARY_DEPTH {
+                subdirs.push(String::from(path.as_str()));
+            }
+        }
+        Ok(Some(WalkFrame {
+            dir: String::from(dir),
+            depth,
+            subdirs,
+            next_subdir: 0,
+            next_entry: 0,
+            files_done: false,
+        }))
+    }
+
+    fn next_walk_path(&self, job: &mut RebuildJob) -> Option<String> {
+        loop {
+            {
+                let frame = job.frames.last_mut()?;
+                if !frame.files_done {
+                    let entries_len = job.entries.len();
+                    let mut found: Option<String> = None;
+                    while frame.next_entry < entries_len {
+                        let index = frame.next_entry;
+                        frame.next_entry += 1;
+                        let (start, line_len) = job.entries[index];
+                        let raw =
+                            &job.listing[start as usize..start as usize + usize::from(line_len)];
+                        if raw.last() == Some(&b'/') {
+                            continue;
+                        }
+                        let Ok(name) = core::str::from_utf8(raw) else {
+                            continue;
+                        };
+                        if name.is_empty() || name.starts_with('.') || hidden_system(name) {
+                            continue;
+                        }
+                        let mut path = String::from(frame.dir.as_str());
+                        if !path.ends_with('/') {
+                            path.push('/');
+                        }
+                        path.push_str(name);
+                        if path.len() > catalog::MAX_PATH_BYTES {
+                            continue;
+                        }
+                        if recents::is_library_book_file(&path) {
+                            found = Some(path);
+                            break;
+                        }
+                    }
+                    if frame.next_entry >= entries_len {
+                        frame.files_done = true;
+                    }
+                    if let Some(path) = found {
+                        return Some(path);
+                    }
+                }
+            }
+            loop {
+                let next = {
+                    let frame = job.frames.last_mut()?;
+                    if frame.next_subdir < frame.subdirs.len() {
+                        let child = frame.subdirs[frame.next_subdir].clone();
+                        frame.next_subdir += 1;
+                        Some((child, frame.depth.saturating_add(1)))
+                    } else {
+                        job.frames.pop();
+                        None
+                    }
+                };
+                match next {
+                    Some((child, depth)) => {
+                        if let Ok(Some(frame)) = self.load_walk_frame(job, &child, depth) {
+                            job.frames.push(frame);
+                            break;
+                        }
+                    }
+                    None if job.frames.is_empty() => return None,
+                    None => {}
+                }
+            }
+        }
+    }
+
+    pub fn step_rebuild(&mut self, job: &mut RebuildJob) -> Result<RefreshStep, ()> {
+        if job.saving {
+            if !self.write_suffix(REBUILD_MARKER, b"1") {
+                return Err(());
+            }
+            return match self.finalize_rebuild(
+                job.done,
+                job.next_first_seen,
+                job.actual_hash,
+                job.shard_index,
+                job.old_shards,
+            ) {
+                Ok(meta) => {
+                    self.meta = meta;
+                    self.meta_valid = true;
+                    Ok(RefreshStep::Done(true))
+                }
+                Err(()) => {
+                    self.invalidate_cache();
+                    Err(())
+                }
+            };
+        }
+        let started = job.done;
+        while job.done < job.total && job.done - started < SLOTS_PER_SHARD {
+            let Some(path) = self.next_walk_path(job) else {
+                return Err(());
+            };
+            let hash = catalog::path_hash(&path);
+            let reused = if !job.old_hash_records.is_empty() {
+                self.match_hash_records(
+                    &job.old_hash_records,
+                    hash,
+                    &path,
+                    job.old_count,
+                    &mut job.old_slot,
+                )
             } else {
-                let (mut meta, file_size) = if has_epub_extension(path) {
+                self.match_hash_hashes(
+                    &job.old_hashes,
+                    &job.old_perm,
+                    hash,
+                    &path,
+                    &mut job.old_slot,
+                )
+            };
+            job.actual_hash = fnv1a_update(job.actual_hash, path.as_bytes());
+            job.actual_hash = fnv1a_update(job.actual_hash, &[0]);
+            let slot_in_shard = usize::from(job.done % SLOTS_PER_SHARD);
+            let start = slot_in_shard * SLOT_BYTES;
+            let keep_old = match reused {
+                Some(_) if !has_epub_extension(&path) => true,
+                Some(_) => catalog::SlotView::parse(&job.old_slot)
+                    .is_some_and(|view| epub_size_matches(&path, view.file_size())),
+                None => false,
+            };
+            if keep_old {
+                job.shard_buf[start..start + SLOT_BYTES].copy_from_slice(&job.old_slot);
+            } else {
+                let old_first_seen =
+                    catalog::SlotView::parse(&job.old_slot).map(|view| view.first_seen());
+                let first_seen = match (reused.is_some(), old_first_seen) {
+                    (true, Some(seen)) => seen,
+                    _ => {
+                        let seen = job.next_first_seen;
+                        job.next_first_seen = job.next_first_seen.saturating_add(1);
+                        seen
+                    }
+                };
+                let (mut meta, file_size) = if has_epub_extension(&path) {
                     let reader = PathReader {
                         path: path.as_bytes(),
                     };
@@ -722,83 +1158,46 @@ impl Catalog {
                 } else {
                     (series::BookMeta::default(), 0)
                 };
-                merge_sidecar_series(path, &mut meta);
+                merge_sidecar_series(&path, &mut meta);
+                let name = String::from(base_name(&path));
                 let book = Book {
-                    path: String::from(path),
-                    name: String::from(base_name(path)),
+                    path,
+                    name,
                     title: meta.title,
                     author: meta.author,
                     series: meta.series,
                     series_index: meta.series_index,
                     path_hash: hash,
-                    first_seen: next_first_seen,
+                    first_seen,
                     file_size,
                 };
-                next_first_seen = next_first_seen.saturating_add(1);
-                catalog::encode_slot(&book, &mut shard_buf[start..start + SLOT_BYTES]);
+                catalog::encode_slot(&book, &mut job.shard_buf[start..start + SLOT_BYTES]);
             }
-            actual_hash = fnv1a_update(actual_hash, path.as_bytes());
-            actual_hash = fnv1a_update(actual_hash, &[0]);
-
-            new_count += 1;
-            if new_count.is_multiple_of(SLOTS_PER_SHARD) {
+            job.done += 1;
+            if job.done.is_multiple_of(SLOTS_PER_SHARD) {
                 let mut suffix = [0u8; 24];
-                let len = shard_suffix(NEW_PREFIX, shard_index, &mut suffix);
-                if !self.write_suffix(&suffix[..len], &shard_buf) {
-                    return false;
+                let len = shard_suffix(NEW_PREFIX, job.shard_index, &mut suffix);
+                if !self.write_suffix(&suffix[..len], &job.shard_buf) {
+                    return Err(());
                 }
-                shard_buf.fill(0);
-                shard_index += 1;
-                progress(RefreshPhase::Reading, new_count, total.max(new_count));
+                job.shard_buf.fill(0);
+                job.shard_index += 1;
             }
-            true
-        });
-        if !ok {
-            return Err(());
         }
-        let remainder = usize::from(new_count % SLOTS_PER_SHARD);
+        if job.done < job.total {
+            return Ok(RefreshStep::Continue);
+        }
+        let remainder = usize::from(job.done % SLOTS_PER_SHARD);
         if remainder != 0 {
             let mut suffix = [0u8; 24];
-            let len = shard_suffix(NEW_PREFIX, shard_index, &mut suffix);
-            if !self.write_suffix(&suffix[..len], &shard_buf[..remainder * SLOT_BYTES]) {
+            let len = shard_suffix(NEW_PREFIX, job.shard_index, &mut suffix);
+            if !self.write_suffix(&suffix[..len], &job.shard_buf[..remainder * SLOT_BYTES]) {
                 return Err(());
             }
-            shard_index += 1;
+            job.shard_index += 1;
         }
-        if new_count > 0 {
-            progress(RefreshPhase::Reading, new_count, total.max(new_count));
-        }
-        drop(shard_buf);
-        drop(old_perm);
-        drop(old_hashes);
-        drop(old_hash_records);
-        drop(entries);
-        drop(listing);
-
-        // Mark the cache as mid-rebuild before touching any canonical order
-        // file; the marker is removed only after the new meta is written, so
-        // an interrupted rebuild cannot be mistaken for a valid cache.
-        if !self.write_suffix(REBUILD_MARKER, b"1") {
-            return Err(());
-        }
-        match self.finalize_rebuild(
-            new_count,
-            next_first_seen,
-            actual_hash,
-            shard_index,
-            old_shards,
-            &mut progress,
-        ) {
-            Ok(meta) => {
-                self.meta = meta;
-                self.meta_valid = true;
-                Ok(true)
-            }
-            Err(()) => {
-                self.invalidate_cache();
-                Err(())
-            }
-        }
+        job.saving = true;
+        Ok(RefreshStep::Saving)
     }
 
     fn match_hash_records(
@@ -807,7 +1206,7 @@ impl Catalog {
         hash: u64,
         path: &str,
         old_count: u16,
-        old_slot: &mut [u8; SLOT_BYTES],
+        old_slot: &mut [u8],
     ) -> Option<u16> {
         if hash == 0 || records.is_empty() {
             return None;
@@ -849,7 +1248,7 @@ impl Catalog {
         perm: &[u16],
         hash: u64,
         path: &str,
-        old_slot: &mut [u8; SLOT_BYTES],
+        old_slot: &mut [u8],
     ) -> Option<u16> {
         if hash == 0 || perm.is_empty() {
             return None;
@@ -888,9 +1287,7 @@ impl Catalog {
         actual_hash: u64,
         shard_index: u16,
         old_shards: u32,
-        progress: &mut impl FnMut(RefreshPhase, u16, u16),
     ) -> Result<CatalogMeta, ()> {
-        progress(RefreshPhase::Saving, 0, 0);
         let mut lookup = TempLookup::new(self);
         let mut writer = CatalogWriterImpl { catalog: self };
         if !catalog::build_orders_and_store(new_count, &mut lookup, &mut writer) {
@@ -1227,6 +1624,7 @@ impl Catalog {
 
 struct TempLookup<'a> {
     catalog: &'a Catalog,
+    prefix: &'static [u8],
     shard_index: Option<u16>,
     shard_buf: Vec<u8>,
 }
@@ -1235,6 +1633,16 @@ impl<'a> TempLookup<'a> {
     fn new(catalog: &'a Catalog) -> Self {
         TempLookup {
             catalog,
+            prefix: NEW_PREFIX,
+            shard_index: None,
+            shard_buf: Vec::new(),
+        }
+    }
+
+    fn new_canonical(catalog: &'a Catalog) -> Self {
+        TempLookup {
+            catalog,
+            prefix: RECORD_PREFIX,
             shard_index: None,
             shard_buf: Vec::new(),
         }
@@ -1247,7 +1655,7 @@ impl BookLookup for TempLookup<'_> {
         if self.shard_index != Some(shard) {
             if !self
                 .catalog
-                .read_shard_from(NEW_PREFIX, shard, &mut self.shard_buf)
+                .read_shard_from(self.prefix, shard, &mut self.shard_buf)
             {
                 self.shard_index = None;
                 return None;
