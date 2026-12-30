@@ -2,7 +2,7 @@
 //! back/title/rule header, book cards with covers and wrapped text, and a
 //! book detail page with prominent/bordered actions.
 
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use xpui::{
     Font, Ink, InputMask, Interactions, Node, Point, Rect, Renderer, Seal, Shape, Size, Trigger,
     View,
@@ -726,106 +726,6 @@ impl Node<crate::screens::Msg> for BookView<'_> {
 }
 
 impl View<crate::screens::Msg> for BookView<'_> {
-    fn body(self) -> impl View<crate::screens::Msg> {
-        self
-    }
-    fn lower(self, _: Seal) -> impl Node<crate::screens::Msg> {
-        self
-    }
-}
-
-pub struct ProgressModalView<'a> {
-    pub progress: &'a crate::jobs::JobProgress,
-    pub measured: Size,
-}
-
-impl Node<crate::screens::Msg> for ProgressModalView<'_> {
-    fn measure(&mut self, available: Size) {
-        self.measured = Size::new(available.width.max(0), available.height.max(0));
-    }
-    fn size(&self) -> Size {
-        self.measured
-    }
-    fn render(&self, origin: Point) {
-        let w = self.measured.width.max(0);
-        let h = self.measured.height.max(0);
-        let full = Rect::new(origin.x, origin.y, w, h);
-        Renderer::scrim(full);
-        let card_w = (w - 48).clamp(280, 520).min(w);
-        let card_h = 248.min(h);
-        let card = Rect::new(
-            origin.x + (w - card_w) / 2,
-            origin.y + (h - card_h) / 2,
-            card_w,
-            card_h,
-        );
-        Renderer::fill_shape(card, Shape::Rounded(20), Ink::White);
-        Renderer::stroke_shape(card, Shape::Rounded(20), 2, Ink::Black);
-        let pad = 24;
-        let x = card.x() + pad;
-        let inner_w = (card.width() - 2 * pad).max(0);
-        let small = Font::ui_small();
-        let small_bold = small.bold();
-        let body = Font::ui().bold();
-        let mut y = card.y() + 26;
-        let p = self.progress;
-        let eyebrow = if p.book_total > 1 {
-            alloc::format!(
-                "{} · Book {} of {}",
-                p.operation,
-                p.book_index + 1,
-                p.book_total
-            )
-        } else {
-            p.operation.to_string()
-        };
-        Renderer::draw_truncated(Point::new(x, y), &eyebrow, small_bold, inner_w, Ink::Black);
-        y += small_lh() + 8;
-        let title_wrap = wrap(&p.title, inner_w, body);
-        draw_wrapped(
-            Point::new(x, y),
-            inner_w,
-            body,
-            body_lh(),
-            &p.title,
-            title_wrap,
-            Ink::Black,
-        );
-        y += body_lh() * 2 + 8;
-        let pct_text = alloc::format!("{}%", p.percent.min(100));
-        let stage_w = (inner_w - body.text_width(&pct_text) - 12).max(0);
-        Renderer::draw_truncated(Point::new(x, y), &p.stage, small_bold, stage_w, Ink::Black);
-        let pct_w = body.text_width(&pct_text);
-        Renderer::draw_truncated(
-            Point::new(x + inner_w - pct_w, y - 6),
-            &pct_text,
-            body,
-            inner_w,
-            Ink::Black,
-        );
-        y += small_lh() + 14;
-        let track = Rect::new(x, y, inner_w, 14);
-        Renderer::fill_shape(track, Shape::Rounded(7), Ink::White);
-        Renderer::stroke_shape(track, Shape::Rounded(7), 2, Ink::Black);
-        let fill_w = (inner_w - 6) * i32::try_from(p.percent.min(100)).unwrap_or(100) / 100;
-        if fill_w > 0 {
-            Renderer::fill_shape(
-                Rect::new(track.x() + 3, track.y() + 3, fill_w, 8),
-                Shape::Rounded(4),
-                Ink::Black,
-            );
-        }
-        xpui::describe!(
-            "progress",
-            track,
-            &p.stage,
-            "percent" => alloc::format!("{}", p.percent.min(100)).as_str()
-        );
-    }
-    fn interactions(&mut self, _origin: Point, _out: &mut Interactions<crate::screens::Msg>) {}
-}
-
-impl View<crate::screens::Msg> for ProgressModalView<'_> {
     fn body(self) -> impl View<crate::screens::Msg> {
         self
     }

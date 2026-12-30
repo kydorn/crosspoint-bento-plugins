@@ -47,8 +47,8 @@ panic = "abort"
 panic = "abort"
 
 [package.metadata.dessen.budget]
-asks = 3473344
-code = 248620
+asks = 3475056
+code = 250332
 heap_peak = 2398312
 stack_peak = 7972
 slack = 1024

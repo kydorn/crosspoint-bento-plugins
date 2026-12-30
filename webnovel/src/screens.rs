@@ -16,9 +16,8 @@ use crate::library::Book;
 use crate::progress_restore;
 use crate::session::Session;
 use crate::sys;
-use crate::views::{
-    BookDetail, BookView, CardData, LibraryView, LoadingView, ProgressModalView, ReopenView,
-};
+use crate::views::{BookDetail, BookView, CardData, LibraryView, LoadingView, ReopenView};
+use dessen_ui::progress::{ProgressModal, ProgressModalData, ProgressStep};
 use dessen_ui::status::Status;
 
 #[derive(Clone, Debug)]
@@ -437,8 +436,19 @@ impl Screen for WebNovelScreen {
 
     fn body(&self) -> impl View<Msg> {
         if let Some(job) = &self.job {
-            return xpui::Either::First(ProgressModalView {
-                progress: job.progress(),
+            let p = job.progress();
+            return xpui::Either::First(ProgressModal {
+                data: ProgressModalData {
+                    operation: p.operation,
+                    step: (p.book_total > 1).then_some(ProgressStep {
+                        label: "Book",
+                        index: p.book_index,
+                        total: p.book_total,
+                    }),
+                    title: &p.title,
+                    stage: &p.stage,
+                    percent: p.percent,
+                },
                 measured: Size::ZERO,
             });
         }

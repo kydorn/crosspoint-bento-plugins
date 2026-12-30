@@ -22,8 +22,9 @@ heat ring, JSON slice and streaming parsers, forward-only streaming gzip
 inflater, hash/fmt helpers and `ProgressMark`/`progress_mark`; 34 unit + 3
 guard tests) and
 `crates/dessen-ui` (shared XPUI/dessen UI primitives: status strip, Bento-style
-header, segmented pill tabs, generic glyphs including the compact 12 px
-finished checkmark, text/date/duration helpers; 17 unit tests). There is no
+header, generic progress modal, segmented pill tabs, generic glyphs including
+the compact 12 px finished checkmark, text/date/duration/two-line-wrap helpers;
+18 unit tests). There is no
 root Cargo workspace: each plugin and each
 shared crate is standalone with its own `Cargo.toml` and committed
 `Cargo.lock`; the shared crates also have their own `.cargo/config.toml`
@@ -360,8 +361,10 @@ a substitute for the human's hardware check.
   direction marker), generic built-in glyphs with CrossPoint/XPUI attribution
   preserved (no plugin icons; manifest-bound icons stay in apps), including
   the compact 12 px finished-book checkmark (`CHECKMARK_W`/`CHECKMARK_H=12`,
-  `checkmark_strokes`, `draw_checkmark`), and text/date/duration helpers (17
-  unit tests). All four plugins use its status/header chrome; Library uses
+  `checkmark_strokes`, `draw_checkmark`), a presentation-only `ProgressModal`
+  (`ProgressModalData`: operation, optional `ProgressStep`, title, stage,
+  percent; scrim + rounded card + two-line wrapped title + stage/percent row +
+  bar), and text/date/duration/two-line-wrap helpers (18 unit tests). All four plugins use its status/header chrome; Library uses
   tabs/glyphs (including the finished checkmark), Bento uses tabs/glyphs/text,
   Reading Stats uses status/header + tabs (top-level page tabs and Reading
   days range pills) + text helpers.
