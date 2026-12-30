@@ -58,25 +58,27 @@ locations.
 
 ## 2. Capture real eink-qemu frames
 
-Check the local emulator/firmware paths before using them (from this repo's
-history):
+Check the local emulator/firmware paths before using them; the durable setup
+is documented in [`docs/emulator-testing.md`](../../../docs/emulator-testing.md).
+`/tmp` is ephemeral, so use the persistent locations:
 
 ```sh
-export PATH="$HOME/.rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/bin:$PATH"
-export LD_LIBRARY_PATH=/tmp/opencode/eink-qemu/qemu/lib/x86_64-linux-gnu
-E=/tmp/opencode/eink-qemu/qemu/bin/eink-qemu
-FIRMWARE=/tmp/opencode/dessen-library/firmware-x4pro.bin
+export PATH="$HOME/.cargo/bin:$HOME/.rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/bin:$HOME/.local/bin:$PATH"
+export LD_LIBRARY_PATH=$HOME/.local/opt/eink-qemu/qemu/lib/x86_64-linux-gnu
+E=$HOME/.local/opt/eink-qemu/qemu/bin/eink-qemu
+FIRMWARE=/home/pablo/code/crosspoint-reader/.pio/build/x4pro
 ```
 
 Build the plugin (`cd <plugin> && dsn build`), then stage
 `<plugin>/build/plugin/<app>/` into the emulator with
 `--put <plugin>/build/plugin/<plugin>=/plugins`. Boot a fresh or throwaway card
-copy; for Library the cached 20-book card was
-`/tmp/opencode/qa/card-base.img`, and later runs copied the cached card
-created by the first run. `eink-qemu run --sd <img>` boots a copy, so keep
-source cards untouched. CrossPoint needs `/.crosspoint/settings.json` with
-`"pluginsEnabled": 1` (use `eink-qemu sd new` / `sd put` to build a card if
-needed).
+copy: create it with `eink-qemu sd new` / `sd put` from a plugin fixture tree
+(see `docs/emulator-testing.md`; `.crosspoint/reading_sessions.jsonl`,
+`.dessen/shelf.tsv`, `books/`, `plugins/`). `eink-qemu run --sd <img>` boots a
+copy, so keep source cards untouched. CrossPoint needs
+`/.crosspoint/settings.json` with `"pluginsEnabled": 1` (and
+`"customHomeApp": "/plugins/<app>/app.bin"` to open directly; `dsn run` writes
+it automatically).
 
 Example run:
 

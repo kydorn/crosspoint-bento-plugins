@@ -212,21 +212,25 @@ crate folder (own host-tuple config/toolchain and committed lock), not with
 
 ### Real firmware on the X4 Pro emulator
 
-`dsn run` can drive CrossPoint's firmware in `eink-qemu` with a FAT card image:
+Full setup, durable paths, fixture cards, scripted steps and gotchas:
+[`docs/emulator-testing.md`](docs/emulator-testing.md). On this machine the
+environment and dsn global settings are already installed; quick form:
 
 ```sh
-dsn run --board x4pro --firmware /path/to/crosspoint-reader/.pio/build/x4pro \
-  --emulator /path/to/eink-qemu/qemu/bin/eink-qemu --card card.img \
-  --headless --no-wifi ready shot:root touch:X,Y wait-screen shot:title
+export PATH="$HOME/.cargo/bin:$HOME/.rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/bin:$HOME/.local/bin:$PATH"
+export LD_LIBRARY_PATH="$HOME/.local/opt/eink-qemu/qemu/lib/x86_64-linux-gnu"
+cd <plugin> && dsn run --board x4pro --headless ready shot:home
 ```
 
-Build the card with `eink-qemu sd new` + `eink-qemu sd put`, put the plugin
-folder at `/plugins/<app>/`, and set `/.crosspoint/settings.json` with
-`"pluginsEnabled": 1` (and `"uiTheme": 3` for RoundedRaff). `--firmware` names
-a CrossPoint build with the dessen runtime (and plugins enabled) on the host.
-Launch the app from Home → Plugins. Screenshots from the emulator or dsn
-goldens are copied into `<plugin>/screenshots/`; the simulator/goldens are not
-a substitute for the human's hardware check.
+`dsn run` builds the release app, opens it directly as Home on a copy of a
+card, and writes `shots/`, `frames/`, `log.txt` and `report.html` under
+`<plugin>/build/emulator/<time>-x4pro/`. Add `--card <img>` for a fixture
+card, `--no-wifi` offline, `--turbo` only for speed (not timing). Follow
+`ready` directly with `shot:`; `wait-screen` right after `ready` on a static
+screen waits into the 10-minute sleep screen (`CrossPoint SLEEPING`).
+Screenshots from the emulator (`screenshots/device-*.png`) and dsn goldens
+stay separate; the simulator/goldens are not a substitute for the human's
+hardware check.
 
 ## Platform facts and gotchas learned from Library
 
