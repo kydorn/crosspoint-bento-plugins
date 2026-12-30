@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware, bento-home, reading-stats]
+        app: [library, firmware, bento-home, reading-stats, webnovel]
     steps:
       - uses: actions/checkout@v4
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware, bento-home, reading-stats]
+        app: [library, firmware, bento-home, reading-stats, webnovel]
     defaults:
       run:
         working-directory: ${{ matrix.app }}

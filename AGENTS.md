@@ -18,8 +18,9 @@ host-testable crates live at the repo root in `crates/dessen-data` (pure
 stats, shared callback-driven BTS1 cache orchestration
 (`load_stats_with_cache`), saturating all-time `total_seconds` totals, BTS1
 v2 cache (`2,062 B`; old v1 rejected/rebuilt), packed 371-day `ReadingDays`
-heat ring, JSON slice and streaming parsers, hash/fmt helpers and
-`ProgressMark`/`progress_mark`; 28 unit + 3 guard tests) and
+heat ring, JSON slice and streaming parsers, forward-only streaming gzip
+inflater, hash/fmt helpers and `ProgressMark`/`progress_mark`; 34 unit + 3
+guard tests) and
 `crates/dessen-ui` (shared XPUI/dessen UI primitives: status strip, Bento-style
 header, segmented pill tabs, generic glyphs including the compact 12 px
 finished checkmark, text/date/duration helpers; 17 unit tests). There is no
@@ -338,9 +339,15 @@ a substitute for the human's hardware check.
   (`ReadingSummary::read_days`, `reading_level(secs)` = 0 none / 1 any
   positive reading under 15 min (including sub-minute days) / 2 15–44 min /
   3 45+ min), JSON slice helpers and `json::stream` streaming ranged-read
-  parser, neutral hash/fmt helpers, and `ProgressMark { None, Percent,
-  Read }`/`progress_mark(percent)` (28 unit + 3 guard tests; `progress_badge`
-  keeps its `"N%"`/`"Read"` strings), no `unsafe` and no device calls. Bento
+  parser, forward-only streaming gzip reader (`gzip::{GzipReader, ChunkSource,
+  is_gzip_magic, GzipError}`; RFC 1952 header including FEXTRA/FNAME/FCOMMENT/
+  FHCRC, boxed `miniz_oxide` raw-DEFLATE streaming with a 4 KiB compressed
+  input buffer, 8-byte trailer skipped not CRC/ISIZE-validated; fixtures
+  `tests/fixtures/gzip/`; on-VM inflate is slow so no app requests gzip),
+  neutral hash/fmt helpers, and `ProgressMark
+  { None, Percent, Read }`/`progress_mark(percent)` (34 unit + 3 guard tests;
+  `progress_badge` keeps its `"N%"`/`"Read"` strings), no `unsafe` and no
+  device calls. Bento
   Home, Reading Stats, Library and Firmware consume it via path deps; CAT3 v3
   is frozen (a format bump changes the crate and both consumers: Home rejects
   mismatches and falls back, Library rebuilds its own cache). Library's guard
