@@ -1,4 +1,4 @@
-//! Web Novel Reloaded's library (`/.webnovels/library.json`): a top-level
+//! Webnovels Reloaded's library (`/.webnovels/library.json`): a top-level
 //! object keyed by book id. We keep every field the plugin writes so saving
 //! after a check/update does not lose custom titles, covers or ranges.
 
@@ -73,11 +73,10 @@ impl Book {
     }
 
     pub fn source_label(&self) -> &'static str {
-        match self.source.as_str() {
-            "sh" => "Scribble Hub",
-            "ao" => "AO3",
-            "pw" => "Pawchive",
-            _ => "Royal Road",
+        if self.source == "pw" {
+            "Pawchive"
+        } else {
+            "Royal Road"
         }
     }
 
@@ -292,6 +291,9 @@ fn parse_book<S: Source>(reader: &mut Reader<'_, S>, id: String) -> Result<Optio
     if book.source.is_empty() {
         book.source = source_of(&book.url).to_string();
     }
+    if book.source != "rr" && book.source != "pw" {
+        return Ok(None);
+    }
     book.has_meta =
         has_ids && has_nums && has_cover_field && has_size && book.ch_nums.len() == book.ids.len();
     if book.ids.is_empty() && !book.has_meta {
@@ -301,12 +303,7 @@ fn parse_book<S: Source>(reader: &mut Reader<'_, S>, id: String) -> Result<Optio
 }
 
 pub fn source_of(url: &str) -> &'static str {
-    let lower = url.to_ascii_lowercase();
-    if lower.contains("scribblehub.com") {
-        "sh"
-    } else if lower.contains("archiveofourown.org") || lower.contains("ao3.org") {
-        "ao"
-    } else if lower.contains("pawchive.pw") {
+    if url.to_ascii_lowercase().contains("pawchive.pw") {
         "pw"
     } else {
         "rr"

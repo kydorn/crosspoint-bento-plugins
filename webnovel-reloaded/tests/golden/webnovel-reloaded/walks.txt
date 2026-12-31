@@ -3,6 +3,8 @@ root root waiting
 book book waiting
 check-all check-all waiting
 update-all update-all waiting
+update-all-up-to-date update-all-up-to-date waiting
+rr-update-all-up-to-date rr-update-all-up-to-date waiting
 check-book check-book waiting
 update-book update-book waiting
 multi-check-all multi-check-all waiting
@@ -11,4 +13,3 @@ pending-restore pending-restore waiting
 back-arrow-exits root [exit 0]
 keys-open-book book waiting
 card-focused card-focused waiting
-update-all-up-to-date update-all-up-to-date waiting

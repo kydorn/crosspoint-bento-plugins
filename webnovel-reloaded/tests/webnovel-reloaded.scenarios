@@ -1,4 +1,4 @@
-# Web Novel Reloaded screen tests: RoundedRaff library cards with covers,
+# Webnovels Reloaded screen tests: RoundedRaff library cards with covers,
 # shared status/header chrome, book detail, check/update flows and the
 # pending-position restore notice.
 app = webnovel-reloaded
@@ -6,17 +6,17 @@ manifest = app.json
 standards = taps actions
 
 walk root-empty fs=fixtures/storage/empty expect="No books yet" :
-check bar "Web Novel Reloaded" is pushed=yes
-check button "Web Novel Reloaded" is role=back
+check bar "Webnovels Reloaded" is pushed=yes
+check button "Webnovels Reloaded" is role=back
 check button "Update all" is style=prominent
 check button "Check all" is style=bordered
 check text "No books yet" is shown
-check text "Download books with the Web Novel Reloaded card in" is shown
+check text "Download books with the Webnovels Reloaded card in" is shown
 check text "CrossPoint's File Transfer page, then update here." is shown
 
 walk root fs=fixtures/storage/basic covers expect="My Custom Title" :
-check bar "Web Novel Reloaded" is pushed=yes
-check button "Web Novel Reloaded" is role=back
+check bar "Webnovels Reloaded" is pushed=yes
+check button "Webnovels Reloaded" is role=back
 check text "16:00" is font=small ink_height=12
 check text "72%" is font=small ink_height=12
 check button "Update all" is style=prominent
@@ -49,6 +49,13 @@ walk update-all fs=fixtures/storage/basic covers net=fixtures/net expect="Update
 walk update-all-up-to-date fs=fixtures/storage/cached-up-to-date covers net=fixtures/net expect="Updated 1 book — 0 new chapters" : @"Update all"
 check text "Updated 1 book — 0 new chapters" is shown
 
+# Royal Road up-to-date Update all also uses the cached ids/chNums fast path
+# (this fixture has no EPUB either) and keeps the Royal Road source label.
+walk rr-update-all-up-to-date fs=fixtures/storage/rr-cached-up-to-date covers net=fixtures/net expect="Updated 1 book — 0 new chapters" : @"Update all"
+check row "RR Test" is subtitle="RRAuthor · Royal Road"
+check row "RR Test" is meta="3 chapters · 3 online"
+check text "Updated 1 book — 0 new chapters" is shown
+
 walk check-book pushed fs=fixtures/storage/basic covers net=fixtures/net expect="My Custom Title: 1 new chapter" : @"My Custom Title" @"Check"
 check text "1 new chapter found" is shown
 check text "My Custom Title: 1 new chapter" is shown
@@ -60,11 +67,11 @@ check text "My Custom Title" is shown
 check text "Cover: your custom cover (kept on update)" is shown
 check text "Position pending: open the book once, then reopen the app." is shown
 
-# Royal Road and AO3 books: check/update both through fetched pages.
-walk multi-check-all fs=fixtures/storage/multi covers net=fixtures/net expect="2 books checked — 2 new chapters" : @"Check all"
+# Royal Road book: check/update through fetched pages.
+walk multi-check-all fs=fixtures/storage/multi covers net=fixtures/net expect="1 book checked — 1 new chapter" : @"Check all"
 check row "My RR Title" is meta="2 chapters · 3 online · +1 new"
 
-walk multi-update-all fs=fixtures/storage/multi covers net=fixtures/net expect="Updated 2 books — 2 new chapters" : @"Update all"
+walk multi-update-all fs=fixtures/storage/multi covers net=fixtures/net expect="Updated 1 book — 1 new chapter" : @"Update all"
 check row "My RR Title" is meta="3 chapters · 3 online"
 
 # Pending position restore at startup: the new cache dir exists, so the app

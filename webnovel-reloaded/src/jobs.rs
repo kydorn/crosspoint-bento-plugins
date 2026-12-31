@@ -134,7 +134,7 @@ fn wait_wifi() -> Result<(), JobError> {
     sys::connect_wifi().map_err(JobError::from)
 }
 
-fn sh_headers<'a>(referer: &'a str) -> [(&'static str, &'a str); 2] {
+fn page_headers<'a>(referer: &'a str) -> [(&'static str, &'a str); 2] {
     [
         (
             "Accept",
@@ -280,11 +280,10 @@ fn fetch_online(
     spool_content: bool,
     progress: &mut JobProgress,
 ) -> Result<OnlineResult, JobError> {
-    match book.source.as_str() {
-        "sh" => fetch_sh(book, known, progress),
-        "ao" => fetch_ao(book, known, progress),
-        "pw" => fetch_pw(book, known, spool_content, progress),
-        _ => fetch_rr(book, progress),
+    if book.source == "pw" {
+        fetch_pw(book, known, spool_content, progress)
+    } else {
+        fetch_rr(book, progress)
     }
 }
 
@@ -295,7 +294,7 @@ fn fetch_rr(book: &Book, progress: &mut JobProgress) -> Result<OnlineResult, Job
         &book.url
     };
     let referer = format!("{}/", sites::RR);
-    let headers = sh_headers(&referer);
+    let headers = page_headers(&referer);
     let html = fetch_text(
         url,
         &headers,
@@ -309,154 +308,6 @@ fn fetch_rr(book: &Book, progress: &mut JobProgress) -> Result<OnlineResult, Job
         return fail("No chapters found on the Royal Road page");
     }
     let status = sites::parse_rr_status(&html);
-    let total = chapters.len() as u32;
-    Ok(OnlineResult {
-        chapters,
-        status,
-        total: Some(total),
-        partial: false,
-    })
-}
-
-fn fetch_sh(
-    book: &Book,
-    known: Option<&[String]>,
-    progress: &mut JobProgress,
-) -> Result<OnlineResult, JobError> {
-    let url = sites::sh_series_url(&book.url);
-    let referer = format!("{}/", sites::SH);
-    let html = fetch_text(
-        &url,
-        &sh_headers(&referer),
-        FETCH_HTML_MAX,
-        progress,
-        5,
-        "Reading Scribble Hub",
-    )?;
-    let first = sites::parse_sh_page(&html);
-    if first.chapters.is_empty() {
-        return fail("No chapters found on the Scribble Hub series page");
-    }
-    let reached = |list: &[OnlineChapter]| {
-        known.is_some_and(|have| list.iter().any(|c| have.iter().any(|id| id == &c.id)))
-    };
-    let mut newest_first: Vec<OnlineChapter> = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
-    let add = |list: Vec<OnlineChapter>,
-               newest: &mut Vec<OnlineChapter>,
-               seen: &mut Vec<String>|
-     -> bool {
-        let mut any = false;
-        for chapter in list {
-            if seen.iter().any(|id| id == &chapter.id) {
-                continue;
-            }
-            seen.push(chapter.id.clone());
-            newest.push(chapter);
-            any = true;
-        }
-        any
-    };
-    add(first.chapters.clone(), &mut newest_first, &mut seen);
-    let mut partial = reached(&first.chapters);
-    let total = first.total;
-    let per_page = first.chapters.len().max(1) as u32;
-    let mut page = 1u32;
-    while !partial && total.is_none_or(|t| (newest_first.len() as u32) < t) {
-        page += 1;
-        if page > 100 {
-            break;
-        }
-        let toc_url = format!("{url}?toc={page}");
-        let toc_html = fetch_text(
-            &toc_url,
-            &sh_headers(&url),
-            FETCH_HTML_MAX,
-            progress,
-            (page.saturating_sub(1) * 10 + 10).min(80),
-            "Reading Scribble Hub",
-        )?;
-        let list = sites::parse_sh_toc(&toc_html);
-        if list.is_empty() {
-            break;
-        }
-        let hit = reached(&list);
-        if !add(list, &mut newest_first, &mut seen) {
-            break;
-        }
-        if hit {
-            partial = true;
-        }
-        if total.is_some_and(|t| t <= newest_first.len() as u32) {
-            break;
-        }
-        let _ = per_page;
-    }
-    newest_first.reverse();
-    let total_value = total.unwrap_or(newest_first.len() as u32);
-    Ok(OnlineResult {
-        chapters: newest_first,
-        status: first.status,
-        total: Some(total_value),
-        partial,
-    })
-}
-
-fn fetch_ao(
-    book: &Book,
-    known: Option<&[String]>,
-    progress: &mut JobProgress,
-) -> Result<OnlineResult, JobError> {
-    let work_url = sites::ao_work_url(&book.url);
-    let adult_url = sites::ao_adult(&work_url);
-    let ao_referer = format!("{}/", sites::AO);
-    let ao_headers = sh_headers(&ao_referer);
-    let work_html = fetch_text(
-        &adult_url,
-        &ao_headers,
-        FETCH_HTML_MAX,
-        progress,
-        10,
-        "Reading AO3",
-    )?;
-    let status = sites::parse_ao_status(&work_html);
-    let work_id = sites::ao_work_id(&book.url).unwrap_or_default();
-    let mut chapters = Vec::new();
-    if sites::ao_has_chapter_list(&work_html) {
-        let nav_url = sites::ao_adult(&format!("{work_url}/navigate"));
-        let nav_html = fetch_text(
-            &nav_url,
-            &ao_headers,
-            FETCH_HTML_MAX,
-            progress,
-            25,
-            "Reading AO3 chapters",
-        )?;
-        chapters = sites::parse_ao_chapters(&nav_html, &book.url);
-    }
-    if chapters.is_empty() {
-        let id = format!("ao-w{work_id}");
-        let title = if !book.site_title.is_empty() {
-            book.site_title.clone()
-        } else if let Some(title) = sites::parse_ao_title_page(&work_html) {
-            title
-        } else {
-            "Chapter 1".to_string()
-        };
-        chapters.push(OnlineChapter {
-            id,
-            title,
-            url: adult_url,
-            content_file: None,
-            image_url: None,
-            published: String::new(),
-        });
-    } else if let Some(have) = known {
-        let one_id = format!("ao-w{work_id}");
-        if have.iter().any(|id| id == &one_id) && !have.iter().any(|id| id == &chapters[0].id) {
-            chapters[0].id = one_id;
-        }
-    }
     let total = chapters.len() as u32;
     Ok(OnlineResult {
         chapters,
@@ -506,7 +357,7 @@ fn fetch_pw_page(
     let offset = (page.saturating_sub(1) as usize * PW_PAGE) as u32;
     let url = pw_list_url(service, creator, series, offset);
     let referer = format!("{}/", sites::PW);
-    let headers = sh_headers(&referer);
+    let headers = page_headers(&referer);
     let path = sys::app_path("_tmp_feed.html");
     sys::delete_file(&path);
     progress.report(10, "Downloading");
@@ -771,12 +622,7 @@ fn spool_chapter(
             }
         }
         _ => {
-            let referer = if book.source == "sh" {
-                sites::sh_series_url(&book.url)
-            } else {
-                ctx.base_url.clone()
-            };
-            let headers = sh_headers(&referer);
+            let headers = page_headers(&ctx.base_url);
             let page = fetch_text(
                 &chapter.url,
                 &headers,
@@ -785,12 +631,7 @@ fn spool_chapter(
                 50,
                 "Fetching chapter",
             )?;
-            let body = match book.source.as_str() {
-                "sh" => sites::parse_sh_chapter_body(&page),
-                "ao" => sites::parse_ao_chapter_body(&page),
-                _ => sites::parse_rr_chapter_body(&page),
-            };
-            raw = body.unwrap_or_default();
+            raw = sites::parse_rr_chapter_body(&page).unwrap_or_default();
         }
     }
     let body_html;
@@ -856,7 +697,7 @@ fn open_archive(book: &Book) -> Result<(String, u32, ZipArchive<FileSource>, Epu
     })?;
     let info = epub::read_info(&archive).map_err(|e| {
         JobError::Message(format!(
-            "Existing EPUB has no readable Web Novel Reloaded metadata ({}): {}",
+            "Existing EPUB has no readable Webnovels Reloaded metadata ({}): {}",
             book.file,
             error_text(e)
         ))
@@ -1424,11 +1265,10 @@ impl UpdateTask {
                     .filter(|name| name.starts_with("images/"))
                     .map(|name| name.to_string())
                     .collect();
-                let base_url = match self.book.source.as_str() {
-                    "sh" => format!("{}/", sites::SH),
-                    "ao" => format!("{}/", sites::AO),
-                    "pw" => format!("{}/", sites::PW),
-                    _ => format!("{}/", sites::RR),
+                let base_url = if self.book.source == "pw" {
+                    format!("{}/", sites::PW)
+                } else {
+                    format!("{}/", sites::RR)
                 };
                 self.ctx = Some(SpoolCtx {
                     base_url,

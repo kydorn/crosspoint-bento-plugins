@@ -1,5 +1,5 @@
 /*
- * Web novels (Royal Road, Scribble Hub, AO3, Pawchive) \u2192 EPUB plugin for CrossPoint Reader (SD-card plugin, browser side).
+ * Web novels (Royal Road, Pawchive) \u2192 EPUB plugin for CrossPoint Reader (SD-card plugin, browser side).
  *
  * How it works
  *  - The X4 downloads each page to the SD card (api.fetchToSd; no CORS,
@@ -9,20 +9,14 @@
  *    so an update only downloads chapters that are missing and rebuilds the book.
  *
  * Install: copy manifest.json and plugin.js into /plugins/webnovel-reloaded/ on the SD card
- * (or use the combined Web Novel Reloaded plugin folder with the native app).
+ * (or use the combined Webnovels Reloaded plugin folder with the native app).
  */
 (function () {
   "use strict";
 
   const RR = "https://www.royalroad.com";
-  const SH = "https://www.scribblehub.com";
   const ROOT = "/.webnovels";           // library.json, config.json and scratch files
   const OLD_ROOT = "/RoyalRoad";        // 0.7.3 and earlier: library.json and Royal Road books
-  const SH_ROOT = "/ScribbleHub";       // legacy Scribble Hub books
-  const SH_DELAY_MS = 7500;             // Scribble Hub asks for slow, spaced-out requests
-  const AO = "https://archiveofourown.org";
-  const AO_ROOT = "/AO3";               // legacy Archive of Our Own works
-  const AO_DELAY_MS = 3000;             // AO3 rate-limits busy clients
   const PW = "https://pawchive.pw";
   const PW_API = PW + "/api/v1";        // Pawchive's API (a public archive of creator posts)
   const PW_ROOT = "/Pawchive";          // legacy Pawchive books
@@ -89,19 +83,14 @@
     return v.replace(/\/+$/, "");
   };
   const thumbName = (id) => String(id).replace(/[^\w.-]/g, "_") + ".jpg";
-  const sourceOf = (url) => (/scribblehub\.com/i.test(url || "") ? "sh" : /archiveofourown\.org|ao3\.org/i.test(url || "") ? "ao"
-    : /pawchive\.pw/i.test(url || "") ? "pw" : "rr");
-  const SOURCES = { rr: { name: "Royal Road", dir: OLD_ROOT, delay: DELAY_MS }, sh: { name: "Scribble Hub", dir: SH_ROOT, delay: SH_DELAY_MS },
-    ao: { name: "AO3", dir: AO_ROOT, delay: AO_DELAY_MS }, pw: { name: "Pawchive", dir: PW_ROOT, delay: PW_DELAY_MS } };
+  const sourceOf = (url) => (/pawchive\.pw/i.test(url || "") ? "pw" : "rr");
+  const SOURCES = { rr: { name: "Royal Road", dir: OLD_ROOT, delay: DELAY_MS },
+    pw: { name: "Pawchive", dir: PW_ROOT, delay: PW_DELAY_MS } };
   const fictionId = (url) => {
     if (sourceOf(url) === "pw") { const p = pwParts(url); return p ? "pw-" + p.service + "-" + p.creator + "-" + hash(pwNorm(p.series)) : null; }
-    if (sourceOf(url) === "sh") { const m = (url || "").match(/\/series\/(\d+)/); return m ? "sh-" + m[1] : null; }
-    if (sourceOf(url) === "ao") { const m = (url || "").match(/\/works\/(\d+)/); return m ? "ao-" + m[1] : null; }
     return ((url || "").match(/\/fiction\/(\d+)/) || [])[1] || null;
   };
   const absFor = (base, href) => (!href ? "" : /^https?:/i.test(href) ? href : href.startsWith("//") ? "https:" + href : base + (href.startsWith("/") ? "" : "/") + href);
-  // Scribble Hub's Cloudflare rules block list pages fetched without a Referer
-  const shHeaders = (referer) => ({ Referer: referer || SH + "/", "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin" });
   const pickStatus = (labels) => labels.find((l) => STATUSES.includes(l)) || "UNKNOWN";
   const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -522,7 +511,6 @@
       }
     }
     async function fetchDoc(url, extra) {
-      if (!extra && sourceOf(url) === "sh") extra = shHeaders();
       const site = sourceOf(url);
       const withUa = () => (plainUa[site] ? Object.assign({}, extra || {}, { "User-Agent": PLAIN_UA }) : extra);
       let html = await readSd(await fetchToTmp(url, "page.html", withUa()));
@@ -546,9 +534,7 @@
       // Normal Royal Road pages also load Cloudflare's challenge-platform script, so only a
       // real interstitial counts: its title, or its challenge form with none of the page content.
       const title = txt(doc.querySelector("title"));
-      const hasContent = doc.querySelector(".fiction-list-item, .fic-title, .fic-header, .chapter-content, div.chapter-inner, .fiction-title, #chapters, " +
-        ".fic_title, #chp_raw, a.toc_a, .search_main_box, .wi_fic_desc, div.chapter-title, " +
-        "#chapters, #workskin, h2.title.heading, ol.chapter.index, li.work.blurb, ol.work.index") ||
+      const hasContent = doc.querySelector(".fiction-list-item, .fic-title, .fic-header, .chapter-content, div.chapter-inner, .fiction-title, div.chapter-title") ||
         /window\.chapters\s*=/.test(html);
       if (/^(just a moment|attention required)/i.test(title) || (!hasContent && /_cf_chl_opt|cf-chl-widget/.test(html))) {
         await saveDebug(html);
@@ -736,7 +722,7 @@
 
     async function fetchBlob(url, name) {
       if (url.startsWith("data:")) return (await fetch(url)).blob();
-      return readSd(await fetchToTmp(url, name || "file.bin", sourceOf(url) === "sh" ? shHeaders() : null), "blob");
+      return readSd(await fetchToTmp(url, name || "file.bin"), "blob");
     }
 
     // Any image \u2192 small grayscale JPEG (bytes) sized for the X4 screen
@@ -886,256 +872,6 @@
         descriptionText: descEl ? ([...descEl.querySelectorAll("p")].map(txt).filter(Boolean).join(" ") || txt(descEl)) : og,
         chapters: parseChapterList(doc),
       };
-    }
-
-    // ---- Scribble Hub (selectors follow WebToEpub's ScribblehubParser, plus tolerant fallbacks)
-    const shSeriesUrl = (url) => {
-      const m = (url || "").match(/\/series\/(\d+)(?:\/([^/?#]+))?/);
-      return m ? SH + "/series/" + m[1] + "/" + (m[2] ? m[2] + "/" : "") : url;
-    };
-    const SH_STATUS = /\b(ongoing|completed|hiatus|dropped)\b/i;
-    // Text with a space between elements, so "<b>Ongoing</b><a>Fantasy</a>" doesn't read as one word
-    const spacedText = (el) => {
-      const parts = [];
-      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) parts.push(n.nodeValue);
-      return parts.join(" ").replace(/\s+/g, " ").trim();
-    };
-    function shStatus(doc) {
-      for (const el of doc.querySelectorAll(".widget_fic_similar li, .fic_stats span, .rnd_stats, .copyright, [class*='status']")) {
-        const m = spacedText(el).match(SH_STATUS);
-        if (m) return m[1].toUpperCase();
-      }
-      const m = (doc.body ? doc.body.textContent : "").match(/Status\s*:?\s*(Ongoing|Completed|Hiatus|Dropped)/i);
-      return m ? m[1].toUpperCase() : "UNKNOWN";
-    }
-    function shTocPage(doc) {
-      return [...doc.querySelectorAll("a.toc_a")].map((a) => {
-        const href = absFor(SH, a.getAttribute("href"));
-        const id = (href.match(/\/chapter\/(\d+)/) || [])[1];
-        return id ? { id: "sh" + id, title: txt(a) || "Chapter", url: href } : null;
-      }).filter(Boolean);
-    }
-    function shParseFiction(doc, url) {
-      const desc = doc.querySelector(".wi_fic_desc");
-      if (desc) desc.querySelectorAll(".dots, .morelink").forEach((e) => e.remove());
-      const coverEl = doc.querySelector("div.fic_image img");
-      const total = parseInt(txt(doc.querySelector("span.cnt_toc")).replace(/,/g, ""), 10);
-      return {
-        id: fictionId(url), url: shSeriesUrl(url), source: "sh",
-        title: txt(doc.querySelector("div.fic_title")) || metaContent(doc, ["og:title"]) || "Untitled",
-        author: txt(doc.querySelector("span.auth_name_fic")) || "Unknown",
-        status: shStatus(doc),
-        coverUrl: absFor(SH, (coverEl && (coverEl.getAttribute("data-src") || coverEl.getAttribute("src"))) || metaContent(doc, ["og:image"])),
-        genres: uniq([...doc.querySelectorAll("a.fic_genre, [property='genre']")].map(txt)),
-        descriptionX: desc ? toXhtml(desc) : "",
-        descriptionText: desc ? ([...desc.querySelectorAll("p")].map(txt).filter(Boolean).join(" ") || txt(desc)) : "",
-        total: total > 0 ? total : null,
-        firstPage: shTocPage(doc), // newest chapters first
-      };
-    }
-    // Series page only: title, status, chapter total and the newest chapters
-    async function shPeek(url) {
-      const f = shParseFiction(await fetchDoc(shSeriesUrl(url), shHeaders(SH + "/")), url);
-      if (!f.id) throw new Error("Not a Scribble Hub series link: " + url);
-      return f;
-    }
-    // Full (or, with `known`, just-the-new-part) chapter list, oldest first. The list is paged
-    // newest-first, so an update can stop at the first page that reaches a chapter it already has.
-    async function shFiction(url, known) {
-      const f = await shPeek(url);
-      const seen = new Set(), newestFirst = [];
-      const add = (list) => list.filter((c) => !seen.has(c.id)).map((c) => { seen.add(c.id); newestFirst.push(c); return c; }).length;
-      // Newest first, so the first page that holds a chapter we already have ends the new part
-      const reachedKnown = (list) => !!known && list.some((c) => known.has(c.id));
-      add(f.firstPage);
-      let partial = reachedKnown(f.firstPage), referer = f.url, page = 1;
-      const perPage = Math.max(1, f.firstPage.length);
-      while (!partial && f.firstPage.length && (f.total == null || newestFirst.length < f.total)) {
-        if (stopRequested) throw new Error("Stopped.");
-        page++;
-        setStatus("Reading the chapter list, page " + page + (f.total ? " of " + Math.ceil(f.total / perPage) : "") + "\u2026");
-        await sleep(SH_DELAY_MS);
-        const u = f.url + "?toc=" + page;
-        const list = shTocPage(await fetchDoc(u, shHeaders(referer)));
-        referer = u;
-        if (!add(list)) break; // past the end (the site sometimes returns an empty page)
-        if (reachedKnown(list)) partial = true;
-      }
-      f.partial = !!partial;
-      f.chapters = newestFirst.reverse();
-      if (!f.total) f.total = f.chapters.length;
-      return f;
-    }
-    async function shParseSearch(url) {
-      const doc = await fetchDoc(url);
-      let boxes = [...doc.querySelectorAll(".search_main_box")];
-      if (!boxes.length) {
-        // Fallback: one block per distinct series link
-        const byId = new Map();
-        for (const a of doc.querySelectorAll('a[href*="/series/"]')) {
-          const id = fictionId(absFor(SH, a.getAttribute("href")));
-          if (id && !byId.has(id)) byId.set(id, a.closest("li, article, div") || a);
-        }
-        boxes = [...byId.values()];
-      }
-      return boxes.map((box) => {
-        const a = box.querySelector(".search_title a") || box.querySelector('a[href*="/series/"]');
-        if (!a) return null;
-        const url = shSeriesUrl(absFor(SH, a.getAttribute("href")));
-        const id = fictionId(url);
-        if (!id) return null;
-        const img = box.querySelector("img");
-        const t = spacedText(box);
-        const genres = uniq([...box.querySelectorAll("a.fic_genre")].map(txt));
-        const clone = box.cloneNode(true);
-        clone.querySelectorAll(".search_title, .search_stats, [class*='stat'], .fdi, a.fic_genre, .search_genre, img").forEach((e) => e.remove());
-        const st = t.match(SH_STATUS);
-        const coverSrc = img ? img.getAttribute("data-src") || img.getAttribute("src") || "" : "";
-        return {
-          id, url, source: "sh", title: txt(a),
-          status: st ? st[1].toUpperCase() : "UNKNOWN",
-          chapters: num(t.match(/([\d,]+)\s+Chapters?/i)),
-          genres,
-          coverUrl: coverSrc && !/noimage|nocover|^data:/i.test(coverSrc) ? absFor(SH, coverSrc) : "",
-          blurb: txt(clone).replace(txt(a), "").trim().slice(0, 400),
-        };
-      }).filter(Boolean);
-    }
-
-    // ---- Archive of Our Own (selectors follow WebToEpub's ArchiveOfOurOwnParser)
-    const aoWorkId = (url) => ((url || "").match(/\/works\/(\d+)/) || [])[1] || null;
-    const aoAdult = (u) => u + (u.includes("?") ? "&" : "?") + "view_adult=true";
-    const aoWorkUrl = (url) => AO + "/works/" + aoWorkId(url);
-    // "Chapters: 3/5" or "3/?" -> counts and status
-    function aoChapters(text) {
-      const m = (text || "").match(/(\d[\d,]*)\s*\/\s*(\d[\d,]*|\?)/);
-      if (!m) return { done: null, planned: null, status: "UNKNOWN" };
-      const done = parseInt(m[1].replace(/,/g, ""), 10);
-      const planned = m[2] === "?" ? null : parseInt(m[2].replace(/,/g, ""), 10);
-      return { done, planned, status: planned != null && done >= planned ? "COMPLETED" : "ONGOING" };
-    }
-    function aoCheckOpen(doc, url) {
-      if (doc.querySelector("#chapters, h2.title.heading, ol.chapter.index, li.work.blurb, #workskin")) return;
-      const t = txt(doc.body);
-      if (/registered users|log in|sign in/i.test(t)) throw new Error("This AO3 work is only for logged-in AO3 users, so it can't be downloaded here.");
-      throw new Error("AO3 page didn't load as expected (see " + ROOT + "/debug-last-page.html) \u2014 " + url);
-    }
-    function aoMeta(doc, url) {
-      const meta = doc.querySelector("dl.work.meta, dl.meta");
-      const tags = (sel) => uniq([...(meta || doc).querySelectorAll(sel)].map(txt));
-      const ch = aoChapters(txt(doc.querySelector("dd.chapters")));
-      const summary = doc.querySelector("div.summary blockquote, .summary .userstuff");
-      return {
-        id: "ao-" + aoWorkId(url), url: aoWorkUrl(url), source: "ao",
-        title: txt(doc.querySelector("h2.title.heading, h2.heading")) || "Untitled",
-        author: uniq([...doc.querySelectorAll("a[rel='author']")].map(txt)).join(", ") || "Anonymous",
-        status: ch.status, coverUrl: "",
-        genres: tags("dd.fandom a").concat(tags("dd.freeform a").slice(0, 6)),
-        descriptionX: summary ? toXhtml(summary) : "",
-        descriptionText: summary ? ([...summary.querySelectorAll("p")].map(txt).filter(Boolean).join(" ") || txt(summary)) : "",
-        total: ch.done,
-      };
-    }
-    // AO3 chapter text, wrapped so parseChapter can clean it like the other sites
-    function aoBodyDoc(userstuff) {
-      const d = new DOMParser().parseFromString("<div id=\"ao3body\"></div>", "text/html");
-      const box = d.getElementById("ao3body");
-      box.innerHTML = userstuff ? userstuff.innerHTML : "";
-      box.querySelectorAll("h3.landmark").forEach((e) => e.remove());
-      return d;
-    }
-    const aoTitle = (n, name) => {
-      const rest = (name || "").replace(/^\s*\d+\.\s*/, "").trim();
-      return "Chapter " + n + (rest && !new RegExp("^chapter\\s+" + n + "$", "i").test(rest) ? ": " + rest : "");
-    };
-    // Full work on one page: metadata plus every chapter's text in a single request
-    async function aoFullWork(url) {
-      const u = aoAdult(aoWorkUrl(url) + "?view_full_work=true");
-      const doc = await fetchDoc(u);
-      aoCheckOpen(doc, u);
-      const f = aoMeta(doc, url);
-      const blocks = [...doc.querySelectorAll("#chapters > div.chapter")];
-      if (!blocks.length) {
-        // One-shot work: no chapter list, the text sits straight in #chapters
-        const body = doc.querySelector("#chapters .userstuff") || doc.querySelector("#chapters");
-        f.chapters = [{ id: "ao-w" + aoWorkId(url), title: f.title, url: aoAdult(aoWorkUrl(url)), doc: aoBodyDoc(body) }];
-      } else {
-        f.chapters = blocks.map((b, i) => {
-          const a = b.querySelector("h3.title a");
-          const cid = ((a && a.getAttribute("href")) || "").match(/\/chapters\/(\d+)/);
-          const head = txt(b.querySelector("h3.title"));
-          const name = head.replace(/^Chapter\s+\d+\s*:?\s*/i, "");
-          return {
-            id: cid ? "ao" + cid[1] : "ao-" + aoWorkId(url) + "-" + (i + 1),
-            title: aoTitle(i + 1, name),
-            url: cid ? aoAdult(AO + "/works/" + aoWorkId(url) + "/chapters/" + cid[1]) : null,
-            doc: aoBodyDoc(b.querySelector("div.userstuff[role='article'], div.userstuff")),
-          };
-        });
-      }
-      f.total = Math.max(f.total || 0, f.chapters.length);
-      return f;
-    }
-    // Light chapter list (no text): /works/<id>/navigate
-    async function aoChapterList(url) {
-      const u = aoAdult(aoWorkUrl(url) + "/navigate");
-      const doc = await fetchDoc(u);
-      aoCheckOpen(doc, u);
-      const list = [...doc.querySelectorAll("ol.chapter.index a, ol.index a")].map((a, i) => {
-        const cid = (a.getAttribute("href") || "").match(/\/chapters\/(\d+)/);
-        return cid ? { id: "ao" + cid[1], title: aoTitle(i + 1, txt(a)), url: aoAdult(AO + "/works/" + aoWorkId(url) + "/chapters/" + cid[1]) } : null;
-      }).filter(Boolean);
-      return { doc, list };
-    }
-    // For an update: metadata from the work page + the light list; text is fetched per new chapter
-    async function aoFiction(url, known) {
-      if (!known) return aoFullWork(url);
-      const wu = aoAdult(aoWorkUrl(url));
-      const wdoc = await fetchDoc(wu);
-      aoCheckOpen(wdoc, wu);
-      const f = aoMeta(wdoc, url);
-      if (!wdoc.querySelector("li.chapter, #chapter_index, ul#chapter_index")) {
-        // Still a one-shot: nothing new can appear except as a new chapter list
-        f.chapters = [{ id: "ao-w" + aoWorkId(url), title: f.title, url: wu, doc: aoBodyDoc(wdoc.querySelector("#chapters .userstuff") || wdoc.querySelector("#chapters")) }];
-        return f;
-      }
-      await sleep(AO_DELAY_MS);
-      f.chapters = aoKeepOneShotId((await aoChapterList(url)).list, url, known);
-      f.total = Math.max(f.total || 0, f.chapters.length);
-      return f;
-    }
-    // A one-shot was saved as "ao-w<work>"; if it grew more chapters, that text is chapter 1
-    function aoKeepOneShotId(list, url, known) {
-      const w = "ao-w" + aoWorkId(url);
-      if (known && known.has(w) && list.length && !known.has(list[0].id)) list[0] = Object.assign({}, list[0], { id: w });
-      return list;
-    }
-    async function aoChapterDoc(c) {
-      const doc = await fetchDoc(c.url);
-      aoCheckOpen(doc, c.url);
-      return aoBodyDoc(doc.querySelector("#chapters div.userstuff[role='article']") || doc.querySelector("#chapters .userstuff"));
-    }
-    async function aoParseSearch(url) {
-      const doc = await fetchDoc(url);
-      return [...doc.querySelectorAll("li.work.blurb, li.blurb.work")].map((li) => {
-        const a = [...li.querySelectorAll("h4.heading a")].find((x) => /\/works\/\d+/.test(x.getAttribute("href") || ""));
-        if (!a) return null;
-        const url = aoWorkUrl(absFor(AO, a.getAttribute("href")));
-        const ch = aoChapters(txt(li.querySelector("dd.chapters")));
-        let status = ch.status;
-        if (li.querySelector(".complete-yes")) status = "COMPLETED";
-        else if (li.querySelector(".complete-no") && status === "UNKNOWN") status = "ONGOING";
-        const summary = li.querySelector("blockquote.summary, .summary");
-        return {
-          id: "ao-" + aoWorkId(url), url, source: "ao", title: txt(a),
-          author: uniq([...li.querySelectorAll("a[rel='author']")].map(txt)).join(", "),
-          status, chapters: ch.done,
-          genres: uniq([...li.querySelectorAll("h5.fandoms a")].map(txt)).concat(uniq([...li.querySelectorAll("li.freeforms a")].map(txt)).slice(0, 4)),
-          coverUrl: "",
-          blurb: txt(summary).slice(0, 400),
-        };
-      }).filter(Boolean);
     }
 
     // ---- Pawchive (a public archive of Patreon, Pixiv Fanbox and Discord posts)
@@ -1322,10 +1058,8 @@
       return cards;
     }
 
-    // One entry point for every site. `known`: chapter ids already in the book (lets Scribble Hub stop early).
+    // One entry point for Royal Road and Pawchive. `known`: chapter ids already in the book.
     async function getFiction(url, known, range) {
-      if (sourceOf(url) === "sh") return shFiction(url, known);
-      if (sourceOf(url) === "ao") return aoFiction(url, known);
       if (sourceOf(url) === "pw") return pwFiction(url, known, range);
       const f = parseFiction(await fetchDoc(url), url);
       f.source = "rr";
@@ -1335,8 +1069,7 @@
 
     // imgCtx: { images: Map(name -> jpeg bytes), failed: Set } to keep chapter images, or null to drop them
     async function parseChapter(doc, imgCtx, site) {
-      const body = site === "ao" ? doc.querySelector("#ao3body") : site === "pw" ? doc.querySelector("#pwbody") : site === "sh"
-        ? doc.querySelector("#chp_raw") || doc.querySelector("div.fic_row")
+      const body = site === "pw" ? doc.querySelector("#pwbody")
         : doc.querySelector(".chapter-inner.chapter-content") || doc.querySelector("div.chapter-inner") || doc.querySelector(".chapter-content");
       if (!body) throw new Error("Chapter text not found on the page (see " + ROOT + "/debug-last-page.html)");
       // Royal Road hides anti-piracy lines with random classes set to display:none.
@@ -1348,10 +1081,6 @@
         if ([...e.classList].some((c) => hidden.has(c))) e.remove();
         else if (/display\s*:\s*none/i.test(e.getAttribute("style") || "")) e.remove();
       });
-      // Scribble Hub: author notes, news boxes, avatars, spoiler toggles
-      body.querySelectorAll(".wi_authornotes, .wi_news, .p-avatar-wrap, .sp-body > .spdiv").forEach((e) => e.remove());
-      // Remove old "<-->" next/previous separators
-      [...body.querySelectorAll("p")].forEach((p) => { if (txt(p) === "<-->") p.remove(); });
 
       if (imgCtx) {
         let pwImages = 0;
@@ -1359,7 +1088,7 @@
           const src = img.getAttribute("src") || img.getAttribute("data-src") || "";
           if (!src) { img.remove(); continue; }
           let url;
-          try { url = src.startsWith("data:") ? src : new URL(src, { sh: SH, ao: AO, pw: PW }[site] || RR).href; } catch (e) { img.remove(); continue; }
+          try { url = src.startsWith("data:") ? src : new URL(src, { pw: PW }[site] || RR).href; } catch (e) { img.remove(); continue; }
           const name = "img-" + hash(url) + ".jpg";
           if (imgCtx.failed.has(name)) { img.remove(); continue; }
           if (!imgCtx.images.has(name)) {
@@ -1512,7 +1241,7 @@
       catch (e) { log("Cover skipped (" + e.message + ")"); return null; }
     }
 
-    // Generated cover for books without one (all AO3 works, placeholder covers elsewhere):
+    // Generated cover for books without one:
     // 480x800 grayscale, high contrast for e-ink, with a pattern seeded by the title so
     // books are easy to tell apart in the library.
     async function generateCover(meta) {
@@ -1624,7 +1353,16 @@
       await ensureRoot();
       const t = await readSd(ROOT + "/" + LIB_FILE);
       if (t == null) return {};                       // a new install starts empty; old folders are not touched
-      try { return JSON.parse(t); } catch (e) { return {}; }
+      try {
+        const raw = JSON.parse(t);
+        const lib = {};
+        for (const [id, e] of Object.entries(raw)) {
+          if (!e) continue;
+          const src = e.source || sourceOf(e.url);
+          if (src === "rr" || src === "pw") lib[id] = e;
+        }
+        return lib;
+      } catch (e) { return {}; }
     }
     async function saveLibrary(lib) {
       await ensureRoot();
@@ -1654,8 +1392,6 @@
       opts = opts || {};
       const site = sourceOf(url);
       const SRC = SOURCES[site];
-      if (site === "sh") url = shSeriesUrl(url);
-      if (site === "ao") url = aoWorkUrl(url);
       const id = fictionId(url);
       if (!id) throw new Error("Not a novel link: " + url);
       const lib = await loadLibrary();
@@ -1807,8 +1543,7 @@
 
       // A saved display title or cover that the old EPUB doesn't carry yet is applied even when
       // there is no new chapter, so an Update never looks like it ignored the change.
-      if (missing.length) log(missing.length + " chapter(s) " + (missing[0].doc ? "to add." : "to download.") +
-        (site === "sh" ? " Scribble Hub asks for a few seconds between pages, so this takes a while." : ""));
+      if (missing.length) log(missing.length + " chapter(s) to download.");
       else log("Rebuilding the EPUB with your title and cover\u2026");
 
       const save = async (final) => {
@@ -1849,17 +1584,15 @@
       };
 
       const imgCtx = opts.images === false ? null : { images, failed: new Set() };
-      const chapterHeaders = site === "sh" ? shHeaders(fic.url) : null;
       let added = 0;
       for (let i = 0; i < missing.length; i++) {
         const c = missing[i];
         if (stopRequested) { log("Stopped."); break; }
         setStatus("Chapter " + (i + 1) + "/" + missing.length + ": " + c.title);
         let bodyX = null;
-        const fetched = !c.doc; // AO3's full-work page already brought every chapter's text
         for (let attempt = 1; attempt <= 3 && bodyX == null; attempt++) {
           try {
-            const doc = c.doc || (site === "ao" ? await aoChapterDoc(c) : await fetchDoc(c.url, chapterHeaders));
+            const doc = await fetchDoc(c.url);
             bodyX = await parseChapter(doc, imgCtx, site);
           }
           catch (e) {
@@ -1868,12 +1601,11 @@
             await sleep(SRC.delay * 3 * attempt);
           }
         }
-        delete c.doc;
         const fileName = "ch-" + c.id + ".xhtml";
         have.set(c.id, { id: c.id, title: c.title, file: fileName, xhtml: chapterPage(c, bodyX) });
         added++;
         if (added % CHECKPOINT_EVERY === 0 && i < missing.length - 1) await save(false);
-        if (fetched && i < missing.length - 1) await sleep(SRC.delay);
+        if (i < missing.length - 1) await sleep(SRC.delay);
       }
       if (added || force) await save(true);
       log("Done: " + added + " new chapter(s), " + have.size + " in the book \u2192 " + bookDir + "/" + file);
@@ -1909,9 +1641,8 @@
       ".rr .edit .muted{font-size:.85em}.rr .edit br{line-height:2}" +
       ".rr .blurb.open{display:block;-webkit-line-clamp:unset;overflow:visible}.rr #rr-status{font-weight:bold;opacity:1}" +
       ".rr .author-name{text-transform:capitalize}</style>" +
-      "<h2>Web Novel Reloaded</h2>" +
-      '<select id="rr-src"><option value="rr">Royal Road</option><option value="sh">Scribble Hub</option><option value="ao">AO3</option>' +
-      '<option value="pw">Pawchive</option></select>' +
+      "<h2>Webnovels Reloaded</h2>" +
+      '<select id="rr-src"><option value="rr">Royal Road</option><option value="pw">Pawchive</option></select>' +
       '<input id="rr-q" placeholder="Search a title, or paste a novel link"/>' +
       '<div id="rr-pwbox" style="display:none">' +
       '<input id="rr-author" placeholder="Author: name, creator id, or creator link"/>' +
@@ -1972,7 +1703,7 @@
     };
     const options = () => ({ range: readRange(), images: imagesOn(), dir: readDownloadDir() });
     const site = () => $("rr-src").value;
-    try { const v = localStorage.getItem("rr-src"); if (v === "sh" || v === "ao" || v === "pw") $("rr-src").value = v; } catch (e) { /* ignore */ }
+    try { const v = localStorage.getItem("rr-src"); if (v === "pw") $("rr-src").value = v; } catch (e) { /* ignore */ }
 
     // ---- author search: a compact creator index on the card (/.webnovels/authors.json)
     // It is read once per page load and kept in memory for the session. A missing file is built
@@ -2066,7 +1797,7 @@
         (coverSrc && !/nocover/i.test(coverSrc)
           ? '<img class="cover" loading="lazy" referrerpolicy="no-referrer" alt="" src="' + esc(coverSrc) + '"/>' : "") +
         '<b class="title">' + esc(f.title) + "</b>" + (f.author ? ' <span class="muted author">by ' + esc(f.author) + "</span>" : "") +
-        '<div class="muted">' + ({ sh: "Scribble Hub \u00B7 ", ao: "AO3 \u00B7 ", pw: "Pawchive \u00B7 " }[f.source || (inLib && inLib.source)] || "") + esc(f.status || "UNKNOWN") +
+        '<div class="muted">' + ({ pw: "Pawchive \u00B7 " }[f.source || (inLib && inLib.source)] || "") + esc(f.status || "UNKNOWN") +
         (f.chapters != null ? " \u00B7 " + f.chapters + " " + ((f.source || (inLib && inLib.source)) === "pw" ? "posts" : "chapters") : "") +
         (f.pages ? " \u00B7 " + f.pages + " pages" : "") +
         (inLib && inLib.chapters != null ? " \u00B7 you have " + inLib.chapters + (inLib.online ? " of " + inLib.online : "") : "") +
@@ -2383,35 +2114,6 @@
       const q = $("rr-q").value.trim();
       if (!q) return;
       if (/pawchive\.pw\//i.test(q)) { await openPawchiveLink(q); return; }
-      if (/scribblehub\.com\/(series|read)\//i.test(q)) {
-        const lib = await loadLibrary();
-        $("rr-res").innerHTML = "";
-        $("rr-more").style.display = "none";
-        let url = q.startsWith("http") ? q : "https://" + q.replace(/^\/+/, "");
-        const rm = url.match(/\/read\/(\d+)-([^/]+)/); // a chapter link: go to its series
-        if (rm) url = SH + "/series/" + rm[1] + "/" + rm[2] + "/";
-        setStatus("Opening link\u2026");
-        const f = await shPeek(url);
-        $("rr-res").appendChild(card({ id: f.id, source: "sh", title: f.title, author: f.author, url: f.url, status: f.status,
-          chapters: f.total, genres: f.genres, coverUrl: f.coverUrl, blurb: f.descriptionText.slice(0, 400) }, lib[f.id]));
-        setStatus("");
-        return;
-      }
-      if (/(archiveofourown\.org|ao3\.org)\/works\/\d+/i.test(q)) {
-        const lib = await loadLibrary();
-        $("rr-res").innerHTML = "";
-        $("rr-more").style.display = "none";
-        const url = aoWorkUrl(q);
-        setStatus("Opening link\u2026");
-        const wu = aoAdult(url);
-        const doc = await fetchDoc(wu);
-        aoCheckOpen(doc, wu);
-        const f = aoMeta(doc, url);
-        $("rr-res").appendChild(card({ id: f.id, source: "ao", title: f.title, author: f.author, url: f.url, status: f.status,
-          chapters: f.total, genres: f.genres, blurb: f.descriptionText.slice(0, 400) }, lib[f.id]));
-        setStatus("");
-        return;
-      }
       if (/royalroad\.com\/fiction\/\d+/.test(q)) {
         const lib = await loadLibrary();
         $("rr-res").innerHTML = "";
@@ -2424,17 +2126,6 @@
         $("rr-res").appendChild(card({ id: f.id, title: f.title, author: f.author, url: f.url, status: f.status,
           chapters: f.chapters.length, genres: f.genres, coverUrl: f.coverUrl, blurb: f.descriptionText.slice(0, 400) }, lib[f.id]));
         setStatus("");
-        return;
-      }
-      if (site() === "ao") {
-        const base = AO + "/works/search?work_search%5Bquery%5D=" + encodeURIComponent(q);
-        await startResults((n) => base + (n > 1 ? "&page=" + n : ""), "AO3 results for \u201C" + q + "\u201D", aoParseSearch);
-        return;
-      }
-      if (site() === "sh") {
-        // Scribble Hub's search is its Series Finder (the old /?s= search now answers 410)
-        const base = SH + "/series-finder/?sf=1&sh=" + encodeURIComponent(q);
-        await startResults((n) => base + (n > 1 ? "&pg=" + n : ""), "Scribble Hub results for \u201C" + q + "\u201D", shParseSearch);
         return;
       }
       if (site() === "pw") {
@@ -2473,18 +2164,7 @@
         try {
           const have = Array.isArray(e.ids) ? new Set(e.ids) : null;
           let n, status, online;
-          if (sourceOf(e.url) === "ao") {
-            // The light chapter list only; a range end, if set, isn't applied here
-            const list = aoKeepOneShotId((await aoChapterList(e.url)).list, e.url, have);
-            n = have ? list.filter((c) => !have.has(c.id)).length : Math.max(0, list.length - (e.chapters || 0));
-            status = e.status; online = list.length;
-          } else if (sourceOf(e.url) === "sh") {
-            // Series page only: newest chapters plus the total (a range end, if set, isn't applied here)
-            const f = await shPeek(e.url);
-            const fresh = have ? f.firstPage.filter((c) => !have.has(c.id)).length : 0;
-            n = have && fresh < f.firstPage.length ? fresh : Math.max(fresh, (f.total || 0) - (e.chapters || 0));
-            status = f.status; online = f.total;
-          } else if (sourceOf(e.url) === "pw") {
+          if (sourceOf(e.url) === "pw") {
             // Check all verifies everything: it reads the creator's whole series (and runs the
             // number-gap probe) so a typo'd post below the newest chapter is still found. That
             // costs one request per 50 posts; Update is the fast path.

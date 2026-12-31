@@ -1,4 +1,4 @@
-//! Web Novel Reloaded EPUB metadata (`META-INF/royalroad.json`) and page templates.
+//! Webnovels Reloaded EPUB metadata (`META-INF/royalroad.json`) and page templates.
 //! The layout mirrors the CrossPoint browser plugin's `buildEpub` so updates
 //! stay readable by the plugin and the reader.
 

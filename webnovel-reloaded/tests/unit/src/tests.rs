@@ -232,7 +232,7 @@ fn progress_mapping_with_cover_slot_and_inserted_chapter() {
 }
 
 #[test]
-fn site_parsers() {
+fn royal_road_site_parsers() {
     // Royal Road window.chapters JSON
     let rr = r#"<script>window.chapters = [
       {"id": 2, "title": "Chapter 2", "url": "/fiction/1/x/chapter/2", "order": 2},
@@ -256,51 +256,56 @@ fn site_parsers() {
     let body = crate::sites::parse_rr_chapter_body(rr_page).unwrap();
     assert!(body.contains("Kept."));
     assert!(!body.contains("Drop."));
+}
 
-    // Scribble Hub series page: newest-first toc, total and status
-    let sh = r#"<div class="fic_stats"><span>Ongoing</span></div><span class="cnt_toc">1,234</span>
-      <a class="toc_a" href="/chapter/22/">Chapter 22</a><a class="toc_a" href="https://www.scribblehub.com/chapter/21/">Chapter 21</a>"#;
-    let page = crate::sites::parse_sh_page(sh);
-    assert_eq!(page.total, Some(1234));
-    assert_eq!(page.status.as_deref(), Some("ONGOING"));
-    assert_eq!(page.chapters.len(), 2);
-    assert_eq!(page.chapters[0].id, "sh22");
-    assert!(
-        crate::sites::parse_sh_chapter_body(
-            r#"<div id="chp_raw"><p>Body</p><div class="wi_authornotes">notes</div></div>"#
-        )
-        .unwrap()
-        .contains("Body")
-    );
+#[test]
+fn royal_road_status_and_source_normalization() {
     assert_eq!(
-        crate::sites::sh_series_url("https://www.scribblehub.com/series/12/slug/?x=1"),
-        "https://www.scribblehub.com/series/12/slug/"
-    );
-
-    // AO3 navigate list and status
-    let ao = r#"<dl class="work meta"><dd class="chapters">3/5</dd></dl>
-      <ol class="chapter index"><li><a href="/works/42/chapters/100">1. Start</a></li>
-      <li><a href="/works/42/chapters/101">Chapter 2: Next</a></li></ol>"#;
-    assert_eq!(
-        crate::sites::parse_ao_status(ao).as_deref(),
+        crate::sites::parse_rr_status(r#"<span class="label">Ongoing</span>"#).as_deref(),
         Some("ONGOING")
     );
-    let list = crate::sites::parse_ao_chapters(ao, "https://archiveofourown.org/works/42");
-    assert_eq!(list.len(), 2);
-    assert_eq!(list[0].id, "ao100");
-    assert_eq!(list[0].title, "Chapter 1: Start");
-    assert_eq!(list[1].title, "Chapter 2: Next");
     assert_eq!(
-        crate::sites::ao_work_id("https://archiveofourown.org/works/42?view_adult=true").as_deref(),
-        Some("42")
+        crate::sites::parse_rr_status(r#"<span class="label">Completed</span>"#).as_deref(),
+        Some("COMPLETED")
     );
     assert_eq!(
-        crate::sites::parse_ao_one_shot_body(
-            r#"<div id="chapters"><div class="userstuff"><p>One shot.</p></div></div>"#
+        crate::sites::parse_rr_status(r#"<span class="label">On Hiatus</span>"#).as_deref(),
+        Some("HIATUS")
+    );
+    assert_eq!(
+        crate::sites::parse_rr_status(
+            r#"<span class="label">Fantasy</span><span class="label">Ongoing</span>"#
         )
         .as_deref(),
-        Some("<p>One shot.</p>")
+        Some("ONGOING")
     );
+    assert_eq!(
+        crate::sites::parse_rr_status(r#"<span class="label">Fantasy</span>"#),
+        None
+    );
+    assert_eq!(
+        crate::library::source_of(
+            "https://www.royalroad.com/fiction/501/test-novel?source=webnovel"
+        ),
+        "rr"
+    );
+    let json = br#"{"rr-501":{"title":"RR Test","author":"RRAuthor","url":"https://www.royalroad.com/fiction/501/test-novel?source=webnovel","file":"RR Test.epub","dir":"/Books"}}"#;
+    let lib = crate::library::Library::from_json(json).unwrap();
+    assert_eq!(lib.books[0].source, "rr");
+    assert_eq!(lib.books[0].source_label(), "Royal Road");
+    assert_eq!(
+        lib.books[0].url,
+        "https://www.royalroad.com/fiction/501/test-novel?source=webnovel"
+    );
+    let legacy = br#"{
+      "sh-12":{"title":"Old SH","url":"https://www.scribblehub.com/series/12/x/","source":"sh","file":"Old SH.epub","dir":"/Books"},
+      "ao-42":{"title":"Old AO","url":"https://archiveofourown.org/works/42","source":"ao","file":"Old AO.epub","dir":"/Books"},
+      "pw-1":{"title":"Old PW","url":"https://pawchive.pw/api/v1/patreon/user/1?q=X","source":"pw","file":"Old PW.epub","dir":"/Books"}
+    }"#;
+    let lib = crate::library::Library::from_json(legacy).unwrap();
+    assert_eq!(lib.books.len(), 1);
+    assert_eq!(lib.books[0].title, "Old PW");
+    assert_eq!(lib.skipped, 2);
 }
 
 #[test]

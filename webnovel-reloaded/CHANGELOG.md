@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.7
+
+- Renamed the display title from *Web Novel Reloaded* to **Webnovels
+  Reloaded** (plugin id, folder and `/.webnovels/` storage unchanged).
+
+## 0.1.6
+
+- **Royal Road and Pawchive only:** removed Scribble Hub and AO3 support from
+  the browser plugin, native app, fixtures, tests and docs. Legacy Scribble
+  Hub/AO3 entries in `library.json` are skipped. Added Royal Road regression
+  coverage for status/source parsing, cached up-to-date Update all without an
+  EPUB, and browser helper source/id checks.
+
 ## 0.1.5
 
 - **Cached Update all:** `UpdateTask` now uses the saved `ids`/`chNums`/

@@ -145,7 +145,7 @@ def main():
     (FIX / "storage" / "empty" / "app").mkdir(parents=True, exist_ok=True)
     (FIX / "storage" / "empty" / ".webnovels" / ".keep").write_text("")
     (FIX / "storage" / "empty" / "app" / ".keep").write_text("")
-    # RR and AO3 books for app-path check/update tests.
+    # Royal Road book for app-path check/update tests.
     multi = FIX / "storage" / "multi"
     (multi / ".webnovels").mkdir(parents=True, exist_ok=True)
     (multi / "app").mkdir(parents=True, exist_ok=True)
@@ -164,20 +164,6 @@ def main():
                "12": page("Chapter 2", '<section epub:type="chapter"><h2>Chapter 2</h2><p>RR two.</p></section>')},
               COVER_JPG)
     rr_size = (multi / "Books" / "RR Test.epub").stat().st_size
-    ao_url = "https://archiveofourown.org/works/42"
-    ao_id = "ao-42"
-    ao_ch = [
-        {"id": "ao100", "title": "Chapter 1: Start", "file": "ch-ao100.xhtml"},
-        {"id": "ao101", "title": "Chapter 2: Next", "file": "ch-ao101.xhtml"},
-    ]
-    ao_meta = {"fictionId": ao_id, "url": ao_url, "title": "AO Test", "author": "AOAuthor",
-               "status": "ONGOING", "updated": "2026-01-01T00:00:00Z", "genres": [],
-               "range": None, "customCover": False, "chapters": ao_ch}
-    book_epub(multi / "Books" / "AO Test.epub", ao_meta,
-              {"ao100": page("Chapter 1: Start", '<section epub:type="chapter"><h2>Chapter 1: Start</h2><p>AO one.</p></section>'),
-               "ao101": page("Chapter 2: Next", '<section epub:type="chapter"><h2>Chapter 2: Next</h2><p>AO two.</p></section>')},
-              COVER_JPG)
-    ao_size = (multi / "Books" / "AO Test.epub").stat().st_size
     lib_multi = {
         "rr-501": {
             "title": "My RR Title", "siteTitle": "RR Test", "author": "RRAuthor",
@@ -187,15 +173,6 @@ def main():
             "customCover": False, "thumb": False, "checked": "",
             "ids": ["11", "12"], "chNums": [1, 2], "hasCover": True,
             "size": rr_size, "newCount": 0,
-        },
-        "ao-42": {
-            "title": "AO Test", "siteTitle": "AO Test", "author": "AOAuthor",
-            "url": ao_url, "file": "AO Test.epub", "dir": "/Books", "source": "ao",
-            "status": "ONGOING", "chapters": 2, "online": 2, "genres": [],
-            "coverUrl": "", "range": None, "customTitle": None,
-            "customCover": False, "thumb": False, "checked": "",
-            "ids": ["ao100", "ao101"], "chNums": [1, 2], "hasCover": True,
-            "size": ao_size, "newCount": 0,
         },
     }
     (multi / ".webnovels" / "library.json").write_text(json.dumps(lib_multi))
@@ -211,23 +188,6 @@ def main():
                '];</script></body></html>')
     (FIX / "net" / "www.royalroad.com" / "fiction" / "501" / "test-novel%3Fsource=webnovel").write_text(rr_page)
     (rr_dir / "chapter" / "13").write_text('<div class="chapter-inner chapter-content"><p>RR three.</p></div>')
-    # AO3 fixtures
-    ao_dir = FIX / "net" / "archiveofourown.org" / "works" / "42"
-    (ao_dir / "chapters").mkdir(parents=True, exist_ok=True)
-    work = ('<html><body><dl class="work meta"><dd class="chapters">3/3</dd></dl>'
-            '<h2 class="title heading">AO Test</h2>'
-            '<div id="chapters"><div class="userstuff" role="article"><p>AO three.</p></div></div>'
-            '<ul id="chapter_index"><li class="chapter"></li></ul></body></html>')
-    (FIX / "net" / "archiveofourown.org" / "works" / "42%3Fview_adult=true").write_text(work)
-    nav = ('<html><body><ol class="chapter index">'
-           '<li><a href="/works/42/chapters/100">1. Start</a></li>'
-           '<li><a href="/works/42/chapters/101">2. Next</a></li>'
-           '<li><a href="/works/42/chapters/102">3. Third</a></li>'
-           '</ol></body></html>')
-    (ao_dir / "navigate%3Fview_adult=true").write_text(nav)
-    (ao_dir / "chapters" / "102%3Fview_adult=true").write_text(
-        '<html><body><div id="chapters"><div class="userstuff" role="article"><p>AO three.</p></div></div></body></html>')
-
     # A card mid position-restore: the reader has created the new cache dir
     # and the sidecar/pending record wait for the app's next launch.
     pending = FIX / "storage" / "pending"

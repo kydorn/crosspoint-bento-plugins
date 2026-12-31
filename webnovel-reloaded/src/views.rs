@@ -1,4 +1,4 @@
-//! RoundedRaff-styled views for Web Novel Reloaded: shared status strip and
+//! RoundedRaff-styled views for Webnovels Reloaded: shared status strip and
 //! back/title/rule header, book cards with covers and wrapped text, and a
 //! book detail page with prominent/bordered actions.
 
@@ -44,7 +44,7 @@ pub fn library_capacity(screen_h: i32, inset_top: i32) -> usize {
     let top = header_layout(
         480,
         inset_top,
-        Font::ui().bold().text_width("Web Novel Reloaded"),
+        Font::ui().bold().text_width("Webnovels Reloaded"),
         body_lh(),
     )
     .content_top;
@@ -204,7 +204,7 @@ struct LibraryLayout {
 
 fn library_layout(origin: Point, w: i32, h: i32, inset_top: i32) -> LibraryLayout {
     let full = Rect::new(origin.x, origin.y, w, h);
-    let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
+    let title_w = Font::ui().bold().text_width("Webnovels Reloaded");
     let mut header = header_layout(w, inset_top, title_w, body_lh());
     header.status = shift(header.status, origin);
     header.header = shift(header.header, origin);
@@ -271,7 +271,7 @@ impl Node<crate::screens::Msg> for LibraryView<'_> {
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
         Renderer::fill_shape(layout.full, Shape::Rect, Ink::White);
-        draw_header(&layout.header, self.status, "Web Novel Reloaded");
+        draw_header(&layout.header, self.status, "Webnovels Reloaded");
         draw_button(layout.update_all, "Update all", self.focus == 0);
         draw_button(layout.check_all, "Check all", self.focus == 1);
 
@@ -287,7 +287,7 @@ impl Node<crate::screens::Msg> for LibraryView<'_> {
             );
             let title = "No books yet";
             let lines = [
-                "Download books with the Web Novel Reloaded card in",
+                "Download books with the Webnovels Reloaded card in",
                 "CrossPoint's File Transfer page, then update here.",
             ];
             let title_font = Font::ui().bold();
@@ -798,7 +798,7 @@ impl Node<crate::screens::Msg> for SkeletonView<'_> {
         let h = self.measured.height.max(0);
         let layout = library_layout(origin, w, h, self.inset_top);
         Renderer::fill_shape(layout.full, Shape::Rect, Ink::White);
-        draw_header(&layout.header, self.status, "Web Novel Reloaded");
+        draw_header(&layout.header, self.status, "Webnovels Reloaded");
 
         for (rect, bar_w) in [(layout.update_all, 76), (layout.check_all, 64)] {
             Renderer::fill_shape(rect, Shape::Rounded(BUTTON_RADIUS), Ink::White);
@@ -899,7 +899,7 @@ impl Node<crate::screens::Msg> for ReopenView<'_> {
         let w = self.measured.width.max(0);
         let h = self.measured.height.max(0);
         Renderer::fill_shape(Rect::new(origin.x, origin.y, w, h), Shape::Rect, Ink::White);
-        let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
+        let title_w = Font::ui().bold().text_width("Webnovels Reloaded");
         let mut header = header_layout(w, self.inset_top, title_w, body_lh());
         header.status = shift(header.status, origin);
         header.header = shift(header.header, origin);
@@ -909,7 +909,7 @@ impl Node<crate::screens::Msg> for ReopenView<'_> {
         header.trailing = shift(header.trailing, origin);
         header.rule = shift(header.rule, origin);
         header.content_top += origin.y;
-        draw_header(&header, self.status, "Web Novel Reloaded");
+        draw_header(&header, self.status, "Webnovels Reloaded");
         let body = Font::ui().bold();
         let small = Font::ui_small();
         let card = Rect::new(origin.x + MARGIN, header.content_top, w - 2 * MARGIN, 160);
@@ -944,7 +944,7 @@ impl Node<crate::screens::Msg> for ReopenView<'_> {
     }
     fn interactions(&mut self, origin: Point, out: &mut Interactions<crate::screens::Msg>) {
         let w = self.measured.width.max(0);
-        let title_w = Font::ui().bold().text_width("Web Novel Reloaded");
+        let title_w = Font::ui().bold().text_width("Webnovels Reloaded");
         let header = header_layout(w, self.inset_top, title_w, body_lh());
         out.declare(
             rect(RectI::new(

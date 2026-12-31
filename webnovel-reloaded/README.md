@@ -1,38 +1,38 @@
-# Web Novel Reloaded
+# Webnovels Reloaded
 
-Web Novel Reloaded for CrossPoint is one plugin folder with two surfaces:
-the **browser surface** (`plugin.js`) searches Royal Road, Scribble Hub, AO3
-and Pawchive, downloads books as EPUBs, edits titles/covers/series and adds
+Webnovels Reloaded for CrossPoint is one plugin folder with two surfaces:
+the **browser surface** (`plugin.js`) searches Royal Road and Pawchive,
+downloads books as EPUBs, edits titles/covers/series and adds
 new chapters; the **native surface** (`app.bin`) checks and updates existing
 EPUBs on the reader with a RoundedRaff library of book cards, covers,
 clock/battery status and driven jobs. Both share `/.webnovels/` metadata
 (kept as-is). Built for the Xteink X4 Pro (PSRAM) on stock CrossPoint develop
 firmware — no patched firmware, ABI additions or companion service needed.
 
-![Web Novel Reloaded library](screenshots/webnovel-reloaded-library.png)
-![Web Novel Reloaded book](screenshots/webnovel-reloaded-book.png)
+![Webnovels Reloaded library](screenshots/webnovel-reloaded-library.png)
+![Webnovels Reloaded book](screenshots/webnovel-reloaded-book.png)
 
 ## Install
 
-**From Plugin Hub:** install *Web Novel Reloaded* from Plugin Hub's **Community Plugins** list (on the reader under **Plugins**, or in Plugin Hub on the reader's web page). Updates show up there too.
+**From Plugin Hub:** install *Webnovels Reloaded* from Plugin Hub's **Community Plugins** list (on the reader under **Plugins**, or in Plugin Hub on the reader's web page). Updates show up there too.
 
 **By hand:**
 
 1. Copy the card folder (`app.bin`, `manifest.json`, `webnovel-reloaded.png`, `device.json`, `plugin.js`, `README.md`) into `/plugins/webnovel-reloaded/` on the reader's SD card.
 2. On the reader, enable **Settings → Connectivity → Plugins** (beta firmware with SD plugins).
 3. Start **File Transfer** on the reader (joined to your Wi‑Fi, not hotspot mode, since it needs the internet).
-4. Open the reader's web page on your phone (`http://crosspoint.local` or the IP on screen) → **Settings**. The *Web Novel Reloaded* card is there.
+4. Open the reader's web page on your phone (`http://crosspoint.local` or the IP on screen) → **Settings**. The *Webnovels Reloaded* card is there.
 
 ## Browser surface (web page)
 
-Pick **Royal Road**, **Scribble Hub**, **AO3** or **Pawchive** next to the search box (pasted links of any of them work whatever is picked). New books are saved in the **Download folder** (default `/Books`). The plugin's metadata stays in `/.webnovels/` (kept for compatibility). Browse lists are Royal Road only. Scribble Hub asks for slow, spaced-out requests, so its downloads wait about 7 seconds between pages; updates only read the newest part of its chapter list. AO3 works download in a single request (the whole work on one page); updates fetch only the new chapters. AO3 works have no covers, so the plugin draws one (title, author, fandom and a pattern unique to each book); the same happens for any book without a cover. Works limited to logged-in AO3 users can't be downloaded.
+Pick **Royal Road** or **Pawchive** next to the search box (pasted links of either work whatever is picked). New books are saved in the **Download folder** (default `/Books`). The plugin's metadata stays in `/.webnovels/` (kept for compatibility). Browse lists are Royal Road only. Any book without a cover gets one drawn for it (title, author and a pattern unique to each book). Legacy Scribble Hub and AO3 entries in `library.json` are ignored now that those sources are removed.
 
 **Pawchive** is a public archive of Patreon, Pixiv Fanbox and Discord posts, so a book there is one series of posts by one creator: the posts are its chapters. The series name is read from the post titles (*My Novel — Chapter 12* is the series *My Novel*), so a creator who titles their posts *Chapter 12 : The End* without naming the series gets one book with all of their posts in it. Pawchive has two search fields: **Author** and **Filter**. Leave Author empty to search posts by Filter; put a creator name, creator id, or creator link in Author to list that creator's series, optionally narrowed by Filter. Pawchive posts come with the text already written, so a download needs no extra page fetches — only the pictures in them, if you keep images on.
 
 - **Search** a title, or paste a `royalroad.com/fiction/…` link. Each result shows its cover, status (Ongoing, Completed, Hiatus…), chapter count and a short blurb. Covers load straight from Royal Road on your phone.
 - **Browse** Trending, Best Rated, Rising Stars, Popular This Week, Latest Updates, Popular Ongoing or Popular Completed, optionally by genre. The status filter (Ongoing / Completed) applies to search and browse results; **Show more** loads further pages.
 - **Download** saves `<Download folder>/<Title>.epub` (default `/Books/<Title>.epub`).
-- **Check all** verifies every book without downloading chapters and shows "N new" on its card. For Pawchive it reads the creator's whole series (one request per 50 posts) and looks up missing chapter numbers, so it can find a post whose title has a typo below the newest chapter; on other sites it reads the novel page/light chapter list. That is why Check all is slower than Update.
+- **Check all** verifies every book without downloading chapters and shows "N new" on its card. For Pawchive it reads the creator's whole series (one request per 50 posts) and looks up missing chapter numbers, so it can find a post whose title has a typo below the newest chapter; on Royal Road it reads the novel page chapter list. That is why Check all is slower than Update.
 - **Update** (or **Update all** under *My novels*) checks which chapters the EPUB already has and downloads only the new ones, then rebuilds the same EPUB. An up-to-date Update uses the chapter list saved in `library.json` and does not open the EPUB at all. A completed range stops at the newest post the book already has, so an update reads one page (50 posts) instead of the whole series; new posts above the range end are ignored. If you lowered the range, the range end is above the newest stored chapter, or there is a hole below the range end, it reads the series far enough to fill the range. Novels found up to date by a check in the last 10 minutes are skipped.
 - **Update link**: bookmark the link it shows (or add it to your home screen). Opening it while File Transfer is on starts Update all by itself; there's a Check all link too.
 - Updates keep your reading position and highlights: the plugin finds the reader's real cache folder (the size/stamp name used by this firmware, or the older plain `epub_<hash>` name), reads `progress.bin` and the highlights from it before replacing the book, and writes the mapped position into the folder the new file will use, matched to the same chapters (bookmarks are kept by the reader itself).
@@ -95,7 +95,7 @@ Keep the web page open and the reader awake while it works. Large novels take a 
      launched, writes the remapped `progress.bin`/clippings, removes the
      marker and reopens the book. If the event subscription was not loaded
      (for example `device.json` was not next to `app.bin` at boot), opening
-     Web Novel Reloaded manually later restores the pending position with a notice.
+     Webnovels Reloaded manually later restores the pending position with a notice.
 
   Keep `device.json` beside `app.bin` in `/plugins/webnovel-reloaded/` on the card (the browser surface is `plugin.js` in the same folder);
   the app also writes one at startup if missing, but the firmware reads
@@ -103,17 +103,12 @@ Keep the web page open and the reader awake while it works. Large novels take a 
 
 ### Supported sources
 
-Books whose `url`/`source` are Royal Road (`rr`), Scribble Hub (`sh`), AO3
-(`ao`) or Pawchive (`pw`) are checked/updated:
+Books whose `url`/`source` are Royal Road (`rr`) or Pawchive (`pw`) are
+checked/updated:
 
 - **Royal Road**: reads the chapter list from the fiction page's
   `window.chapters` script or chapter table, then fetches each new chapter
   page and strips hidden (display:none) lines.
-- **Scribble Hub**: reads the series page and `?toc=N` pages, stopping at the
-  first known chapter when the book covers its range.
-- **AO3**: reads the work page (status/one-shot detection) and `/navigate`
-  chapter list, or keeps a one-shot work as `ao-w<work>`; new chapters are
-  fetched individually.
 - **Pawchive**: reads the creator/search HTML listing (50 post cards with
   id/title/date, ~64 KB) to discover chapters, groups/serials by the post
   title rules from the plugin, stops at the first known post on update, and
@@ -125,8 +120,8 @@ Books whose `url`/`source` are Royal Road (`rr`), Scribble Hub (`sh`), AO3
 - EPUBs are rebuilt in memory (cap 2,350,000 bytes) and written in one `dsn_fs_write`; a book larger than free heap/cap stops with a clear error before replacing the old EPUB. Old entries keep their compression; new chapters are stored uncompressed.
 - No image re-encoding: JPEG/PNG/GIF chapter images up to 2 MB embed raw; other or failed images are skipped and the chapter is kept. Page/chapter caps: 2.5 MB HTML page, 512 KiB Pawchive listing, 1.5 MB saved chapter. Progress uses a tick-driven full-screen modal; unchanged checks/updates skip rewriting `library.json`. Startup paints a Library skeleton (real header, button outlines and boxed card/cover placeholders) while loading library and covers; decoded covers cache in the app folder (`cover_<hash>.bin`, keyed by book path/size/height).
 - No job checkpoint/resume and no atomic rename: interrupting an update leaves the old library record unchanged, but the EPUB write is an in-place replace. Temp files (`_tmp_*`) are cleaned before each job.
-- Native Pawchive updates stop at the first known post and skip the browser's typo/gap-fill probes and 150 ms/1 s pacing; Scribble Hub pacing is not applied. `Check` counts missing chapters from library/EPUB ids; `Update` only rebuilds when something is missing.
-- Tests: 39 host unit tests; 13 screen walks (39 runs at 480×800 and 800×480) covering cards, covers, chrome, book detail, check/update for Pawchive/Royal Road/AO3 and pending restore.
+- Native Pawchive updates stop at the first known post and skip the browser's typo/gap-fill probes and 150 ms/1 s pacing. `Check` counts missing chapters from library/EPUB ids; `Update` only rebuilds when something is missing.
+- Tests: 40 host unit tests; 15 screen walks covering cards, covers, chrome, book detail, cached and new-chapter check/update for Pawchive/Royal Road and pending restore.
 
 ## Build, test and install
 
@@ -157,8 +152,8 @@ built the same way passes `dsn check` with 0 problems.
 
 ## Credits
 
-The Royal Road, Scribble Hub and AO3 parsing follows
-[WebToEpub](https://github.com/dteviot/WebToEpub)'s site parsers. Pawchive
+Royal Road parsing follows
+[WebToEpub](https://github.com/dteviot/WebToEpub)'s site parser. Pawchive
 support uses Pawchive's own public API.
 
 ## License

@@ -1,4 +1,4 @@
-//! Screens for Web Novel Reloaded: a RoundedRaff library of book cards with
+//! Screens for Webnovels Reloaded: a RoundedRaff library of book cards with
 //! covers, a book detail page with Update/Check/Open actions, and the small
 //! reopen screen used by the `reader.open` position-restore event.
 
@@ -431,7 +431,7 @@ impl Screen for WebNovelScreen {
     type Message = Msg;
 
     fn title(&self) -> Option<&'static str> {
-        Some("Web Novel Reloaded")
+        Some("Webnovels Reloaded")
     }
 
     fn body(&self) -> impl View<Msg> {
@@ -580,7 +580,7 @@ impl Screen for ReopenScreen {
     type Message = Msg;
 
     fn title(&self) -> Option<&'static str> {
-        Some("Web Novel Reloaded")
+        Some("Webnovels Reloaded")
     }
 
     fn body(&self) -> impl View<Msg> {

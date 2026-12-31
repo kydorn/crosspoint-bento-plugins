@@ -1,4 +1,4 @@
-//! Device calls and small filesystem/network helpers for Web Novel Reloaded.
+//! Device calls and small filesystem/network helpers for Webnovels Reloaded.
 
 use alloc::format;
 use alloc::string::{String, ToString};

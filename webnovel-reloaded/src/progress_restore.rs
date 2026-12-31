@@ -568,7 +568,7 @@ pub fn startup_restore() -> StartupOutcome {
             };
         }
         let notice = if let Some(name) = waiting.first() {
-            format!("Position pending for {name}: open it once, then reopen Web Novel Reloaded.")
+            format!("Position pending for {name}: open it once, then reopen Webnovels Reloaded.")
         } else {
             String::new()
         };
@@ -582,11 +582,11 @@ pub fn startup_restore() -> StartupOutcome {
     } else if let Some(name) = waiting.first() {
         if waiting.len() == 1 {
             format!(
-                "Position pending for {name}: open it once in the reader, then reopen Web Novel Reloaded."
+                "Position pending for {name}: open it once in the reader, then reopen Webnovels Reloaded."
             )
         } else {
             format!(
-                "Position pending for {} books: open each once, then reopen Web Novel Reloaded.",
+                "Position pending for {} books: open each once, then reopen Webnovels Reloaded.",
                 waiting.len()
             )
         }

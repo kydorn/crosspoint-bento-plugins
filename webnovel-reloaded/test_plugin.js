@@ -57,6 +57,11 @@ assert.equal(h.fictionId(url), "pw-patreon-62031128-" + h.hash(h.pwNorm("Awakeni
 assert.equal(h.fictionId(url), h.fictionId(h.pwBookUrl("patreon", "62031128", "awakening in the altered world"))); // same book, other case
 assert.equal(h.pwParts("https://pawchive.pw/patreon/user/62031128"), null); // a creator page, not a book
 
+// Royal Road source normalization and ids
+const rrUrl = "https://www.royalroad.com/fiction/501/test-novel?source=webnovel";
+assert.equal(h.sourceOf(rrUrl), "rr");
+assert.equal(h.fictionId(rrUrl), "501");
+
 // A creator whose posts have no series name: the whole feed is one book
 const all = h.pwBookUrl("patreon", "65197953", "");
 assert.equal(h.pwParts(all).series, "");

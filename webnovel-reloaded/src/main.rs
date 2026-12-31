@@ -1,4 +1,4 @@
-//! Web Novel Reloaded: unified CrossPoint plugin surfaces (native check/update
+//! Webnovels Reloaded: unified CrossPoint plugin surfaces (native check/update
 //! app and browser plugin) for web novels.
 //! Targets stock develop firmware (no patched ABI calls): EPUBs are rebuilt
 //! in memory and progress is restored directly or via the reader.open event.

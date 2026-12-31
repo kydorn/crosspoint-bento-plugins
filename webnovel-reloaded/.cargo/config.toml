@@ -1,4 +1,4 @@
-# Web Novel Reloaded: RV32IM, linked by dessen's link script. The app needs the X4 Pro
+# Webnovels Reloaded: RV32IM, linked by dessen's link script. The app needs the X4 Pro
 # PSRAM app block (4 MiB) for the in-memory EPUB builder, since the stock
 # develop ABI has no offset-write/rename calls.
 include = [{ path = "local.toml", optional = true }]

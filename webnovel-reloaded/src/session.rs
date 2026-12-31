@@ -1,4 +1,4 @@
-//! App-wide state: Web Novel Reloaded's library (read from
+//! App-wide state: Webnovels Reloaded's library (read from
 //! `/.webnovels/library.json`) and a transient notice line.
 
 use alloc::string::{String, ToString};
