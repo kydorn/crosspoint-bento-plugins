@@ -301,6 +301,8 @@ impl WebNovelScreen {
                     self.page_start = index + 1 - cap;
                 }
             }
+            #[cfg(feature = "inspect")]
+            self.load_visible_covers();
             self.notice.clear();
             self.session.set_notice("");
         } else {
@@ -312,7 +314,7 @@ impl WebNovelScreen {
         if self.in_book {
             2
         } else {
-            1 + 2 * usize::from(!self.books.is_empty()) + self.books.len().saturating_sub(1)
+            1 + usize::from(!self.books.is_empty()) + self.books.len().saturating_sub(1)
         }
     }
 
@@ -328,6 +330,8 @@ impl WebNovelScreen {
             } else if index >= self.page_start + cap {
                 self.page_start = index + 1 - cap;
             }
+            #[cfg(feature = "inspect")]
+            self.load_visible_covers();
         }
     }
 
@@ -345,6 +349,8 @@ impl WebNovelScreen {
         if next != self.page_start {
             self.page_start = next;
             self.focus = 2 + self.page_start;
+            #[cfg(feature = "inspect")]
+            self.load_visible_covers();
         }
     }
 

@@ -141,6 +141,36 @@ fn draw_footer(origin: Point, screen_w: i32, screen_h: i32, notice: &str) {
     );
 }
 
+fn position_text(count: usize, focus: usize) -> String {
+    if count == 0 {
+        return String::new();
+    }
+    let index = match focus {
+        0 | 1 => 1,
+        f => f - 1,
+    }
+    .min(count);
+    alloc::format!("{index}/{count} books")
+}
+
+fn draw_position(layout: &LibraryLayout, text: &str, notice: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let small = Font::ui_small();
+    let notice_w = (layout.full.width() - 2 * MARGIN).max(0);
+    // A two-line notice needs the whole footer; keep the readout from
+    // overlapping its second line.
+    if !notice.is_empty() && wrap(notice, notice_w, small).lines >= 2 {
+        return;
+    }
+    let avail = (layout.cards.width() - 8).max(0);
+    let width = small.text_width(text).min(avail);
+    let x = layout.cards.x() + layout.cards.width() - width - 4;
+    let y = layout.full.y() + layout.full.height() - 8 - small.line_height();
+    Renderer::draw_truncated(Point::new(x, y), text, small, avail, Ink::Black);
+}
+
 fn draw_cover(rect: Rect, cover: Option<&Cover>, selected: bool, loading: bool) {
     if rect.width() <= 0 || rect.height() <= 0 {
         return;
@@ -407,6 +437,8 @@ impl Node<crate::screens::Msg> for LibraryView<'_> {
             layout.full.height(),
             self.notice,
         );
+        let position = position_text(self.cards.len(), self.focus);
+        draw_position(&layout, &position, self.notice);
     }
 
     fn interactions(&mut self, origin: Point, out: &mut Interactions<crate::screens::Msg>) {

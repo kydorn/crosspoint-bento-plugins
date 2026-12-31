@@ -25,6 +25,8 @@ check row "My Custom Title" is subtitle="TestAuthor · Pawchive"
 check row "My Custom Title" is meta="2 chapters · 2 online"
 check image "Cover" is state=ready
 check not text "No cover" is shown
+check text "1/1 books" is font=small
+check "1/1 books" below "My Custom Title"
 
 walk book pushed fs=fixtures/storage/basic covers expect="Book" : @"My Custom Title"
 check bar "Book" is pushed=yes
@@ -41,6 +43,8 @@ check button "Open in reader" is style=bordered
 
 walk check-all fs=fixtures/storage/basic covers net=fixtures/net expect="1 book checked — 1 new chapter" : @"Check all"
 check row "My Custom Title" is meta="2 chapters · 3 online · +1 new"
+check text "1/1 books" is font=small
+check text "1 book checked — 1 new chapter" is shown
 
 walk update-all fs=fixtures/storage/basic covers net=fixtures/net expect="Updated 1 book — 1 new chapter" : @"Update all"
 
@@ -88,3 +92,88 @@ walk keys-open-book fs=fixtures/storage/basic covers expect="Book" : n n c
 walk card-focused fs=fixtures/storage/basic covers expect="My Custom Title" : n n
 check row "My Custom Title" inside selected
 check image "Cover" is state=ready
+check text "1/1 books" is font=small
+
+# More than a page of books (6): 480x800 shows 4 cards, 800x480 shows 2.
+walk many-first-page sizes=480x800,800x480 fs=fixtures/storage/many covers expect="Amber Gate" :
+check row "Amber Gate" is subtitle="Author 1 · Pawchive"
+check row "Amber Gate" is meta="1 chapter · 1 online"
+check image "Cover" #1 is state=ready
+check not row "Ember Vale" is shown
+check text "1/6 books" is font=small
+check "1/6 books" below "Amber Gate"
+
+# Swipe up pages forward and selects the first card on the new page.
+walk many-page-two sizes=480x800 fs=fixtures/storage/many covers expect="Ember Vale" : ^
+check row "Ember Vale" inside selected
+check row "Ember Vale" is subtitle="Author 5 · Pawchive"
+check row "Frost Mill" is shown
+check image "Cover" #1 is state=ready
+check image "Cover" #2 is state=ready
+check not row "Dusk Harbor" is shown
+check text "5/6 books" is font=small
+
+# A second forward swing clamps on the last page instead of leaving the books.
+walk many-page-forward-clamp sizes=480x800 fs=fixtures/storage/many covers expect="Ember Vale" : ^ ^
+check row "Ember Vale" inside selected
+check row "Frost Mill" is shown
+check text "5/6 books" is font=small
+
+# Swipe down pages back and selects the first card of the first page.
+walk many-page-back sizes=480x800 fs=fixtures/storage/many covers expect="Amber Gate" : ^ v
+check row "Amber Gate" inside selected
+check row "Dusk Harbor" is shown
+check not row "Ember Vale" is shown
+check text "1/6 books" is font=small
+
+# Swiping down on the first page stays there and leaves Update all focused.
+walk many-page-back-clamp sizes=800x480 fs=fixtures/storage/many covers expect="Amber Gate" : v
+check button "Update all" is style=prominent
+check image "Cover" #1 is state=ready
+check text "1/6 books" is font=small
+
+# Keyboard focus crossing below the visible cards slides the page by one.
+walk many-focus-cross sizes=480x800 fs=fixtures/storage/many covers expect="Ember Vale" : n n n n n n
+check row "Ember Vale" inside selected
+check row "Briar Post" is shown
+check not row "Amber Gate" is shown
+check not row "Frost Mill" is shown
+check text "5/6 books" is font=small
+
+# Walking past the last card stays on the last book: focus does not fall off
+# the list into an empty selection.
+walk many-last-book-focus sizes=480x800 fs=fixtures/storage/many covers expect="Frost Mill" : n n n n n n n n n
+check row "Frost Mill" inside selected
+check row "Cinder Road" is shown
+check not row "Briar Post" is shown
+check text "6/6 books" is font=small
+
+# Tapping a card on the second page opens that book.
+walk many-open-page-two pushed sizes=480x800 fs=fixtures/storage/many covers expect="Book" : ^ @"Frost Mill"
+check bar "Book" is pushed=yes
+check button "Book" is role=back
+check text "Frost Mill" is shown
+check text "Author 6 · Pawchive" is shown
+check text "In book: 1 chapter · Frost Mill.epub" is shown
+check button "Open in reader" is style=bordered
+
+# Back from that book returns to the same page with the book focused.
+walk many-page-two-back sizes=480x800 fs=fixtures/storage/many covers expect="Frost Mill" : ^ @"Frost Mill" b
+check row "Frost Mill" inside selected
+check row "Ember Vale" is shown
+check not row "Dusk Harbor" is shown
+check text "6/6 books" is font=small
+
+# Landscape fits two cards per page, so paging walks the list two at a time.
+walk many-landscape-page-two sizes=800x480 fs=fixtures/storage/many covers expect="Cinder Road" : ^
+check row "Cinder Road" inside selected
+check row "Dusk Harbor" is shown
+check not row "Amber Gate" is shown
+check not row "Briar Post" is shown
+check text "3/6 books" is font=small
+
+walk many-landscape-last sizes=800x480 fs=fixtures/storage/many covers expect="Ember Vale" : ^ ^ ^ ^ ^ ^
+check row "Ember Vale" inside selected
+check row "Frost Mill" is shown
+check not row "Dusk Harbor" is shown
+check text "5/6 books" is font=small

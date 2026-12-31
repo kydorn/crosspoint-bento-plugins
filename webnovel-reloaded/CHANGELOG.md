@@ -4,6 +4,12 @@
 
 - Renamed the display title from *Web Novel Reloaded* to **Webnovels
   Reloaded** (plugin id, folder and `/.webnovels/` storage unchanged).
+- Fixed keyboard focus moving past the last book into an empty selection;
+  added a six-book fixture and screen walks for paging, swipe/key clamping,
+  focus crossing pages, opening/returning from a second-page book and
+  landscape two-card paging.
+- Native library renders an `X/Y books` readout bottom-right like Library
+  (focused book / total), hidden while empty or behind a two-line notice.
 
 ## 0.1.6
 

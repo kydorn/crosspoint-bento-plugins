@@ -13,3 +13,7 @@ pending-restore pending-restore waiting
 back-arrow-exits root [exit 0]
 keys-open-book book waiting
 card-focused card-focused waiting
+many-first-page many-first-page waiting
+many-page-back-clamp many-first-page waiting
+many-landscape-page-two many-landscape-page-two waiting
+many-landscape-last many-landscape-last waiting
