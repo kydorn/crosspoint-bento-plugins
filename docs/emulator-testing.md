@@ -82,7 +82,7 @@ desktop app is not needed for scripted runs.
 
 ## Run a plugin on the emulator
 
-From a plugin folder (`bento-home`, `reading-stats`, `library`, `firmware`):
+From a plugin folder (`bento-home`, `bento-stats`, `library`, `firmware`):
 
 ```sh
 cd bento-home
@@ -174,7 +174,7 @@ cd ../../.. && dsn run --board x4pro --card "$CARD" --headless ready shot:home
 plugin under `/plugins/<app>/`; the fixture's other plugin folders provide
 discovery entries. The fixture `.crosspoint/reading_sessions.jsonl`,
 `.dessen/shelf.tsv` and `books/*.epub` are fabricated test data. Use
-`reading-stats/tests/fixtures/full` or `library/tests/fixtures/full` the same
+`bento-stats/tests/fixtures/full` or `library/tests/fixtures/full` the same
 way for those plugins. Direct `eink-qemu run <firmware> --sd <card.img> ...`
 also accepts `--put <host>=<card-dir>` and leaves the source card untouched
 unless `--sd-in-place` is passed.

@@ -1,0 +1,21 @@
+# The host unit tests: the app's pure modules, built on the computer. A member
+# of the app's workspace (../../Cargo.toml), sharing its Cargo.lock.
+#
+# Run: cd tests/unit && cargo test
+[package]
+name = "bento-stats-unit"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+dessen-data.workspace = true
+dessen-ui.workspace = true

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "Bento Stats",
+  "description": "Reading streak, weekly minutes and a reading-days calendar with Month, 3 months and Year ranges",
+  "id": "org.example.bento-stats",
+  "version": "0.2.0",
+  "authors": [
+    "Dessen Plugins <plugins@example.org>"
+  ],
+  "icon": "bento-stats.png",
+  "requires": [
+    "psram"
+  ]
+}

@@ -1,0 +1,32 @@
+overview overview waiting
+overview-buttons overview waiting
+back-touch overview [exit 0]
+back-arrow overview [exit 0]
+back-key overview [exit 0]
+books-worth books-worth waiting
+long-log long-log waiting
+large-stats large-stats waiting
+empty-missing empty-missing waiting
+empty-zero empty-missing waiting
+corrupt corrupt waiting
+loading loading waiting
+no-date no-date waiting
+cache-valid overview waiting
+cache-append overview waiting
+cache-corrupt overview waiting
+reading-days-month reading-days-month waiting
+tabs-keys-to-days reading-days-month waiting
+tabs-keys-back-overview overview waiting
+tabs-touch-back-overview overview waiting
+reading-days-month-prev reading-days-month-prev waiting
+reading-days-month-next reading-days-month waiting
+reading-days-month-oldest reading-days-month-oldest waiting
+reading-days-3m reading-days-3m waiting
+reading-days-3m-prev reading-days-3m-prev waiting
+reading-days-3m-oldest reading-days-3m-oldest waiting
+reading-days-year reading-days-year waiting
+reading-days-year-prev reading-days-year-prev waiting
+reading-days-year-next reading-days-year waiting
+reading-days-back-arrow reading-days-month [exit 0]
+reading-days-back-key reading-days-month [exit 0]
+reading-days-no-date reading-days-no-date waiting

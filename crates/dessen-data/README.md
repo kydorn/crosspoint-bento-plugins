@@ -22,7 +22,7 @@ and no device calls.
   caches are rejected and rebuilt by full parse), first-read error
   classification, callback-driven
   `load_stats_with_cache(read_log, read_cache, write_cache, today)` storage
-  orchestration shared by Bento Home and Reading Stats, and the compact packed
+  orchestration shared by Bento Home and Bento Stats, and the compact packed
   2-bit 371-day `ReadingDays` heat ring (`ReadingSummary::read_days`,
   `reading_level(secs)`: 0 no reading, 1 any positive reading under 15 min
   including sub-minute days, 2 15–44 min, 3 45+ min).
@@ -59,7 +59,7 @@ FCOMMENT/FHCRC); regenerate them with
 guard fixtures with `python3 bento-home/tools/gen_fixtures.py` from the repo
 root (or `python3 tools/gen_fixtures.py` from `bento-home/`); the Reading
 Stats plugin regenerates its own log/cache fixtures with
-`python3 reading-stats/tools/gen_fixtures.py`.
+`python3 bento-stats/tools/gen_fixtures.py`.
 
 ## Build, test and lint
 

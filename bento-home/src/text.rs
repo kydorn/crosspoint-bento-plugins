@@ -31,7 +31,7 @@ impl<const N: usize> OptionalCountLeft for Buf<N> {
 pub fn compact_label(label: &str) -> Option<&'static str> {
     match label {
         "File Transfer" => Some("Transfer"),
-        "Reading Stats" => Some("Stats"),
+        "Bento Stats" | "Reading Stats" => Some("Stats"),
         "File Explorer" => Some("Files"),
         "Firmware Downloader" => Some("Firmware"),
         _ => None,

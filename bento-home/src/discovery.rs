@@ -24,7 +24,7 @@ pub const DSN_IMAGE_RVC: u32 = 0x8000_0000;
 pub const PSRAM_CAP: u32 = 4 * 1024 * 1024;
 pub const NO_PSRAM_CAP: u32 = 128 * 1024;
 /// Non-Library plugin candidates discovered: 4 built-in entries + 43 plugins
-/// (plus the special Reading Stats / optional Library entries, which do not
+/// (plus the special Bento Stats / optional Library entries, which do not
 /// count here) fits 48 without Library; with Library present the merge sees
 /// one extra default, trims a plugin to 48 and sets the omitted notice.
 pub const MAX_PLUGIN_CANDIDATES: usize = 43;
@@ -39,12 +39,13 @@ pub const REQUIRE_TOUCH: u8 = 2;
 pub const REQUIRE_BUTTONS: u8 = 4;
 const REQUIRE_KNOWN: u8 = REQUIRE_PSRAM | REQUIRE_TOUCH | REQUIRE_BUTTONS;
 
-const RESERVED_IDS: [&str; 6] = [
+const RESERVED_IDS: [&str; 7] = [
     "settings",
     "file-transfer",
     "file-explorer",
     "plugins",
     "library",
+    "bento-stats",
     "reading-stats",
 ];
 
@@ -102,7 +103,8 @@ pub struct PluginCandidate {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Discovery {
     pub library: Option<PluginCandidate>,
-    /// The standalone Reading Stats plugin when installed and valid.
+    /// The standalone Bento Stats plugin (or legacy reading-stats identity)
+    /// when installed and valid.
     pub reading_stats: Option<PluginCandidate>,
     pub plugins: Vec<PluginCandidate>,
     /// More valid plugins were found than the 48-entry record can hold.
@@ -635,10 +637,14 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
                 }
                 library_seen = true;
             }
-            let is_reading_stats = manifest.as_ref().is_some_and(|m| {
-                m.id == "org.example.reading-stats"
-                    || (m.id.is_empty() && folder == "reading-stats")
+            let is_bento_stats = manifest.as_ref().is_some_and(|m| {
+                m.id == "org.example.bento-stats" || (m.id.is_empty() && folder == "bento-stats")
             });
+            let is_reading_stats = is_bento_stats
+                || manifest.as_ref().is_some_and(|m| {
+                    m.id == "org.example.reading-stats"
+                        || (m.id.is_empty() && folder == "reading-stats")
+                });
             if is_reading_stats {
                 if reading_stats_seen {
                     continue;
@@ -687,7 +693,11 @@ pub fn discover(fs: &mut impl DiscoveryFs, facts: DeviceFacts) -> Discovery {
                 };
                 id
             } else if is_reading_stats {
-                let Some(id) = text::copy_string("reading-stats") else {
+                let Some(id) = text::copy_string(if is_bento_stats {
+                    "bento-stats"
+                } else {
+                    "reading-stats"
+                }) else {
                     discovery.truncated = true;
                     continue;
                 };
@@ -1563,5 +1573,36 @@ mod tests {
         let found = discover(&mut reserved, facts());
         assert!(found.reading_stats.is_none());
         assert_eq!(found.plugins[0].id_string, "plugin:reading-stats");
+
+        // Renamed Bento Stats identity (manifest id or no-id folder bento-stats)
+        // gets the canonical bento-stats id and keeps first-valid-wins.
+        let mut renamed = MemFs::new();
+        renamed.add_dir("/plugins", &["a-stats/", "bento-stats/"]);
+        renamed.add_file(
+            "/plugins/a-stats/manifest.json",
+            br#"{"title":"Bento Stats","id":"org.example.bento-stats","version":"0.2.0","requires":["psram"]}"#,
+        );
+        renamed.add_file("/plugins/a-stats/app.bin", &dsn1(64, 64, 16, 1));
+        renamed.add_file(
+            "/plugins/bento-stats/manifest.json",
+            br#"{"title":"Duplicate","id":"org.example.bento-stats"}"#,
+        );
+        renamed.add_file("/plugins/bento-stats/app.bin", &dsn1(64, 64, 16, 1));
+        let found = discover(&mut renamed, facts());
+        let stats = found.reading_stats.unwrap();
+        assert_eq!(stats.id_string, "bento-stats");
+        assert_eq!(stats.label, "Bento Stats");
+        assert_eq!(stats.folder, "a-stats");
+        assert!(found.plugins.is_empty());
+
+        let mut renamed_folder = MemFs::new();
+        renamed_folder.add_dir("/plugins", &["bento-stats/"]);
+        renamed_folder.add_file(
+            "/plugins/bento-stats/manifest.json",
+            br#"{"title":"Bento Stats","version":"0.2.0","requires":["psram"]}"#,
+        );
+        renamed_folder.add_file("/plugins/bento-stats/app.bin", &dsn1(64, 64, 16, 1));
+        let found = discover(&mut renamed_folder, facts());
+        assert_eq!(found.reading_stats.unwrap().id_string, "bento-stats");
     }
 }

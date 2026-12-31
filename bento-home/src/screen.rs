@@ -35,6 +35,8 @@ pub struct Home {
     stats: StatsState,
     stats_loaded: bool,
     reading_stats_dir: Option<String>,
+    reading_stats_id: Option<String>,
+    reading_stats_label: Option<String>,
     clock: Option<text::Clock>,
     greeting: String,
     date: String,
@@ -117,6 +119,8 @@ impl Home {
             stats: StatsState::Loading,
             stats_loaded: false,
             reading_stats_dir: None,
+            reading_stats_id: None,
+            reading_stats_label: None,
             clock,
             greeting,
             date,
@@ -381,6 +385,14 @@ impl Home {
             .reading_stats
             .as_ref()
             .and_then(|stats| text::copy_string(&stats.dir));
+        let reading_stats_id = discovery
+            .reading_stats
+            .as_ref()
+            .and_then(|stats| text::copy_string(&stats.id_string));
+        let reading_stats_label = discovery
+            .reading_stats
+            .as_ref()
+            .and_then(|stats| text::copy_string(&stats.label));
         let stored = self.pending_stored.take();
         let mut merged = entries::merge_entries(&discovery, stored.as_deref());
         drop(discovery);
@@ -401,6 +413,8 @@ impl Home {
             self.save_layout();
         }
         self.reading_stats_dir = reading_stats_dir;
+        self.reading_stats_id = reading_stats_id;
+        self.reading_stats_label = reading_stats_label;
         let data = device::load_dashboard(library_dir.as_deref());
         drop(library_dir);
         self.shelves = data.shelves;
@@ -676,7 +690,7 @@ impl Home {
         }
     }
 
-    /// Launches the installed standalone Reading Stats plugin from the pulse
+    /// Launches the installed standalone Bento Stats plugin from the pulse
     /// strip (or shows the same inline launch notice as any other entry when
     /// it is absent or fails its pre-launch probe).
     fn launch_reading_stats(&mut self) {
@@ -685,7 +699,15 @@ impl Home {
             self.launch_notice = Some(String::from("Couldn't open Reading Stats"));
             return;
         };
-        self.launch_plugin_at(&dir, "reading-stats", "Reading Stats");
+        let id = self
+            .reading_stats_id
+            .clone()
+            .unwrap_or_else(|| String::from("reading-stats"));
+        let label = self
+            .reading_stats_label
+            .clone()
+            .unwrap_or_else(|| String::from("Reading Stats"));
+        self.launch_plugin_at(&dir, &id, &label);
     }
 
     fn handle_deck_cell(&mut self, visible_index: usize) {
