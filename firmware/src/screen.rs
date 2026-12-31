@@ -7,8 +7,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use xpui::{
-    Button, ButtonStyle, Either, Font, ForEach, LazyVStack, Modal, Modifiers, Screen, Scrim,
-    ScrollView, Size, Text, View, join, present, vstack, zstack,
+    Button, ButtonStyle, Either, Font, ForEach, LazyVStack, Modal, Modifiers, Renderer, Screen,
+    Scrim, ScrollView, Size, Text, View, join, present, vstack, zstack,
 };
 
 use dessen_ui::frame::flush_painted;
@@ -25,7 +25,7 @@ use crate::online::{
     self, CHANNEL_COUNT, CHANNEL_NIGHTLY, CHANNEL_RC, CHANNEL_STABLE, Channel, Meta,
 };
 use crate::views::{
-    self, CONTENT_INSET, DetailSkeleton, HeaderChrome, Heading, HintLine, HostHints, Row,
+    self, CONTENT_INSET, DetailSkeleton, HeaderChrome, Heading, HintLine, HostHints, Row, TextLines,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -373,6 +373,10 @@ pub struct ChannelScreen {
     changelog: Rc<String>,
     summary: Rc<String>,
     changelog_entries: Vec<(usize, usize)>,
+    changelog_lines: Vec<online::LineSpan>,
+    summary_lines: Vec<online::LineSpan>,
+    summary_line_height: i32,
+    changelog_line_height: i32,
     version_text: String,
     size_text: String,
     dest_text: String,
@@ -410,6 +414,10 @@ impl ChannelScreen {
             changelog,
             summary,
             changelog_entries: Vec::new(),
+            changelog_lines: Vec::new(),
+            summary_lines: Vec::new(),
+            summary_line_height: 0,
+            changelog_line_height: 0,
             version_text: String::new(),
             size_text: String::new(),
             dest_text: String::new(),
@@ -444,7 +452,34 @@ impl ChannelScreen {
         if !self.dest.is_empty() {
             self.dest_text = join!("Save to ", self.dest.as_str());
         }
-        self.changelog_entries = online::changelog_spans(&self.changelog);
+        let width =
+            (Renderer::screen_size().width - CONTENT_INSET.left - CONTENT_INSET.right).max(1);
+        let body_font = Font::ui();
+        self.summary_line_height = body_font.line_height();
+        if !self.summary.is_empty() {
+            self.summary_lines =
+                online::wrapped_line_spans(&self.summary, width, |line| body_font.text_width(line));
+        }
+        let small_font = Font::ui_small();
+        self.changelog_line_height = small_font.line_height();
+        let entries = online::changelog_spans(&self.changelog);
+        let mut lines = Vec::new();
+        let mut groups = Vec::new();
+        for (start, end) in entries {
+            let first = lines.len();
+            for mut span in online::wrapped_line_spans(&self.changelog[start..end], width, |line| {
+                small_font.text_width(line)
+            }) {
+                span.start += start as u32;
+                span.end += start as u32;
+                lines.push(span);
+            }
+            if lines.len() > first {
+                groups.push((first, lines.len()));
+            }
+        }
+        self.changelog_lines = lines;
+        self.changelog_entries = groups;
     }
 
     fn start_download(&mut self) {
@@ -577,18 +612,31 @@ impl Screen for ChannelScreen {
         let nightly = (self.index == CHANNEL_NIGHTLY
             && (!self.summary.is_empty() || !self.changelog.is_empty()))
         .then(|| {
-            let summary =
-                (!self.summary.is_empty()).then(|| Text::new(self.summary.as_str()).wrap());
-            let changelog = (!self.changelog.is_empty()).then(|| {
+            let summary = (!self.summary_lines.is_empty()).then(|| {
+                TextLines::new(
+                    self.summary.as_str(),
+                    &self.summary_lines,
+                    Font::ui(),
+                    self.summary_line_height,
+                )
+            });
+            let changelog = (!self.changelog_entries.is_empty()).then(|| {
+                let changelog = self.changelog.as_str();
+                let line_spans = &self.changelog_lines;
+                let entries = &self.changelog_entries;
+                let line_height = self.changelog_line_height;
                 vstack![12;
                     Heading::new("CHANGELOG"),
                     LazyVStack::new(
-                        Font::ui_small().line_height(),
-                        ForEach::new(0..self.changelog_entries.len(), |index| {
-                            let (start, end) = self.changelog_entries[index];
-                            Text::new(&self.changelog[start..end])
-                                .font(Font::ui_small())
-                                .wrap()
+                        line_height,
+                        ForEach::new(0..entries.len(), move |index| {
+                            let (first, last) = entries[index];
+                            TextLines::new(
+                                changelog,
+                                &line_spans[first..last],
+                                Font::ui_small(),
+                                line_height,
+                            )
                         }),
                     ),
                 ]

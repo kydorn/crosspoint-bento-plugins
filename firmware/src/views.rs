@@ -16,6 +16,7 @@ use xpui::{
     Trigger, View, hstack, vstack,
 };
 
+use crate::online::LineSpan;
 use dessen_ui::geometry::{RectI, rect, rect_i};
 use dessen_ui::glyph::draw_refresh_icon;
 use dessen_ui::header::{
@@ -150,6 +151,91 @@ impl<M: Clone> Node<M> for HeaderChrome<'_, M> {
 }
 
 impl<M: Clone> View<M> for HeaderChrome<'_, M> {
+    fn body(self) -> impl View<M> {
+        self
+    }
+
+    fn lower(self, _: Seal) -> impl Node<M> {
+        self
+    }
+}
+
+/// Pre-wrapped text drawn from [`LineSpan`]s: measures by line count alone
+/// and paints each line with the raw text draw, avoiding per-frame font
+/// measurement and word wrapping while scrolling.
+pub struct TextLines<'a> {
+    text: &'a str,
+    lines: &'a [LineSpan],
+    font: Font,
+    line_height: i32,
+    measured: Size,
+}
+
+impl<'a> TextLines<'a> {
+    pub fn new(
+        text: &'a str,
+        lines: &'a [LineSpan],
+        font: Font,
+        line_height: i32,
+    ) -> TextLines<'a> {
+        TextLines {
+            text,
+            lines,
+            font,
+            line_height,
+            measured: Size::ZERO,
+        }
+    }
+}
+
+impl<M> Node<M> for TextLines<'_> {
+    fn measure(&mut self, available: Size) {
+        let width = available.width.max(0);
+        let widest = self
+            .lines
+            .iter()
+            .map(|line| line.width)
+            .max()
+            .unwrap_or(0)
+            .min(width);
+        let measured_w = if self.lines.len() == 1 { widest } else { width };
+        let measured_h = self.lines.len() as i32 * self.line_height;
+        self.measured = Size::new(measured_w, measured_h);
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        for (index, line) in self.lines.iter().enumerate() {
+            let run = self
+                .text
+                .get(line.start as usize..line.end as usize)
+                .unwrap_or("");
+            if run.is_empty() {
+                continue;
+            }
+            let y = origin.y + index as i32 * self.line_height;
+            Renderer::draw_text_ink(
+                Point::new(origin.x, y),
+                run,
+                self.font.id(),
+                self.font.style(),
+                Ink::Black,
+            );
+            xpui::describe!(
+                "text",
+                rect(RectI::new(origin.x, y, line.width, self.line_height)),
+                run
+            );
+        }
+    }
+
+    fn interactions(&mut self, _: Point, _: &mut Interactions<M>) {}
+}
+
+impl<M> View<M> for TextLines<'_> {
     fn body(self) -> impl View<M> {
         self
     }

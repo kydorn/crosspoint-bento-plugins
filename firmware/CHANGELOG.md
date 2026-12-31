@@ -16,6 +16,13 @@
   placeholder metadata and action-button shapes before the full detail
   content, flushed to the panel first via `dessen_ui::frame::flush_painted`;
   the Nightly skeleton also includes description and changelog placeholders.
+- **Faster Nightly scrolling:** the Nightly summary and changelog entries are
+  pre-wrapped once into line spans with measured widths during detail
+  preparation (matching XPUI's word wrap) and drawn by a lightweight
+  `views::TextLines` node; scroll frames no longer re-wrap paragraphs or call
+  font measurement per line. Measured eink-qemu swipe-to-refresh gap dropped
+  from ~460 ms to ~100 ms (the panel refresh itself is unchanged); rendered
+  screens and goldens match.
 
 ## 0.2.0
 

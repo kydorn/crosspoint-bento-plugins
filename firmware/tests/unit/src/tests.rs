@@ -541,3 +541,24 @@ fn error_notes_and_sizes_are_human_readable() {
     push_u32(&mut big, u32::MAX);
     assert_eq!(big, "4294967295");
 }
+
+#[test]
+fn wrapped_line_spans_word_hard_and_long_word_breaks() {
+    let measure = |line: &str| line.chars().count() as i32 * 10;
+    let text = "alpha beta gamma\ndelta";
+    let spans = wrapped_line_spans(text, 100, measure);
+    let lines: Vec<&str> = spans
+        .iter()
+        .map(|line| &text[line.start as usize..line.end as usize])
+        .collect();
+    assert_eq!(lines, ["alpha beta", "gamma", "delta"]);
+    assert_eq!(spans[0].width, 100);
+
+    let long = "abcdefghij";
+    let spans = wrapped_line_spans(long, 40, measure);
+    let lines: Vec<&str> = spans
+        .iter()
+        .map(|line| &long[line.start as usize..line.end as usize])
+        .collect();
+    assert_eq!(lines, ["abcd", "efgh", "ij"]);
+}

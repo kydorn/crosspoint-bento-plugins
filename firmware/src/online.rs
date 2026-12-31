@@ -422,6 +422,123 @@ pub fn changelog_spans(changelog: &str) -> Vec<(usize, usize)> {
     spans
 }
 
+/// One pre-wrapped line: byte span in the source string and its measured
+/// pixel width in the font it was wrapped for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineSpan {
+    pub start: u32,
+    pub end: u32,
+    pub width: i32,
+}
+
+/// Byte spans and widths of the lines of `text` wrapped on words to `width`,
+/// matching XPUI's `Text::wrap` line breaks (hard newlines, last fitting
+/// space, or a mid-word break for a word wider than the line).
+///
+/// Wrapping once in `update` lets scrolling draw lines with no per-frame
+/// wrapping or font measurement.
+pub fn wrapped_line_spans<F: Fn(&str) -> i32>(text: &str, width: i32, measure: F) -> Vec<LineSpan> {
+    let mut spans = Vec::new();
+    if width <= 0 || text.is_empty() {
+        return spans;
+    }
+    let mut pos = 0usize;
+    while pos < text.len() {
+        let hard = text.as_bytes()[pos..]
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .unwrap_or(text.len() - pos);
+        let hard_end = pos + hard;
+        if hard > 0 {
+            let line = &text[pos..hard_end];
+            let mut at = 0usize;
+            while at < line.len() {
+                let (end, next, used_w) = next_wrapped_line(&line[at..], width, &measure);
+                if end > 0 {
+                    spans.push(LineSpan {
+                        start: (pos + at) as u32,
+                        end: (pos + at + end) as u32,
+                        width: used_w,
+                    });
+                }
+                if next == 0 || next > line.len() - at {
+                    break;
+                }
+                at += next;
+            }
+        }
+        pos = if hard_end < text.len() {
+            hard_end + 1
+        } else {
+            text.len()
+        };
+    }
+    spans
+}
+
+fn next_wrapped_line<F: Fn(&str) -> i32>(
+    line: &str,
+    width: i32,
+    measure: &F,
+) -> (usize, usize, i32) {
+    let hard = line.len();
+    let whole = measure(line);
+    if whole <= width {
+        return (hard, hard, whole);
+    }
+    let (end, _) = fit_prefix(line, width, measure);
+    if end == hard {
+        return (hard, hard, whole);
+    }
+    let window_end = (end + next_char(line, end)).min(hard);
+    if let Some(space) = line.as_bytes()[..window_end]
+        .iter()
+        .rposition(|&byte| byte == b' ')
+    {
+        let mut used = space;
+        while used > 0 && line.as_bytes()[used - 1] == b' ' {
+            used -= 1;
+        }
+        if used > 0 {
+            return (used, space + 1, measure(&line[..used]));
+        }
+    }
+    let end = if end == 0 { next_char(line, 0) } else { end };
+    (end, end, measure(&line[..end]))
+}
+
+fn fit_prefix<F: Fn(&str) -> i32>(text: &str, width: i32, measure: &F) -> (usize, i32) {
+    let (mut low, mut high) = (0usize, text.len());
+    let mut low_w = 0i32;
+    while low < high {
+        let mut mid = low + (high - low).div_ceil(2);
+        while mid < text.len() && !text.is_char_boundary(mid) {
+            mid += 1;
+        }
+        let measured = measure(&text[..mid]);
+        if measured <= width {
+            low = mid;
+            low_w = measured;
+        } else {
+            high = mid.saturating_sub(1);
+            while high > low && !text.is_char_boundary(high) {
+                high -= 1;
+            }
+        }
+    }
+    (low, low_w)
+}
+
+fn next_char(text: &str, at: usize) -> usize {
+    match text.as_bytes().get(at) {
+        None => 0,
+        Some(&lead) if lead < 0x80 => 1,
+        Some(&lead) if lead < 0xE0 => 2,
+        Some(&lead) if lead < 0xF0 => 3,
+        Some(_) => 4,
+    }
+}
+
 /// The note for a metadata fetch that returned a negative dessen code.
 pub fn fetch_error_note(code: i32) -> String {
     let reason = match code {

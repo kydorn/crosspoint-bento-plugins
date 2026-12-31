@@ -123,8 +123,11 @@ refreshed for the progress modal and inline refresh icon):
   response is never allocated as one buffer; its body is skipped in place. The
   parser refuses responses over 128 KB. The nightly summary is kept as one
   capped string (4 KiB) and shown above the CHANGELOG heading; the changelog is
-  kept as one wrapped text block (the first 120 entries) and printed under the
-  outlined heading.
+  kept as one string (the first 120 entries) and printed under the outlined
+  heading. Both are pre-wrapped once into line spans with measured widths when
+  the detail prepares (matching XPUI's word wrap) and drawn by the lightweight
+  `TextLines` node, so scroll frames neither re-wrap paragraphs nor measure
+  text per line on every swipe.
 - **Shared chrome and RoundedRaff layout:** the root and pushed channel screens
   use `dessen-ui`'s native-matched top status strip (24-hour clock + battery
   geometry/charging/unknown handling) and Bento-style header (30 px 3-stroke
