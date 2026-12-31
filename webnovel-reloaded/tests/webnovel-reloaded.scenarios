@@ -94,14 +94,29 @@ check row "My Custom Title" inside selected
 check image "Cover" is state=ready
 check text "1/1 books" is font=small
 
-# More than a page of books (6): 480x800 shows 4 cards, 800x480 shows 2.
-walk many-first-page sizes=480x800,800x480 fs=fixtures/storage/many covers expect="Amber Gate" :
+# Four books fit one page: the readout already says 4/4 (no more pages).
+walk four-one-page sizes=480x800 fs=fixtures/storage/four covers expect="Dusk Harbor" : ^ v
+check row "Amber Gate" is shown
+check row "Dusk Harbor" is shown
+check text "4/4 books" is font=small
+
+# More than a page of books (6): 480x800 shows 4 cards (4/6), 800x480 shows 2 (2/6).
+walk many-first-page sizes=480x800 fs=fixtures/storage/many covers expect="Amber Gate" :
 check row "Amber Gate" is subtitle="Author 1 · Pawchive"
 check row "Amber Gate" is meta="1 chapter · 1 online"
+check row "Dusk Harbor" is shown
 check image "Cover" #1 is state=ready
 check not row "Ember Vale" is shown
-check text "1/6 books" is font=small
-check "1/6 books" below "Amber Gate"
+check text "4/6 books" is font=small
+check "4/6 books" below "Amber Gate"
+
+walk many-landscape-first sizes=800x480 fs=fixtures/storage/many covers expect="Amber Gate" :
+check row "Amber Gate" is subtitle="Author 1 · Pawchive"
+check row "Briar Post" is shown
+check image "Cover" #1 is state=ready
+check not row "Cinder Road" is shown
+check text "2/6 books" is font=small
+check "2/6 books" below "Amber Gate"
 
 # Swipe up pages forward and selects the first card on the new page.
 walk many-page-two sizes=480x800 fs=fixtures/storage/many covers expect="Ember Vale" : ^
@@ -111,26 +126,26 @@ check row "Frost Mill" is shown
 check image "Cover" #1 is state=ready
 check image "Cover" #2 is state=ready
 check not row "Dusk Harbor" is shown
-check text "5/6 books" is font=small
+check text "6/6 books" is font=small
 
 # A second forward swing clamps on the last page instead of leaving the books.
 walk many-page-forward-clamp sizes=480x800 fs=fixtures/storage/many covers expect="Ember Vale" : ^ ^
 check row "Ember Vale" inside selected
 check row "Frost Mill" is shown
-check text "5/6 books" is font=small
+check text "6/6 books" is font=small
 
 # Swipe down pages back and selects the first card of the first page.
 walk many-page-back sizes=480x800 fs=fixtures/storage/many covers expect="Amber Gate" : ^ v
 check row "Amber Gate" inside selected
 check row "Dusk Harbor" is shown
 check not row "Ember Vale" is shown
-check text "1/6 books" is font=small
+check text "4/6 books" is font=small
 
 # Swiping down on the first page stays there and leaves Update all focused.
 walk many-page-back-clamp sizes=800x480 fs=fixtures/storage/many covers expect="Amber Gate" : v
 check button "Update all" is style=prominent
 check image "Cover" #1 is state=ready
-check text "1/6 books" is font=small
+check text "2/6 books" is font=small
 
 # Keyboard focus crossing below the visible cards slides the page by one.
 walk many-focus-cross sizes=480x800 fs=fixtures/storage/many covers expect="Ember Vale" : n n n n n n
@@ -170,10 +185,10 @@ check row "Cinder Road" inside selected
 check row "Dusk Harbor" is shown
 check not row "Amber Gate" is shown
 check not row "Briar Post" is shown
-check text "3/6 books" is font=small
+check text "4/6 books" is font=small
 
 walk many-landscape-last sizes=800x480 fs=fixtures/storage/many covers expect="Ember Vale" : ^ ^ ^ ^ ^ ^
 check row "Ember Vale" inside selected
 check row "Frost Mill" is shown
 check not row "Dusk Harbor" is shown
-check text "5/6 books" is font=small
+check text "6/6 books" is font=small

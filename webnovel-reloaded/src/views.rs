@@ -141,16 +141,12 @@ fn draw_footer(origin: Point, screen_w: i32, screen_h: i32, notice: &str) {
     );
 }
 
-fn position_text(count: usize, focus: usize) -> String {
+fn position_text(count: usize, page_start: usize, capacity: usize) -> String {
     if count == 0 {
         return String::new();
     }
-    let index = match focus {
-        0 | 1 => 1,
-        f => f - 1,
-    }
-    .min(count);
-    alloc::format!("{index}/{count} books")
+    let shown = (page_start + capacity).min(count);
+    alloc::format!("{shown}/{count} books")
 }
 
 fn draw_position(layout: &LibraryLayout, text: &str, notice: &str) {
@@ -300,6 +296,7 @@ impl Node<crate::screens::Msg> for LibraryView<'_> {
 
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
+        let capacity = ((layout.cards.height() + CARD_GAP) / (CARD_H + CARD_GAP)).max(1) as usize;
         Renderer::fill_shape(layout.full, Shape::Rect, Ink::White);
         draw_header(&layout.header, self.status, "Webnovels Reloaded");
         draw_button(layout.update_all, "Update all", self.focus == 0);
@@ -345,8 +342,6 @@ impl Node<crate::screens::Msg> for LibraryView<'_> {
                 y += small.line_height().max(1);
             }
         } else {
-            let capacity =
-                ((layout.cards.height() + CARD_GAP) / (CARD_H + CARD_GAP)).max(1) as usize;
             let start = self.page_start.min(self.cards.len());
             let mut y = layout.cards.y();
             for (offset, index) in (start..self.cards.len()).take(capacity).enumerate() {
@@ -437,7 +432,7 @@ impl Node<crate::screens::Msg> for LibraryView<'_> {
             layout.full.height(),
             self.notice,
         );
-        let position = position_text(self.cards.len(), self.focus);
+        let position = position_text(self.cards.len(), self.page_start, capacity);
         draw_position(&layout, &position, self.notice);
     }
 

@@ -8,8 +8,9 @@
   added a six-book fixture and screen walks for paging, swipe/key clamping,
   focus crossing pages, opening/returning from a second-page book and
   landscape two-card paging.
-- Native library renders an `X/Y books` readout bottom-right like Library
-  (focused book / total), hidden while empty or behind a two-line notice.
+- Native library renders an `X/Y books` page-progress readout bottom-right
+  (last visible book / total, so four books on one page read 4/4), hidden
+  while empty or behind a two-line notice.
 
 ## 0.1.6
 

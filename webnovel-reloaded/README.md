@@ -57,7 +57,7 @@ Keep the web page open and the reader awake while it works. Large novels take a 
 - For personal reading only; please respect the authors (Royal Road shows them ads and Patreon links you won't see here).
 ## Native surface (on-device app)
 
-The library shows an `X/Y books` readout at the bottom-right (focused book / total, matching the Library plugin; omitted when empty or when a two-line notice fills the footer). Pages hold four cards on 480x800 and two on 800x480; swipe or Page keys move by a page, and focus crossing a page edge slides it.
+The library shows an `X/Y books` readout at the bottom-right where X is the last book shown on the current page (4/4 when all four books fit one page, 6/6 on the last page of a longer list; omitted when empty or when a two-line notice fills the footer). Pages hold four cards on 480x800 and two on 800x480; swipe or Page keys move by a page, and focus crossing a page edge slides it.
 
 ### What it keeps
 
@@ -123,7 +123,7 @@ checked/updated:
 - No image re-encoding: JPEG/PNG/GIF chapter images up to 2 MB embed raw; other or failed images are skipped and the chapter is kept. Page/chapter caps: 2.5 MB HTML page, 512 KiB Pawchive listing, 1.5 MB saved chapter. Progress uses a tick-driven full-screen modal; unchanged checks/updates skip rewriting `library.json`. Startup paints a Library skeleton (real header, button outlines and boxed card/cover placeholders) while loading library and covers; decoded covers cache in the app folder (`cover_<hash>.bin`, keyed by book path/size/height).
 - No job checkpoint/resume and no atomic rename: interrupting an update leaves the old library record unchanged, but the EPUB write is an in-place replace. Temp files (`_tmp_*`) are cleaned before each job.
 - Native Pawchive updates stop at the first known post and skip the browser's typo/gap-fill probes and 150 ms/1 s pacing. `Check` counts missing chapters from library/EPUB ids; `Update` only rebuilds when something is missing.
-- Tests: 40 host unit tests; 26 screen walks covering cards, covers, chrome, book detail, cached and new-chapter check/update for Pawchive/Royal Road, pending restore and library paging/focus across a six-book fixture (4 cards on 480x800, 2 on 800x480, swipe/key paging, clamping, second-page open/back).
+- Tests: 40 host unit tests; 28 screen walks covering cards, covers, chrome, book detail, cached and new-chapter check/update for Pawchive/Royal Road, pending restore and library paging/focus across four- and six-book fixtures (4/4 readout on one page, 4 cards on 480x800, 2 on 800x480, swipe/key paging, clamping, second-page open/back).
 
 ## Build, test and install
 

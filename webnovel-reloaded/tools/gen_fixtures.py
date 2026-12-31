@@ -93,6 +93,40 @@ def book_epub(path: Path, meta: dict, chapter_bodies: dict, cover: bytes | None)
         for name, data in files.items():
             z.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
 
+MANY_TITLES = [
+    "Amber Gate", "Briar Post", "Cinder Road",
+    "Dusk Harbor", "Ember Vale", "Frost Mill",
+]
+
+def write_many(root: Path, titles: list[str]):
+    (root / ".webnovels").mkdir(parents=True, exist_ok=True)
+    (root / "app").mkdir(parents=True, exist_ok=True)
+    (root / "Books").mkdir(parents=True, exist_ok=True)
+    lib = {}
+    for n, title in enumerate(titles, 1):
+        book_id = f"pw-many-{n}"
+        url = f"https://pawchive.pw/api/v1/patreon/user/{n}?q=Many"
+        ch_id = f"m{n}"
+        ch = [{"id": ch_id, "title": "Chapter 1", "file": f"ch-{ch_id}.xhtml"}]
+        meta = {"fictionId": book_id, "url": url, "title": title,
+                "author": f"Author {n}", "status": "ONGOING",
+                "updated": "2026-01-01T00:00:00Z", "genres": [],
+                "range": None, "customCover": False, "chapters": ch}
+        path = root / "Books" / f"{title}.epub"
+        book_epub(path, meta, {ch_id: page("Chapter 1",
+                  '<section epub:type="chapter"><h2>Chapter 1</h2><p>Text.</p></section>')},
+                  COVER_JPG)
+        lib[book_id] = {
+            "title": title, "siteTitle": title, "author": f"Author {n}",
+            "url": url, "file": f"{title}.epub", "dir": "/Books", "source": "pw",
+            "status": "ONGOING", "chapters": 1, "online": 1, "genres": [],
+            "coverUrl": "", "range": None, "customTitle": None,
+            "customCover": False, "thumb": False, "checked": "",
+            "ids": [ch_id], "chNums": [1], "hasCover": True,
+            "size": path.stat().st_size, "newCount": 0,
+        }
+    (root / ".webnovels" / "library.json").write_text(json.dumps(lib))
+
 def main():
     basic = FIX / "storage" / "basic"
     book_rel = "/Books/Test Novel.epub"
@@ -213,38 +247,9 @@ def main():
         keep.write_text("")
     # Six books: the native library fits 4 cards on 480x800, so this covers
     # a second page, paging/clamping and focus crossing page boundaries.
-    many = FIX / "storage" / "many"
-    (many / ".webnovels").mkdir(parents=True, exist_ok=True)
-    (many / "app").mkdir(parents=True, exist_ok=True)
-    (many / "Books").mkdir(parents=True, exist_ok=True)
-    many_titles = [
-        "Amber Gate", "Briar Post", "Cinder Road",
-        "Dusk Harbor", "Ember Vale", "Frost Mill",
-    ]
-    lib_many = {}
-    for n, title in enumerate(many_titles, 1):
-        book_id = f"pw-many-{n}"
-        url = f"https://pawchive.pw/api/v1/patreon/user/{n}?q=Many"
-        ch_id = f"m{n}"
-        ch = [{"id": ch_id, "title": "Chapter 1", "file": f"ch-{ch_id}.xhtml"}]
-        meta = {"fictionId": book_id, "url": url, "title": title,
-                "author": f"Author {n}", "status": "ONGOING",
-                "updated": "2026-01-01T00:00:00Z", "genres": [],
-                "range": None, "customCover": False, "chapters": ch}
-        path = many / "Books" / f"{title}.epub"
-        book_epub(path, meta, {ch_id: page("Chapter 1",
-                  '<section epub:type="chapter"><h2>Chapter 1</h2><p>Text.</p></section>')},
-                  COVER_JPG)
-        lib_many[book_id] = {
-            "title": title, "siteTitle": title, "author": f"Author {n}",
-            "url": url, "file": f"{title}.epub", "dir": "/Books", "source": "pw",
-            "status": "ONGOING", "chapters": 1, "online": 1, "genres": [],
-            "coverUrl": "", "range": None, "customTitle": None,
-            "customCover": False, "thumb": False, "checked": "",
-            "ids": [ch_id], "chNums": [1], "hasCover": True,
-            "size": path.stat().st_size, "newCount": 0,
-        }
-    (many / ".webnovels" / "library.json").write_text(json.dumps(lib_many))
+    write_many(FIX / "storage" / "many", MANY_TITLES)
+    # Four books: all fit on 480x800 (the page readout shows 4/4).
+    write_many(FIX / "storage" / "four", MANY_TITLES[:4])
     print("fixtures written; epub size", size, "cache", cache_dir.name)
 
 if __name__ == "__main__":
