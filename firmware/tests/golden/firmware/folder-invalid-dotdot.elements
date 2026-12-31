@@ -2,7 +2,6 @@ text 431,113 9x34 | /
 text 386,172 54x34 | 9.8.7
 text 227,320 213x34 | 9.8.7-dev+bc9d22c
 text 336,246 104x34 | 9.8.7rc02
-text 45,454 173x34 | Check Versions
 text 58,45 252x34 | Firmware Downloader
 text 40,113 72x34 | Folder
 text 20,396 316x34 | Folder must not contain "..".

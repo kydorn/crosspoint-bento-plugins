@@ -11,7 +11,7 @@ sizes = 480x800
 walk startup fs=fixtures/storage net=fixtures/net expect="Versions checked." :
 check bar "Firmware Downloader" is pushed=yes
 check button "Firmware Downloader" is role=back
-check button "Check Versions" is style=bordered
+check button "Refresh" is style=icon
 check not text "Device" is shown
 check text "crosspoint-9.8.7-x4pro.bin" is shown
 check text "9.8.7" is shown
@@ -28,7 +28,7 @@ check text "/firmware" is shown
 check text "crosspoint-9.8.7-x4pro.bin" is shown
 check text "9.8.7" is shown
 
-walk startup-check-again fs=fixtures/storage net=fixtures/net expect="Versions checked." : @"Check Versions"
+walk startup-check-again fs=fixtures/storage net=fixtures/net expect="Versions checked." : @Refresh
 check bar "Firmware Downloader" is pushed=yes
 check text "crosspoint-9.8.7-x4pro.bin" is shown
 

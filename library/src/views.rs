@@ -19,7 +19,8 @@ use xpui::{
 use dessen_data::library::{ProgressMark, progress_mark};
 use dessen_ui::geometry::{RectI, rect, rect_i};
 use dessen_ui::glyph::{
-    CHECKMARK_H, CHECKMARK_W, draw_checkmark, draw_settings_gear, outline_rounded,
+    CHECKMARK_H, CHECKMARK_W, draw_checkmark, draw_refresh_icon as draw_refresh_glyph,
+    draw_settings_gear, outline_rounded,
 };
 use dessen_ui::header::{HeaderGeometry, MIN_TOUCH, draw_header, header_layout_with_trailing};
 use dessen_ui::progress::ProgressModal;
@@ -613,44 +614,13 @@ impl PageView<'_> {
         Renderer::draw_thick_line(Point::new(x1, y0), Point::new(x0, y1), 2, Ink::Black);
     }
 
-    /// Open circular-arrow refresh glyph: a 2 px arc around most of the ring
-    /// with a gap at the right and a clear arrowhead pointing clockwise at the
-    /// upper-right end.
     fn draw_refresh_icon(bounds: Rect) {
-        const ARC: [(i32, i32); 19] = [
-            (9, 7),
-            (7, 9),
-            (4, 10),
-            (1, 11),
-            (-2, 11),
-            (-4, 10),
-            (-7, 9),
-            (-9, 6),
-            (-10, 4),
-            (-11, 1),
-            (-11, -2),
-            (-10, -5),
-            (-8, -7),
-            (-6, -9),
-            (-4, -10),
-            (-1, -11),
-            (2, -11),
-            (5, -10),
-            (7, -8),
-        ];
-        let edge = bounds.width().min(bounds.height()).max(8);
-        let cx = bounds.x() + bounds.width() / 2;
-        let cy = bounds.y() + bounds.height() / 2;
-        let at = |dx: i32, dy: i32| Point::new(cx + dx * edge / 32, cy + dy * edge / 32);
-        for pair in ARC.windows(2) {
-            Renderer::draw_thick_line(
-                at(pair[0].0, pair[0].1),
-                at(pair[1].0, pair[1].1),
-                2,
-                Ink::Black,
-            );
-        }
-        Renderer::fill_triangle(at(11, -5), at(9, -13), at(3, -6), Ink::Black);
+        draw_refresh_glyph(RectI::new(
+            bounds.x(),
+            bounds.y(),
+            bounds.width(),
+            bounds.height(),
+        ));
     }
 
     fn draw_tabs(&self, layout: &PageLayout) {

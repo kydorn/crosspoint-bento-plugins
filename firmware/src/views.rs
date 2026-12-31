@@ -16,8 +16,11 @@ use xpui::{
     Trigger, View, hstack, vstack,
 };
 
-use dessen_ui::geometry::{RectI, rect};
-use dessen_ui::header::{HeaderGeometry, draw_header, header_layout};
+use dessen_ui::geometry::{RectI, rect, rect_i};
+use dessen_ui::glyph::draw_refresh_icon;
+use dessen_ui::header::{
+    HeaderGeometry, MIN_TOUCH, draw_header, header_layout, header_layout_with_trailing,
+};
 use dessen_ui::status::Status;
 
 pub const ROW_GAP: i32 = 6;
@@ -56,33 +59,43 @@ fn shifted_header(mut g: HeaderGeometry, origin: Point) -> HeaderGeometry {
 
 /// Shared status strip + pushed-screen header (back arrow, bold title, rule)
 /// drawn at the same native coordinates as Bento Home. Occupies the header's
-/// `content_top` height so the content stack starts below the rule.
-pub struct HeaderChrome<'a> {
+/// `content_top` height so the content stack starts below the rule. An
+/// optional trailing message draws the refresh icon button inline with the
+/// title, matching Library.
+pub struct HeaderChrome<'a, M> {
     pub status: Status,
     pub inset_top: i32,
     pub title: &'a str,
+    refresh: Option<M>,
     geometry: Option<HeaderGeometry>,
     measured: Size,
 }
 
-impl<'a> HeaderChrome<'a> {
-    pub fn new(status: Status, inset_top: i32, title: &'a str) -> HeaderChrome<'a> {
+impl<'a, M> HeaderChrome<'a, M> {
+    pub fn new(status: Status, inset_top: i32, title: &'a str) -> HeaderChrome<'a, M> {
         HeaderChrome {
             status,
             inset_top,
             title,
+            refresh: None,
             geometry: None,
             measured: Size::ZERO,
         }
     }
+
+    pub fn refresh(mut self, message: M) -> Self {
+        self.refresh = Some(message);
+        self
+    }
 }
 
-impl<M> Node<M> for HeaderChrome<'_> {
+impl<M: Clone> Node<M> for HeaderChrome<'_, M> {
     fn measure(&mut self, available: Size) {
         let screen_w = available.width.max(0);
         let title_w = Font::ui().bold().text_width(self.title);
         let body_lh = Font::ui().line_height().max(1);
-        let g = header_layout(screen_w, self.inset_top, title_w, body_lh);
+        let trailing_w = if self.refresh.is_some() { MIN_TOUCH } else { 0 };
+        let g = header_layout_with_trailing(screen_w, self.inset_top, title_w, body_lh, trailing_w);
         self.measured = Size::new(screen_w, g.content_top.max(0));
         self.geometry = Some(g);
     }
@@ -93,8 +106,172 @@ impl<M> Node<M> for HeaderChrome<'_> {
 
     fn render(&self, origin: Point) {
         if let Some(g) = self.geometry {
-            draw_header(&shifted_header(g, origin), &self.status, self.title);
+            let g = shifted_header(g, origin);
+            draw_header(&g, &self.status, self.title);
+            if self.refresh.is_some() && g.trailing.w > 0 && g.trailing.h > 0 {
+                let edge = 32.min(g.trailing.w).min(g.trailing.h).max(1);
+                let glyph = rect_i(
+                    g.trailing.x + (g.trailing.w - edge) / 2,
+                    g.trailing.y + (g.trailing.h - edge) / 2,
+                    edge,
+                    edge,
+                );
+                draw_refresh_icon(glyph);
+                xpui::describe!(
+                    "button",
+                    rect(g.trailing),
+                    "Refresh",
+                    "style" => "icon",
+                    "focused" => "no"
+                );
+            }
         }
+    }
+
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<M>) {
+        if let Some(g) = self.geometry {
+            out.declare(
+                rect(shift_i(g.back_target, origin)),
+                InputMask::TAP,
+                Trigger::Back,
+            );
+            if g.trailing.w > 0
+                && g.trailing.h > 0
+                && let Some(message) = self.refresh.clone()
+            {
+                out.declare(
+                    rect(shift_i(g.trailing, origin)),
+                    InputMask::TAP,
+                    Trigger::Message(message),
+                );
+            }
+        }
+    }
+}
+
+impl<M: Clone> View<M> for HeaderChrome<'_, M> {
+    fn body(self) -> impl View<M> {
+        self
+    }
+
+    fn lower(self, _: Seal) -> impl Node<M> {
+        self
+    }
+}
+
+/// Neutral first-frame skeleton for a channel detail screen: the real pushed
+/// header with back arrow, plus solid placeholder bars matching the detail
+/// layout (filename, metadata lines and the outlined action button).
+pub struct DetailSkeleton<'a> {
+    pub status: Status,
+    pub inset_top: i32,
+    pub title: &'a str,
+    nightly: bool,
+    geometry: Option<HeaderGeometry>,
+    measured: Size,
+}
+
+impl<'a> DetailSkeleton<'a> {
+    pub fn new(
+        status: Status,
+        inset_top: i32,
+        title: &'a str,
+        nightly: bool,
+    ) -> DetailSkeleton<'a> {
+        DetailSkeleton {
+            status,
+            inset_top,
+            title,
+            nightly,
+            geometry: None,
+            measured: Size::ZERO,
+        }
+    }
+
+    fn bar(x: i32, y: i32, width: i32, height: i32) {
+        if width <= 0 {
+            return;
+        }
+        Renderer::fill_shape(
+            rect(RectI::new(x, y, width, height)),
+            Shape::Rounded(height / 2),
+            Ink::Black,
+        );
+    }
+}
+
+impl<M> Node<M> for DetailSkeleton<'_> {
+    fn measure(&mut self, available: Size) {
+        let screen_w = available.width.max(0);
+        self.measured = Size::new(screen_w, available.height.max(0));
+        let title_w = Font::ui().bold().text_width(self.title);
+        let body_lh = Font::ui().line_height().max(1);
+        self.geometry = Some(header_layout(screen_w, self.inset_top, title_w, body_lh));
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        let w = self.measured.width.max(0);
+        let h = self.measured.height.max(0);
+        Renderer::fill_shape(
+            rect(RectI::new(origin.x, origin.y, w, h)),
+            Shape::Rect,
+            Ink::White,
+        );
+        let Some(g) = self.geometry else {
+            return;
+        };
+        let g = shifted_header(g, origin);
+        draw_header(&g, &self.status, self.title);
+        let x = origin.x + CONTENT_INSET.left;
+        let content_w = (w - CONTENT_INSET.left - CONTENT_INSET.right).max(0);
+        if content_w > 0 {
+            let mut y = g.content_top;
+            Self::bar(x, y + 10, 300.min(content_w), 14);
+            y += 50;
+            Self::bar(x, y + 10, 150.min(content_w), 12);
+            y += 50;
+            Self::bar(x, y + 10, 110.min(content_w), 12);
+            y += 50;
+            Self::bar(x, y + 10, 270.min(content_w), 12);
+            y += 50;
+            Renderer::stroke_shape(
+                rect(RectI::new(x, y, 166.min(content_w), 50)),
+                Shape::Rounded(25),
+                2,
+                Ink::Black,
+            );
+            if self.nightly {
+                y += 66;
+                for width in [content_w, content_w - 90, content_w - 40, content_w - 140] {
+                    Self::bar(x, y, width.max(0), 12);
+                    y += 34;
+                }
+                y += 14;
+                Renderer::stroke_shape(
+                    rect(RectI::new(x, y, 132.min(content_w), 32)),
+                    Shape::Rounded(18),
+                    2,
+                    Ink::Black,
+                );
+                y += 44;
+                for i in 0..3 {
+                    Self::bar(x, y, (320 - i * 30).min(content_w), 10);
+                    y += 22;
+                    Self::bar(x, y, (190 + i * 15).min(content_w), 8);
+                    y += 32;
+                }
+            }
+        }
+        ScreenChrome::draw_button_hints(
+            &Hint::Standard,
+            &Hint::Standard,
+            &Hint::Standard,
+            &Hint::Standard,
+        );
     }
 
     fn interactions(&mut self, origin: Point, out: &mut Interactions<M>) {
@@ -108,7 +285,7 @@ impl<M> Node<M> for HeaderChrome<'_> {
     }
 }
 
-impl<M> View<M> for HeaderChrome<'_> {
+impl<M> View<M> for DetailSkeleton<'_> {
     fn body(self) -> impl View<M> {
         self
     }

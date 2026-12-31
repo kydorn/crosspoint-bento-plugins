@@ -21,12 +21,13 @@ when the hardware cannot be identified uniquely (see below).
 
 ## Demo
 
-https://github.com/user-attachments/assets/91b1ab45-e29b-454a-be5b-9ce34bd4bd0d
+https://github.com/user-attachments/assets/453a32cc-6b42-4e93-b55f-65c56fa3a46b
 
 [Download the Firmware Downloader 0.2.0 use-case demo](screenshots/firmware-0.2.0-usecases.mp4)
-(68 s MP4, 1080p, silent) — a real `eink-qemu` walkthrough of auto-detected
-launch, Stable details, the Nightly summary and changelog, direct SD download,
-clear offline errors and the unavailable RC screen.
+(60 s MP4, 1080p, silent) — a real `eink-qemu` walkthrough of auto-detected
+launch, the 3-step progress modal at 33% increments, the inline title-bar
+refresh icon, Stable details, the Nightly summary and changelog, direct SD
+download, clear offline errors and the unavailable RC screen.
 
 ## Install
 
@@ -64,9 +65,11 @@ Waveshare 3.97 and OnePage boards, not the non-PSRAM X3/X4.
    The folder must already exist on the SD card (there is no mkdir syscall);
    `/` always works. A non-root missing folder is reported before a download
    starts.
-3. The root screen checks all three channels once on startup (and on **Check
-   Versions**). A device change also re-checks. While it runs, the hint says
-   `Checking versions...` before the Wi-Fi and network calls.
+3. The root screen checks all three channels once on startup (and on the
+   refresh icon button beside the title). A device change also re-checks.
+   While it runs, the common full-screen progress modal shows each version as
+   a step (`Version 1 of 3` Stable, `2 of 3` Release candidate, `3 of 3`
+   Nightly) at 33% increments, after a 0% "Connecting to Wi-Fi" stage.
 4. Tap a channel to open its screen: filename, version, size (when the
    server reports one), destination path and a prominent **Download** button
    (it becomes **Download Again** after a successful download). Nightly also
@@ -90,13 +93,14 @@ Library), and Back on a channel screen (key or header back arrow) pops it.
 
 Captured on the Xteink X4 Pro emulator with the RoundedRaff theme, live
 crosspointreader.com responses and the shared status/header chrome (captures
-refreshed for this chrome):
+refreshed for the progress modal and inline refresh icon):
 
 | | |
 |---|---|
-| ![Root screen](screenshots/01-root.png) Root (shared status/header): auto-detected X4 Pro, Stable 2.1.0, RC unavailable, Nightly | ![Device picker](screenshots/02-device-picker.png) Fallback device picker (all ten site ids) |
+| ![Root screen](screenshots/01-root.png) Root (shared status/header + refresh icon): auto-detected X4 Pro, Stable 2.1.0, RC unavailable, Nightly | ![Device picker](screenshots/02-device-picker.png) Fallback device picker (all ten site ids) |
 | ![Stable channel](screenshots/03-stable.png) Stable channel details | ![Nightly summary and changelog](screenshots/04-nightly-changelog.png) Nightly screen with live summary above the changelog |
 | ![Summary and changelog scrolled](screenshots/05-nightly-changelog-scrolled.png) Scrolled summary and changelog entries | ![Nightly saved](screenshots/06-nightly-saved.png) Real nightly download saved to `/` |
+| ![Progress modal](screenshots/07-checking-progress.png) Progress modal checking Version 1 of 3 Stable at 33% | |
 
 ## Flash the downloaded firmware
 

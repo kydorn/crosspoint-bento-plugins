@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Progress modal for version checks:** checking updates now runs in the
+  shared `dessen_ui::ProgressModal` with each channel as a step (`Version 1 of
+  3` Stable, `2 of 3` Release candidate, `3 of 3` Nightly) at 33% increments;
+  Wi-Fi connection shows a 0% "Connecting to Wi-Fi" stage.
+- **Refresh icon button:** replaced the root **Check Versions** button with the
+  shared refresh icon button inline in the header beside the title (matching
+  Library; the glyph now lives in `dessen_ui::glyph`).
+- **Refreshed docs and demo:** updated screenshots (root, Stable, Nightly,
+  saved, plus the 33% progress modal), README, and the 60 s use-case demo video
+  with the new modal check flow and refresh icon.
+- **Detail skeleton:** opening a channel paints a header skeleton with
+  placeholder metadata and action-button shapes before the full detail
+  content, flushed to the panel first via `dessen_ui::frame::flush_painted`;
+  the Nightly skeleton also includes description and changelog placeholders.
+
 ## 0.2.0
 
 - **Shared data + shared UI chrome:** adopted repo-root `dessen-data`'s

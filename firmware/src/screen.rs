@@ -7,10 +7,12 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use xpui::{
-    Button, ButtonStyle, Font, ForEach, LazyVStack, Modal, Modifiers, Screen, Scrim, ScrollView,
-    Text, View, join, present, vstack, zstack,
+    Button, ButtonStyle, Either, Font, ForEach, LazyVStack, Modal, Modifiers, Screen, Scrim,
+    ScrollView, Size, Text, View, join, present, vstack, zstack,
 };
 
+use dessen_ui::frame::flush_painted;
+use dessen_ui::progress::{ProgressModal, ProgressModalData, ProgressStep};
 use dessen_ui::status::Status;
 use xpui_dessen::system::{
     DSN_ERR_CANCELLED, DSN_ERR_DENIED, DSN_ERR_INVALID, DSN_ERR_IO, DSN_ERR_TOO_BIG,
@@ -22,7 +24,9 @@ use crate::device;
 use crate::online::{
     self, CHANNEL_COUNT, CHANNEL_NIGHTLY, CHANNEL_RC, CHANNEL_STABLE, Channel, Meta,
 };
-use crate::views::{self, CONTENT_INSET, HeaderChrome, Heading, HintLine, HostHints, Row};
+use crate::views::{
+    self, CONTENT_INSET, DetailSkeleton, HeaderChrome, Heading, HintLine, HostHints, Row,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CheckStage {
@@ -42,6 +46,7 @@ pub enum Msg {
     EditFolder,
     Check,
     OpenChannel(usize),
+    Prepare,
     Download,
     RunDownload,
 }
@@ -104,7 +109,26 @@ impl Firmware {
         self.summary = Rc::new(String::new());
         self.stage = CheckStage::Wifi;
         self.hint.clear();
-        self.hint.push_str("Checking versions...");
+    }
+
+    fn checking_progress(&self) -> ProgressModalData<'static> {
+        let (index, percent, stage) = match self.stage {
+            CheckStage::Wifi => (0usize, 0u32, "Connecting to Wi-Fi"),
+            CheckStage::Stable => (0, 33, "Stable"),
+            CheckStage::Rc => (1, 66, "Release candidate"),
+            _ => (2, 100, "Nightly"),
+        };
+        ProgressModalData {
+            operation: "Checking",
+            step: (self.stage != CheckStage::Wifi).then_some(ProgressStep {
+                label: "Version",
+                index,
+                total: CHANNEL_COUNT,
+            }),
+            title: "Firmware Downloader",
+            stage,
+            percent: Some(percent),
+        }
     }
 
     fn save_config(&mut self) -> bool {
@@ -264,6 +288,12 @@ impl Screen for Firmware {
     }
 
     fn body(&self) -> impl View<Msg> {
+        if self.stage != CheckStage::Idle {
+            return Either::First(ProgressModal {
+                data: self.checking_progress(),
+                measured: Size::ZERO,
+            });
+        }
         let device = self
             .config
             .device
@@ -277,17 +307,10 @@ impl Screen for Firmware {
             self.channel_row(CHANNEL_NIGHTLY),
         ];
         let notice = (!self.notice.is_empty()).then(|| Text::new(self.notice.as_str()).wrap());
-        let content = ScrollView::new(
-            vstack![16;
-                rows,
-                notice,
-                Button::new("Check Versions", Msg::Check).style(ButtonStyle::Bordered),
-            ]
-            .padding(CONTENT_INSET),
-        )
-        .flexible();
+        let content = ScrollView::new(vstack![16; rows, notice].padding(CONTENT_INSET)).flexible();
         let screen = vstack![0;
-            HeaderChrome::new(self.status, self.inset_top, "Firmware Downloader"),
+            HeaderChrome::new(self.status, self.inset_top, "Firmware Downloader")
+                .refresh(Msg::Check),
             content,
             HintLine::new(self.hint.as_str()),
             HostHints,
@@ -300,7 +323,7 @@ impl Screen for Firmware {
                 .on_dismiss(Msg::PickerDismiss)
                 .scrim(Scrim::Dim)
         });
-        zstack![screen, picker]
+        Either::Second(zstack![screen, picker])
     }
 
     fn update(&mut self, message: Msg) {
@@ -330,7 +353,7 @@ impl Screen for Firmware {
                 }
             }
             Msg::OpenChannel(index) => self.open_channel(index),
-            Msg::Download | Msg::RunDownload => {}
+            Msg::Prepare | Msg::Download | Msg::RunDownload => {}
         }
     }
 }
@@ -353,6 +376,7 @@ pub struct ChannelScreen {
     version_text: String,
     size_text: String,
     dest_text: String,
+    loading: bool,
     downloading: bool,
     pending_download: bool,
     downloaded: bool,
@@ -377,22 +401,7 @@ impl ChannelScreen {
         } else {
             String::new()
         };
-        let version_text = if channel.version.is_empty() {
-            String::new()
-        } else {
-            join!("Version ", channel.version.as_str())
-        };
-        let size_text = match channel.size {
-            Some(size) => join!("Size ", online::format_size(size)),
-            None => String::new(),
-        };
-        let dest_text = if dest.is_empty() {
-            String::new()
-        } else {
-            join!("Save to ", dest.as_str())
-        };
-        let changelog_entries = online::changelog_spans(&changelog);
-        ChannelScreen {
+        let screen = ChannelScreen {
             index,
             device_id,
             dest_dir,
@@ -400,17 +409,42 @@ impl ChannelScreen {
             channel,
             changelog,
             summary,
-            changelog_entries,
-            version_text,
-            size_text,
-            dest_text,
+            changelog_entries: Vec::new(),
+            version_text: String::new(),
+            size_text: String::new(),
+            dest_text: String::new(),
+            loading: true,
             downloading: false,
             pending_download: false,
             downloaded: false,
             result: String::new(),
             status,
             inset_top,
+        };
+        #[cfg(feature = "inspect")]
+        let screen = {
+            let mut screen = screen;
+            screen.prepare();
+            screen
+        };
+        screen
+    }
+
+    fn prepare(&mut self) {
+        if !self.loading {
+            return;
         }
+        self.loading = false;
+        if !self.channel.version.is_empty() {
+            self.version_text = join!("Version ", self.channel.version.as_str());
+        }
+        if let Some(size) = self.channel.size {
+            self.size_text = join!("Size ", online::format_size(size));
+        }
+        if !self.dest.is_empty() {
+            self.dest_text = join!("Save to ", self.dest.as_str());
+        }
+        self.changelog_entries = online::changelog_spans(&self.changelog);
     }
 
     fn start_download(&mut self) {
@@ -498,10 +532,23 @@ impl Screen for ChannelScreen {
     }
 
     fn tick(&self) -> Option<Msg> {
+        if self.loading {
+            flush_painted();
+            return Some(Msg::Prepare);
+        }
         self.pending_download.then_some(Msg::RunDownload)
     }
 
     fn body(&self) -> impl View<Msg> {
+        if self.loading {
+            return Either::First(DetailSkeleton::new(
+                self.status,
+                self.inset_top,
+                online::channel_title(self.index),
+                self.index == CHANNEL_NIGHTLY
+                    && (!self.summary.is_empty() || !self.changelog.is_empty()),
+            ));
+        }
         let filename = self
             .channel
             .available()
@@ -562,16 +609,17 @@ impl Screen for ChannelScreen {
             .padding(CONTENT_INSET),
         )
         .flexible();
-        vstack![0;
+        Either::Second(vstack![0;
             HeaderChrome::new(self.status, self.inset_top, online::channel_title(self.index)),
             content,
             HintLine::new(""),
             HostHints,
-        ]
+        ])
     }
 
     fn update(&mut self, message: Msg) {
         match message {
+            Msg::Prepare => self.prepare(),
             Msg::Download => self.start_download(),
             Msg::RunDownload => self.run_download(),
             _ => {}

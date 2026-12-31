@@ -10,8 +10,9 @@ no device calls, solid ink/paper only (never grey/dither).
   panel mid-work through a clip-suppressed XPUI `Popup::show`.
 - `geometry`: neutral `RectI`/rect helpers and three-zone column split.
 - `glyph`: solid-ink drawing helpers (`draw_text`, rounded outlines, back
-  arrow, pencil, flame, chevrons, sliders, lock, book, settings gear and the
-  compact 12 px finished-book checkmark: `CHECKMARK_W`/`CHECKMARK_H = 12`,
+  arrow, pencil, flame, chevrons, sliders, lock, book, settings gear, refresh
+  icon and the compact 12 px finished-book checkmark:
+  `CHECKMARK_W`/`CHECKMARK_H = 12`,
   `checkmark_strokes` and `draw_checkmark`). Built-in glyphs only;
   manifest-bound plugin icons and icon caches stay in the apps.
 - `header`: shared Bento-style pushed/root header — top status strip, 30 px

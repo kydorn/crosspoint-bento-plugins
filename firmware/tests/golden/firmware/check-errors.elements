@@ -1,5 +1,4 @@
 text 431,113 9x34 | /
-text 45,404 173x34 | Check Versions
 text 164,774 152x18 | Could not check versions.
 text 40,206 202x18 | Could not check: invalid response.
 text 40,280 239x18 | Could not check: network or HTTP error.
