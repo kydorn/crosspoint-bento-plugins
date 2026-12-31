@@ -15,9 +15,11 @@ use crate::adapter::{CurrentBook, ShelfRow, Shelves};
 use crate::device::Cover;
 use crate::entries::{Entry, Glyph};
 use crate::layout::{
-    self, COVER_FRAME, HERO_COVER_W, HomeLayout, HomeSpec, MODULE_BOOK, MODULE_LIBRARY,
-    MODULE_STATS, Metrics,
+    self, COVER_FRAME, HeroGeometry, HeroSpec, HomeLayout, HomeSpec, MODULE_LIBRARY,
+    MODULE_ORDER_DEFAULT, MODULE_STATS, MODULES_ALL, Metrics, ORDER_LIBRARY, ORDER_READING_PULSE,
+    ORDER_SHORTCUTS,
 };
+use crate::settings::HeroSettings;
 use crate::text;
 use crate::text::OptionalCountLeft as _;
 use dessen_data::library::{ProgressMark, progress_mark};
@@ -28,7 +30,7 @@ use dessen_ui::glyph::{
     draw_centered_x, draw_checkmark, draw_dash, draw_flame, draw_text, draw_text_raw, lock_glyph,
     outline_rounded, pencil_glyph, sliders_glyph,
 };
-use dessen_ui::tabs::draw_tabs;
+use dessen_ui::tabs::{draw_tabs, tabs_geometry};
 
 /// Bento Home's reading-pulse data state (loaded from `dessen-data::reading`).
 #[derive(Clone, Debug, Default)]
@@ -49,8 +51,18 @@ pub enum Focus {
     ShelfRow(usize),
     DeckEntry(usize), // visible index
     Done,
-    CustomizeTab(u8),
-    ModuleToggle(usize),
+    HeroSettings,
+    HeroSetting(usize),
+    HeroSettingsBack,
+    HeroSettingsDone,
+    ShortcutsSettings,
+    ShortcutsSettingsBack,
+    ShortcutsSettingsDone,
+    ShortcutsTab(u8),
+    ShortcutsSetting(usize),
+    ModuleToggle(u8),
+    ModuleUp(u8),
+    ModuleDown(u8),
     EntryToggle(usize),
     EntryRename(usize),
     EntryUp(usize),
@@ -69,8 +81,17 @@ pub enum Msg {
     StatsStripTap,
     RowTap(usize),
     DeckTap(usize),
-    CustomizeTabTap(u8),
-    ModuleToggleTap(usize),
+    HeroSettingsTap,
+    HeroSettingTap(usize),
+    HeroSettingsBackTap,
+    HeroSettingsDoneTap,
+    ShortcutsSettingsTap,
+    ShortcutsSettingsBackTap,
+    ShortcutsSettingsDoneTap,
+    ShortcutsTabTap(u8),
+    ShortcutsSettingTap(usize),
+    ModuleToggleTap(u8),
+    ModuleMoveTap { index: usize, up: bool },
     EntryToggleTap(usize),
     EntryRenameTap(usize),
     EntryMoveTap { index: usize, up: bool },
@@ -81,15 +102,21 @@ pub enum Msg {
     LoadStats,
     LoadCover,
     PrepareIcons,
+    RefreshCore(alloc::boxed::Box<crate::screen::FreshCore>),
     Swipe(i32),
 }
 
 pub const TABS: [&str; 3] = ["New", "Recent", "Pinned"];
-pub const MODULE_LABELS: [&str; 3] = ["Current book", "Reading stats strip", "Built-in library"];
-pub const MODULE_HINTS: [&str; 3] = [
-    "Now reading tile and cover",
-    "Streak, today and this week",
-    "New, Recent and Pinned",
+pub const SHORTCUTS_SETTINGS_TABS: [&str; 2] = ["Shortcuts", "Settings"];
+pub const HERO_SETTING_LABELS: [&str; 6] =
+    ["Greeting", "Date", "Series", "Author", "Progress", "Boxed"];
+pub const HERO_SETTING_HINTS: [&str; 6] = [
+    "Good afternoon above the date",
+    "Date + rule above Now reading",
+    "",
+    "",
+    "Centered percent + bar",
+    "Solid black card around the Hero",
 ];
 
 /// Chooses the full label when it fits, otherwise a short clear built-in
@@ -220,6 +247,426 @@ fn draw_meta_line(x: i32, y: i32, width: i32, left: &str, right: &str, font: Fon
     let right_x = dot_x + dot_side + 4;
     let remaining = (x + width - right_x).max(0);
     draw_meta_right(right_x, y, remaining, right, font, ink);
+}
+
+/// Builds the pure Hero layout spec from current data/settings and measured
+/// title/series wrapping at the base text column width.
+pub fn hero_layout_spec(
+    metrics: Metrics,
+    current: Option<&CurrentBook>,
+    settings: HeroSettings,
+    greeting: &str,
+    date: &str,
+    corner_button: bool,
+) -> HeroSpec {
+    let text_w = layout::hero_text_width(metrics.content_w);
+    let body_bold = Font::ui().bold();
+    let greeting_visible = settings.greeting && !greeting.is_empty();
+    let date_visible = settings.date && !date.is_empty();
+    match current {
+        Some(book) => {
+            let title_lines = if book.title.is_empty() {
+                1
+            } else {
+                text::wrap_two_lines(&book.title, text_w, |line| body_bold.text_width(line))
+                    .lines
+                    .clamp(1, 2)
+            };
+            let series_lines = if settings.series && !book.series.is_empty() {
+                1
+            } else {
+                0
+            };
+            HeroSpec {
+                has_book: true,
+                greeting: greeting_visible,
+                date: date_visible,
+                title_lines,
+                series_lines,
+                author: settings.author && !book.author.is_empty(),
+                progress: settings.progress,
+                boxed: settings.boxed,
+                corner_button,
+            }
+        }
+        None => HeroSpec {
+            has_book: false,
+            greeting: greeting_visible,
+            date: date_visible,
+            title_lines: 0,
+            series_lines: 0,
+            author: false,
+            progress: false,
+            boxed: settings.boxed,
+            corner_button,
+        },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_wrapped_lines(
+    x: i32,
+    y: i32,
+    max_w: i32,
+    font: Font,
+    line_h: i32,
+    text: &str,
+    wrap: text::TwoLines,
+    ink: Ink,
+) -> i32 {
+    if max_w <= 0 || text.is_empty() {
+        return 0;
+    }
+    let first = wrap.first(text);
+    let mut last_w = 0;
+    if wrap.lines >= 1 && !first.is_empty() {
+        draw_text(x, y, first, font, max_w, ink);
+        last_w = font.text_width(first).min(max_w);
+    }
+    if wrap.lines >= 2 {
+        let y2 = y + line_h;
+        let second = wrap.second(text);
+        let second_w = font.text_width(second);
+        if wrap.truncated {
+            let ell_w = font.text_width(text::ELLIPSIS);
+            if !second.is_empty() && second_w <= max_w {
+                draw_text(x, y2, second, font, max_w, ink);
+            }
+            let ell_x = x + if second.is_empty() { 0 } else { second_w };
+            let ell_room = (x + max_w - ell_x).max(0);
+            if ell_room > 0 && ell_w <= ell_room {
+                draw_text(ell_x, y2, text::ELLIPSIS, font, ell_room, ink);
+                last_w = (ell_x - x + ell_w).min(max_w);
+            } else {
+                last_w = (ell_x - x).min(max_w);
+            }
+        } else if !second.is_empty() {
+            draw_text(x, y2, second, font, max_w, ink);
+            last_w = second_w.min(max_w);
+        }
+    }
+    last_w
+}
+
+/// Hero series line: flipped `#N · Series` (the series name after the
+/// number/suffix), drawn as one line with ellipsis beyond its width; the
+/// middle dot is a vector dot so golden fonts never render a missing glyph.
+fn draw_hero_series(area: RectI, series: &str, font: Font, _line_h: i32, ink: Ink) {
+    let width = area.w;
+    if width <= 0 || series.is_empty() {
+        return;
+    }
+    let (name, suffix) = split_meta_right(series);
+    if suffix.is_empty() {
+        draw_text(area.x, area.y, name, font, width, ink);
+        return;
+    }
+    let suffix_w = font.text_width(suffix).max(0).min(width);
+    if suffix_w >= width {
+        draw_text(area.x, area.y, suffix, font, width, ink);
+        return;
+    }
+    if font.text_width(suffix) <= width {
+        draw_text_raw(area.x, area.y, suffix, font, ink);
+    } else {
+        draw_text(area.x, area.y, suffix, font, width, ink);
+    }
+    let dot_x = area.x + suffix_w + 4;
+    let dot_side = 5;
+    if dot_x + dot_side + 4 >= area.x + width {
+        return;
+    }
+    draw_meta_dot(dot_x, area.y, font, ink);
+    let name_x = dot_x + dot_side + 4;
+    let name_room = (area.x + width - name_x).max(0);
+    draw_text(name_x, area.y, name, font, name_room, ink);
+}
+
+struct HeroDraw<'a> {
+    book: Option<&'a CurrentBook>,
+    cover: Option<&'a Cover>,
+    cover_tried: bool,
+    greeting: &'a str,
+    date: &'a str,
+    settings: HeroSettings,
+    hero_focused: bool,
+    corner_focused: bool,
+    notice: Option<&'a str>,
+    notice_bold: bool,
+}
+
+fn draw_hero(geo: &HeroGeometry, draw: &HeroDraw<'_>) {
+    let body_bold = Font::ui().bold();
+    let small = Font::ui_small();
+    let small_bold = small.bold();
+    let boxed = draw.settings.boxed;
+    let ink = if boxed { Ink::White } else { Ink::Black };
+    let card_bg = if boxed { Ink::Black } else { Ink::White };
+    if boxed {
+        Renderer::fill_shape(rect(geo.card), Shape::Rounded(16), Ink::Black);
+    }
+    if draw.hero_focused {
+        outline_rounded(inset_rect(geo.card, 3, 3), 13, 2, ink, card_bg);
+    }
+    if let Some(g) = geo.greeting {
+        draw_text(g.x, g.y, draw.greeting, small_bold, g.w, ink);
+    }
+    if let Some(d) = geo.date {
+        draw_text(d.x, d.y, draw.date, small_bold, d.w, ink);
+    }
+    if let Some(sep) = geo.separator {
+        // Solid rule in the active ink; never grey or dithered.
+        Renderer::fill_shape(rect(sep), Shape::Rect, ink);
+    }
+    if let Some(book) = draw.book {
+        draw_cover_slot(geo.cover, draw.cover, draw.cover_tried, boxed);
+        if let Some(nr) = geo.now_reading {
+            draw_text(nr.x, nr.y, "Now reading", small_bold, nr.w, ink);
+        }
+        if let Some(title_area) = geo.title {
+            let wrap =
+                text::wrap_two_lines(&book.title, title_area.w, |line| body_bold.text_width(line));
+            draw_wrapped_lines(
+                title_area.x,
+                title_area.y,
+                title_area.w,
+                body_bold,
+                body_bold.line_height(),
+                &book.title,
+                wrap,
+                ink,
+            );
+        }
+        if draw.settings.series
+            && let Some(series_area) = geo.series
+        {
+            draw_hero_series(series_area, &book.series, small, small.line_height(), ink);
+        }
+        if draw.settings.author
+            && let Some(author_area) = geo.author
+        {
+            draw_text(
+                author_area.x,
+                author_area.y,
+                &book.author,
+                small,
+                author_area.w,
+                ink,
+            );
+        }
+        if draw.settings.progress
+            && let (Some(pct_area), Some(bar)) = (geo.percent, geo.bar)
+        {
+            let mut pct_buf = text::Buf::<24>::new();
+            pct_buf.progress(book.percent);
+            let pct = pct_buf.as_str();
+            let mark = progress_mark(book.percent);
+            if book.percent < 0 {
+                draw_dash(pct_area, ink);
+            } else if mark != ProgressMark::Read {
+                // At 100% (read check) the legend above the bar is hidden;
+                // the full progress bar carries the finished state.
+                draw_centered_x(
+                    pct_area.x, pct_area.w, pct_area.y, pct, small_bold, pct_area.w, ink,
+                );
+            }
+            progress_bar(bar, book.percent, ink);
+            xpui::describe!(
+                "progress",
+                rect(bar),
+                "Reading progress",
+                "value" => pct
+            );
+        }
+        xpui::describe!(
+            "row",
+            rect(geo.card),
+            "Current book",
+            "title" => book.title.as_str(),
+            "series" => book.series.as_str(),
+            "selected" => if draw.hero_focused { "yes" } else { "no" }
+        );
+    } else {
+        if let Some(t) = geo.empty_title {
+            draw_centered(t, "No current book yet", body_bold, ink);
+        }
+        if let Some(s) = geo.empty_subtitle {
+            draw_centered(s, "Open a book to see it here", small, ink);
+        }
+        xpui::describe!(
+            "row",
+            rect(geo.card),
+            "Current book",
+            "state" => "empty",
+            "title" => "",
+            "series" => "",
+            "selected" => "no"
+        );
+    }
+    if let Some(notice) = draw.notice {
+        let font = if draw.notice_bold { small_bold } else { small };
+        let full_right = geo.card.right() - 8;
+        let last_content = geo
+            .author
+            .or(geo.series)
+            .or(geo.title)
+            .or(geo.now_reading)
+            .or(geo.empty_subtitle);
+        let next_blocker = geo.percent.map(|p| p.y).unwrap_or(geo.card.bottom() - 8);
+        let mut placed = false;
+        if let Some(last) = last_content {
+            let y = last.bottom() + 4;
+            if y + small.line_height() <= next_blocker {
+                let left = geo.text_x;
+                let room = (full_right - left).max(0);
+                let natural = font.text_width(notice);
+                if room > 0 && natural <= room {
+                    draw_text_raw(full_right - natural, y, notice, font, ink);
+                    placed = true;
+                } else if room > 0 {
+                    draw_text(left, y, notice, font, room, ink);
+                    placed = true;
+                }
+            }
+        }
+        if !placed {
+            let line = geo
+                .date
+                .or(geo.greeting)
+                .or(geo.now_reading)
+                .unwrap_or(rect_i(
+                    geo.card.x,
+                    geo.card.y + 8,
+                    geo.card.w,
+                    small.line_height(),
+                ));
+            let right = geo.corner.map(|c| c.x - 8).unwrap_or(full_right);
+            let base_text = if geo.date.is_some() {
+                Some(draw.date)
+            } else if geo.greeting.is_some() {
+                Some(draw.greeting)
+            } else if geo.now_reading.is_some() && draw.book.is_some() {
+                Some("Now reading")
+            } else {
+                None
+            };
+            let used = base_text
+                .map(|text| font.text_width(text).max(0) + 8)
+                .unwrap_or(0);
+            let left = geo.text_x + used;
+            let room = (right - left).max(0);
+            if room > 0 {
+                let natural = font.text_width(notice);
+                if natural <= room {
+                    draw_text_raw(right - natural, line.y, notice, font, ink);
+                } else {
+                    draw_text(left, line.y, notice, font, room, ink);
+                }
+            }
+        }
+    }
+    if let Some(corner) = geo.corner {
+        if boxed {
+            if draw.corner_focused {
+                Renderer::fill_shape(rect(corner), Shape::Rounded(16), Ink::White);
+                sliders_glyph(corner, Ink::Black);
+            } else {
+                outline_rounded(corner, 16, 2, Ink::White, Ink::Black);
+                sliders_glyph(corner, Ink::White);
+            }
+        } else if draw.corner_focused {
+            Renderer::fill_shape(rect(corner), Shape::Rounded(16), Ink::Black);
+            sliders_glyph(corner, Ink::White);
+        } else {
+            outline_rounded(corner, 16, 2, Ink::Black, Ink::White);
+            sliders_glyph(corner, Ink::Black);
+        }
+        xpui::describe!(
+            "button",
+            rect(corner),
+            "Customize",
+            "style" => "icon",
+            "focus" => if draw.corner_focused { "yes" } else { "no" }
+        );
+    }
+}
+
+fn draw_flipped_series(x: i32, y: i32, width: i32, series: &str, font: Font, ink: Ink) {
+    if width <= 0 || series.is_empty() {
+        return;
+    }
+    let (name, suffix) = split_meta_right(series);
+    if suffix.is_empty() {
+        draw_text(x, y, name, font, width, ink);
+        return;
+    }
+    let suffix_natural = font.text_width(suffix).max(0);
+    let suffix_w = suffix_natural.min(width);
+    if suffix_natural <= width {
+        draw_text_raw(x, y, suffix, font, ink);
+    } else {
+        draw_text(x, y, suffix, font, width, ink);
+        return;
+    }
+    let dot_x = x + suffix_w + 4;
+    let dot_side = 5;
+    if dot_x + dot_side + 4 >= x + width {
+        return;
+    }
+    draw_meta_dot(dot_x, y, font, ink);
+    let name_x = dot_x + dot_side + 4;
+    let room = (x + width - name_x).max(0);
+    draw_text(name_x, y, name, font, room, ink);
+}
+
+/// Shelf row subtitle `Author · #N · Series` (author first, then the flipped
+/// series), truncating cleanly inside `width` without missing-dot glyphs.
+fn draw_author_flipped_series_line(
+    x: i32,
+    y: i32,
+    width: i32,
+    author: &str,
+    series: &str,
+    font: Font,
+    ink: Ink,
+) {
+    if width <= 0 {
+        return;
+    }
+    let (name, suffix) = split_meta_right(series);
+    if suffix.is_empty() {
+        if author.is_empty() {
+            draw_flipped_series(x, y, width, series, font, ink);
+        } else {
+            draw_meta_line(x, y, width, author, series, font, ink);
+        }
+        return;
+    }
+    if author.is_empty() {
+        draw_flipped_series(x, y, width, series, font, ink);
+        return;
+    }
+    let author_w = font.text_width(author).max(0);
+    let suffix_w = font.text_width(suffix).max(0);
+    let name_w = font.text_width(name).max(0);
+    let right_natural = suffix_w + 13 + name_w;
+    let right_w = right_natural.min(width / 2).max(0);
+    let left_room = (width - right_w - 13).max(0);
+    let left_w = author_w.min(left_room);
+    if author_w <= left_room {
+        draw_text_raw(x, y, author, font, ink);
+    } else {
+        draw_text(x, y, author, font, left_room, ink);
+    }
+    let dot_x = x + left_w + 4;
+    let dot_side = 5;
+    if dot_x + dot_side + 4 + 8 > x + width {
+        return;
+    }
+    draw_meta_dot(dot_x, y, font, ink);
+    let right_x = dot_x + dot_side + 4;
+    let remaining = (x + width - right_x).max(0);
+    draw_flipped_series(right_x, y, remaining, series, font, ink);
 }
 
 fn centered_room(zone: RectI, max_room: i32) -> RectI {
@@ -375,6 +822,18 @@ fn progress_bar(area: RectI, percent: i32, ink: Ink) {
 
 pub fn draw_glyph(glyph: Glyph, area: RectI, ink: Ink) {
     let shared = match glyph {
+        Glyph::Customize => {
+            // Same 28x26 sliders drawing as the Hero's 56x56 corner button,
+            // centered inside the smaller 32x32/28x28 shortcut icon box.
+            let button = rect_i(
+                area.x + (area.w - 56) / 2,
+                area.y + (area.h - 56) / 2,
+                56,
+                56,
+            );
+            sliders_glyph(button, ink);
+            return;
+        }
         Glyph::Settings => BuiltinGlyph::Settings,
         Glyph::Transfer => BuiltinGlyph::Transfer,
         Glyph::Explorer => BuiltinGlyph::Explorer,
@@ -569,6 +1028,8 @@ fn draw_cover_slot(inner: RectI, cover: Option<&Cover>, _tried: bool, on_dark: b
 pub struct HomeView<'a> {
     pub metrics: Metrics,
     pub modules: u8,
+    pub module_order: [u8; 3],
+    pub hero_settings: HeroSettings,
     pub status: &'a text::Status,
     pub greeting: &'a str,
     pub date: &'a str,
@@ -583,6 +1044,9 @@ pub struct HomeView<'a> {
     pub focus: Option<Focus>,
     pub notice: Option<&'a str>,
     pub omitted: bool,
+    pub shortcuts_boxed: bool,
+    #[cfg(feature = "inspect")]
+    pub snapshot_probe: &'a str,
     pub measured: Size,
 }
 
@@ -591,6 +1055,8 @@ impl<'a> HomeView<'a> {
     pub fn new(
         metrics: Metrics,
         modules: u8,
+        module_order: [u8; 3],
+        hero_settings: HeroSettings,
         status: &'a text::Status,
         greeting: &'a str,
         date: &'a str,
@@ -605,10 +1071,13 @@ impl<'a> HomeView<'a> {
         focus: Option<Focus>,
         notice: Option<&'a str>,
         omitted: bool,
+        shortcuts_boxed: bool,
     ) -> HomeView<'a> {
         HomeView {
             metrics,
             modules,
+            module_order,
+            hero_settings,
             status,
             greeting,
             date,
@@ -623,6 +1092,9 @@ impl<'a> HomeView<'a> {
             focus,
             notice,
             omitted,
+            shortcuts_boxed,
+            #[cfg(feature = "inspect")]
+            snapshot_probe: "",
             measured: Size::ZERO,
         }
     }
@@ -632,10 +1104,21 @@ impl<'a> HomeView<'a> {
         let height = self.measured.height.max(0);
         let metrics = Metrics::new(width, height, self.metrics.body_lh, self.metrics.small_lh)
             .with_inset_top(self.metrics.inset_top);
+        let corner = !crate::entries::customize_shortcut_visible(self.entries);
+        let hero = hero_layout_spec(
+            metrics,
+            self.current,
+            self.hero_settings,
+            self.greeting,
+            self.date,
+            corner,
+        );
         let spec = HomeSpec {
             metrics,
             modules: self.modules,
-            has_book: self.current.is_some(),
+            module_order: self.module_order,
+            hero,
+            shortcuts_boxed: self.shortcuts_boxed,
             degraded: !self.shelves.library_ready,
             shelf_rows: layout::shelf_reserved_rows(
                 self.shelves.added.len(),
@@ -683,8 +1166,8 @@ fn layout_home_offset(spec: &HomeSpec, origin: Point) -> HomeLayout {
         r.y += origin.y;
     };
     shift(&mut l.status);
-    shift(&mut l.header);
     shift(&mut l.hero);
+    l.hero_geo.shift(origin.x, origin.y);
     shift(&mut l.stats);
     shift(&mut l.library);
     shift(&mut l.entries);
@@ -721,183 +1204,38 @@ impl Node<Msg> for HomeView<'_> {
         // Status line: time top-left, battery percent + glyph top-right.
         crate::status_bar::draw_status_bar(layout.status, self.status);
 
-        // Header: greeting, date eyebrow, sliders Customize.
-        let head = layout.header;
-        let customize_rect = rect_i(head.right() - 56, head.y + (head.h - 56) / 2, 56, 56);
-        let customize_focused = self.focus == Some(Focus::Customize);
-        if customize_focused {
-            Renderer::fill_shape(rect(customize_rect), Shape::Rounded(16), Ink::Black);
-        } else {
-            outline_rounded(customize_rect, 16, 2, Ink::Black, Ink::White);
-        }
-        sliders_glyph(
-            customize_rect,
-            if customize_focused {
-                Ink::White
-            } else {
-                Ink::Black
-            },
-        );
-        xpui::describe!(
-            "button",
-            rect(customize_rect),
-            "Customize",
-            "style" => "icon",
-            "focus" => if customize_focused { "yes" } else { "no" }
-        );
-        let text_w = (head.w - 56 - 8).max(0);
-        let head_text_h = body.line_height() + 2 + small.line_height();
-        let head_y = head.y + (head.h - head_text_h).max(0) / 2;
-        draw_text(head.x, head_y, self.greeting, body_bold, text_w, Ink::Black);
-        if !self.date.is_empty() {
-            draw_text(
-                head.x,
-                head_y + body.line_height() + 2,
-                self.date,
-                small,
-                text_w,
-                Ink::Black,
-            );
-        }
         let notice = self.notice.or(if self.omitted {
             Some("Some shortcuts omitted")
         } else {
             None
         });
-        if let Some(notice) = notice {
-            let notice_font = if self.notice.is_some() {
-                small.bold()
-            } else {
-                small
-            };
-            let date_w = if self.date.is_empty() {
-                0
-            } else {
-                small.text_width(self.date) + 8
-            };
-            let room = (text_w - date_w).max(0);
-            let natural = notice_font.text_width(notice);
-            let nw = natural.min(room);
-            if room > 0 && nw > 0 {
-                let nx = head.x + text_w - nw;
-                let ny = head_y + body.line_height() + 2;
-                if natural <= room {
-                    draw_text_raw(nx, ny, notice, notice_font, Ink::Black);
-                } else {
-                    draw_text(nx, ny, notice, notice_font, nw, Ink::Black);
-                }
-            }
-        }
 
-        // Current book hero.
-        if self.modules & MODULE_BOOK != 0 && !layout.hero.empty() {
-            let hero = layout.hero;
-            if let Some(book) = self.current {
-                Renderer::fill_shape(rect(hero), Shape::Rounded(16), Ink::Black);
-                if self.focus == Some(Focus::Hero) {
-                    outline_rounded(inset_rect(hero, 3, 3), 13, 2, Ink::White, Ink::Black);
-                }
-                draw_cover_slot(
-                    layout.hero_cover,
-                    self.cover_home,
-                    self.cover_home_tried,
-                    true,
-                );
-                let text_x = layout.hero_cover.x + HERO_COVER_W + COVER_FRAME + 12;
-                let text_w = (hero.right() - text_x - layout.hero_pad).max(0);
-                let top_y = hero.y + layout.hero_pad;
-                draw_text(text_x, top_y, "Now reading", small_bold, text_w, Ink::White);
-                let mut pct_buf = text::Buf::<24>::new();
-                pct_buf.progress(book.percent);
-                let pct = pct_buf.as_str();
-                let mark = progress_mark(book.percent);
-                let pct_w = if mark == ProgressMark::Read {
-                    CHECKMARK_W.min(text_w)
-                } else {
-                    body_bold.text_width(pct).min(text_w)
-                };
-                let pct_area = rect_i(
-                    hero.right() - layout.hero_pad - pct_w,
-                    top_y,
-                    pct_w,
-                    body_bold.line_height(),
-                );
-                if book.percent < 0 {
-                    draw_dash(pct_area, Ink::White);
-                } else if mark == ProgressMark::Read {
-                    draw_checkmark(
-                        rect_i(
-                            pct_area.x,
-                            top_y + (body_bold.line_height() - CHECKMARK_H).max(0) / 2,
-                            pct_w,
-                            CHECKMARK_H,
-                        ),
-                        Ink::White,
-                    );
-                } else {
-                    draw_text(pct_area.x, top_y, pct, body_bold, pct_w, Ink::White);
-                }
-                let title_y = top_y + small.line_height() + 2;
-                let hero_title_w = (text_w - pct_w - 8).max(0);
-                draw_text(
-                    text_x,
-                    title_y,
-                    &book.title,
-                    body_bold,
-                    hero_title_w,
-                    Ink::White,
-                );
-                let meta_y = title_y + body.line_height() + 2;
-                let has_meta = !book.author.is_empty() || !book.series.is_empty();
-                if has_meta {
-                    draw_meta_line(
-                        text_x,
-                        meta_y,
-                        text_w,
-                        &book.author,
-                        &book.series,
-                        small,
-                        Ink::White,
-                    );
-                }
-                let bar = rect_i(text_x, hero.bottom() - layout.hero_pad - 8, text_w, 8);
-                progress_bar(bar, book.percent, Ink::White);
-                xpui::describe!(
-                    "progress",
-                    rect(bar),
-                    "Reading progress",
-                    "value" => pct
-                );
-                xpui::describe!(
-                    "row",
-                    rect(hero),
-                    "Current book",
-                    "title" => book.title.as_str(),
-                    "series" => book.series.as_str(),
-                    "selected" => if self.focus == Some(Focus::Hero) { "yes" } else { "no" }
-                );
-            } else {
-                outline_rounded(hero, 16, 2, Ink::Black, Ink::White);
-                let block_h = body.line_height() + 2 + small.line_height();
-                let y = hero.y + (hero.h - block_h).max(0) / 2;
-                draw_centered(
-                    rect_i(hero.x, y, hero.w, body.line_height()),
-                    "No current book yet",
-                    body_bold,
-                    Ink::Black,
-                );
-                draw_centered(
-                    rect_i(
-                        hero.x,
-                        y + body.line_height() + 2,
-                        hero.w,
-                        small.line_height(),
-                    ),
-                    "Open a book to see it here",
-                    small,
-                    Ink::Black,
-                );
-            }
+        // Single mandatory Hero module: optional greeting/date/separator,
+        // corner Customize button, 157x236 cover, book details, centered
+        // percent and progress bar (or compact empty state).
+        if !layout.hero_geo.card.empty() {
+            let draw = HeroDraw {
+                book: self.current,
+                cover: self.cover_home,
+                cover_tried: self.cover_home_tried,
+                greeting: self.greeting,
+                date: self.date,
+                settings: self.hero_settings,
+                hero_focused: self.focus == Some(Focus::Hero),
+                corner_focused: self.focus == Some(Focus::Customize),
+                notice,
+                notice_bold: self.notice.is_some(),
+            };
+            draw_hero(&layout.hero_geo, &draw);
+        }
+        #[cfg(feature = "inspect")]
+        if !self.snapshot_probe.is_empty() {
+            xpui::describe!(
+                "image",
+                rect(rect_i(0, 0, 1, 1)),
+                "Snapshot probe",
+                "state" => self.snapshot_probe
+            );
         }
 
         // Unified reading-pulse strip: one interactive card with three zones.
@@ -1045,9 +1383,16 @@ impl Node<Msg> for HomeView<'_> {
                         if row.series.is_empty() {
                             draw_text(text_x, subtitle_y, &row.author, small, subtitle_w, ink);
                         } else if row.author.is_empty() {
-                            draw_text(text_x, subtitle_y, &row.series, small, subtitle_w, ink);
+                            draw_flipped_series(
+                                text_x,
+                                subtitle_y,
+                                subtitle_w,
+                                &row.series,
+                                small,
+                                ink,
+                            );
                         } else {
-                            draw_meta_line(
+                            draw_author_flipped_series_line(
                                 text_x,
                                 subtitle_y,
                                 subtitle_w,
@@ -1093,7 +1438,14 @@ impl Node<Msg> for HomeView<'_> {
                             if !subtitle.is_empty() {
                                 subtitle.push_str(" · ");
                             }
-                            subtitle.push_str(&row.series);
+                            let (name, suffix) = split_meta_right(&row.series);
+                            if suffix.is_empty() {
+                                subtitle.push_str(name);
+                            } else {
+                                subtitle.push_str(suffix);
+                                subtitle.push_str(" · ");
+                                subtitle.push_str(name);
+                            }
                         }
                         xpui::describe!(
                             "row",
@@ -1119,11 +1471,28 @@ impl Node<Msg> for HomeView<'_> {
         }
 
         // Shortcuts: a balanced one/two-row tiled grid (max 8 visible, no paging);
-        // no visible heading — the grid is self-explanatory, accessible list role only.
+        // boxed mode wraps the same rows in one outer outline with internal rules.
         if !layout.entries.empty() {
-            xpui::describe!("list", rect(layout.entries), "Shortcuts");
-            let (rects, count) =
-                layout::shortcut_tiles(layout.deck, layout.deck_tile_h, self.visible.len());
+            xpui::describe!(
+                "list",
+                rect(layout.entries),
+                "Shortcuts",
+                "boxed" => if self.shortcuts_boxed { "yes" } else { "no" }
+            );
+            let boxed = self.shortcuts_boxed;
+            let (rects, count, box_geom) = if boxed {
+                let geom = layout::shortcut_box_geometry(
+                    layout.deck,
+                    layout.deck_box_row_h,
+                    self.visible.len(),
+                );
+                (geom.tiles, geom.tile_count, Some(geom))
+            } else {
+                let (rects, count) =
+                    layout::shortcut_tiles(layout.deck, layout.deck_tile_h, self.visible.len());
+                (rects, count, None)
+            };
+            let pad_y = if boxed { layout::SHORTCUT_BOX_PAD_Y } else { 5 };
             for (visible_index, tile) in rects.iter().enumerate().take(count) {
                 let Some(&entry_index) = self.visible.get(visible_index) else {
                     continue;
@@ -1135,11 +1504,24 @@ impl Node<Msg> for HomeView<'_> {
                 let focused = self.focus == Some(Focus::DeckEntry(visible_index));
                 let ink = if focused { Ink::White } else { Ink::Black };
                 if focused {
-                    Renderer::fill_shape(rect(tile), Shape::Rounded(16), Ink::Black);
-                } else {
+                    if let Some(geom) = box_geom {
+                        let inner = inset_rect(
+                            geom.box_rect,
+                            layout::SHORTCUT_BOX_BORDER,
+                            layout::SHORTCUT_BOX_BORDER,
+                        );
+                        let inner_radius =
+                            (layout::SHORTCUT_BOX_RADIUS - layout::SHORTCUT_BOX_BORDER).max(0);
+                        Renderer::clip(rect(tile));
+                        Renderer::fill_shape(rect(inner), Shape::Rounded(inner_radius), Ink::Black);
+                        Renderer::clear_clip();
+                    } else {
+                        Renderer::fill_shape(rect(tile), Shape::Rounded(16), Ink::Black);
+                    }
+                } else if box_geom.is_none() {
                     outline_rounded(tile, 16, 2, Ink::Black, Ink::White);
                 }
-                let icon_box = rect_i(tile.x + (tile.w - 32) / 2, tile.y + 5, 32, 32);
+                let icon_box = rect_i(tile.x + (tile.w - 32) / 2, tile.y + pad_y, 32, 32);
 
                 if let Some(image) = entry.icon.image.as_ref() {
                     if focused {
@@ -1168,7 +1550,7 @@ impl Node<Msg> for HomeView<'_> {
                     entry.label.as_str(),
                     "state" => if entry.icon.image.is_some() { "image" } else { "glyph" }
                 );
-                let label_y = tile.y + 5 + 32 + 2;
+                let label_y = tile.y + pad_y + 32 + 2;
                 let label_room = (tile.w - 6).max(0);
                 let (label, label_font) = fitted_label(&entry.label, small_bold, label_room);
                 draw_centered_x(tile.x, tile.w, label_y, label, label_font, label_room, ink);
@@ -1195,26 +1577,40 @@ impl Node<Msg> for HomeView<'_> {
                     );
                 }
             }
+            if let Some(geom) = box_geom {
+                for divider in geom.col_dividers.iter().take(geom.col_divider_count) {
+                    Renderer::fill_shape(rect(*divider), Shape::Rect, Ink::Black);
+                }
+                if let Some(rule) = geom.row_divider {
+                    Renderer::fill_shape(rect(rule), Shape::Rect, Ink::Black);
+                }
+                Renderer::stroke_shape(
+                    rect(geom.box_rect),
+                    Shape::Rounded(layout::SHORTCUT_BOX_RADIUS),
+                    layout::SHORTCUT_BOX_BORDER,
+                    Ink::Black,
+                );
+            }
         }
     }
 
     fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
         let layout = self.layout(origin);
-        let head = layout.header;
-        if !head.empty() {
-            let customize_rect = rect_i(head.right() - 56, head.y + (head.h - 56) / 2, 56, 56);
-            out.declare(
-                rect(customize_rect),
-                InputMask::TAP,
-                Trigger::Message(Msg::CustomizeTap),
-            );
-        }
-        if self.modules & MODULE_BOOK != 0 && self.current.is_some() && !layout.hero.empty() {
-            out.declare(
-                rect(layout.hero),
-                InputMask::TAP,
-                Trigger::Message(Msg::HeroTap),
-            );
+        if !layout.hero_geo.card.empty() {
+            if self.current.is_some() {
+                out.declare(
+                    rect(layout.hero_geo.card),
+                    InputMask::TAP,
+                    Trigger::Message(Msg::HeroTap),
+                );
+            }
+            if let Some(corner) = layout.hero_geo.corner {
+                out.declare(
+                    rect(corner),
+                    InputMask::TAP,
+                    Trigger::Message(Msg::CustomizeTap),
+                );
+            }
         }
         if self.modules & MODULE_STATS != 0 && !layout.stats.empty() {
             out.declare(
@@ -1238,14 +1634,29 @@ impl Node<Msg> for HomeView<'_> {
             }
         }
         if !layout.entries.empty() {
-            let (rects, count) =
-                layout::shortcut_tiles(layout.deck, layout.deck_tile_h, self.visible.len());
-            for (visible_index, tile) in rects.iter().enumerate().take(count) {
-                out.declare(
-                    rect(*tile),
-                    InputMask::TAP,
-                    Trigger::Message(Msg::DeckTap(visible_index)),
+            if self.shortcuts_boxed {
+                let geom = layout::shortcut_box_geometry(
+                    layout.deck,
+                    layout.deck_box_row_h,
+                    self.visible.len(),
                 );
+                for (visible_index, tile) in geom.tiles.iter().enumerate().take(geom.tile_count) {
+                    out.declare(
+                        rect(*tile),
+                        InputMask::TAP,
+                        Trigger::Message(Msg::DeckTap(visible_index)),
+                    );
+                }
+            } else {
+                let (rects, count) =
+                    layout::shortcut_tiles(layout.deck, layout.deck_tile_h, self.visible.len());
+                for (visible_index, tile) in rects.iter().enumerate().take(count) {
+                    out.declare(
+                        rect(*tile),
+                        InputMask::TAP,
+                        Trigger::Message(Msg::DeckTap(visible_index)),
+                    );
+                }
             }
         }
     }
@@ -1268,12 +1679,9 @@ pub struct CustomizeView<'a> {
     pub metrics: Metrics,
     pub status: &'a text::Status,
     pub save_notice: bool,
-    pub tab: u8,
     pub modules: u8,
-    pub entries: &'a [Entry],
-    pub visible_count: usize,
+    pub module_order: [u8; 3],
     pub focus: Option<Focus>,
-    pub scroll: i32,
     pub measured: Size,
 }
 
@@ -1283,17 +1691,9 @@ struct CustomizeLayout {
     back: RectI,
     title: RectI,
     done: RectI,
-    tabs: RectI,
-    tab_rects: [RectI; 2],
-    tab_pill: RectI,
-    tab_segments: [RectI; 2],
     head: RectI,
     rows: [RectI; 4],
     preview_button: RectI,
-    list: RectI,
-    row_h: i32,
-    row_gap: i32,
-    max_scroll: i32,
 }
 
 impl<'a> CustomizeView<'a> {
@@ -1323,11 +1723,12 @@ impl<'a> CustomizeView<'a> {
         );
         let title_x = back.right() + 8;
         let title = rect_i(title_x, header.y, (done.x - 8 - title_x).max(0), header.h);
-        let tabs_y = header.bottom() + 8;
-        let tabs = rect_i(m.content_x + ox, tabs_y, m.content_w, layout::SHELF_TABS_H);
-        let tab_geo = layout::customize_tabs_geometry(tabs);
-        let body_y = tabs.bottom() + 8;
-        let head = rect_i(m.content_x + ox, body_y, m.content_w, m.small_lh);
+        let head = rect_i(
+            m.content_x + ox,
+            header.bottom() + 12,
+            m.content_w,
+            m.small_lh,
+        );
         let row_h = layout::entry_row_h(m.body_lh, m.small_lh);
         let row_gap = 6;
         let mut rows = [RectI::default(); 4];
@@ -1340,6 +1741,447 @@ impl<'a> CustomizeView<'a> {
             );
         }
         let preview_button = rect_i(m.content_x + ox, rows[3].bottom() + 8, m.content_w, 56);
+        let _ = bottom;
+        CustomizeLayout {
+            full,
+            status,
+            back,
+            title,
+            done,
+            head,
+            rows,
+            preview_button,
+        }
+    }
+
+    fn draw_module_rows(&self, layout: &CustomizeLayout) {
+        let body = Font::ui();
+        let body_bold = body.bold();
+        let small = Font::ui_small();
+
+        // Fixed-first Hero row: lock + Always shown, only the settings gear.
+        let row = layout.rows[0];
+        outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+        let marker = rect_i(row.x + 12, row.y + (row.h - 30) / 2, 30, 30);
+        Renderer::fill_shape(rect(marker), Shape::Rounded(9), Ink::Black);
+        lock_glyph(marker, Ink::White);
+        let text_x = marker.right() + 12;
+        let gear = layout::row_action(row);
+        let text_w = (gear.x - 8 - text_x).max(0);
+        let block_h = body.line_height() + small.line_height();
+        let y = row.y + (row.h - block_h).max(0) / 2;
+        draw_text(text_x, y, "Hero", body_bold, text_w, Ink::Black);
+        draw_text(
+            text_x,
+            y + body.line_height(),
+            "Always shown",
+            small,
+            text_w,
+            Ink::Black,
+        );
+        let gear_focused = self.focus == Some(Focus::HeroSettings);
+        if gear_focused {
+            Renderer::fill_shape(rect(gear), Shape::Rounded(14), Ink::Black);
+            draw_glyph(Glyph::Settings, gear, Ink::White);
+        } else {
+            outline_rounded(gear, 14, 2, Ink::Black, Ink::White);
+            draw_glyph(Glyph::Settings, gear, Ink::Black);
+        }
+        xpui::describe!(
+            "button",
+            rect(gear),
+            "Hero settings",
+            "style" => "icon",
+            "focus" => if gear_focused { "yes" } else { "no" }
+        );
+        xpui::describe!(
+            "row",
+            rect(row),
+            "Hero",
+            "policy" => "always shown",
+            "fixed" => "yes"
+        );
+
+        let order = self.module_order;
+        for (pos, &id) in order.iter().enumerate() {
+            let row = layout.rows[pos + 1];
+            let label = match id {
+                ORDER_READING_PULSE => "Reading pulse",
+                ORDER_LIBRARY => "Library",
+                _ => "Shortcuts",
+            };
+            let optional = id != ORDER_SHORTCUTS;
+            let checked = if id == ORDER_READING_PULSE {
+                self.modules & MODULE_STATS != 0
+            } else if id == ORDER_LIBRARY {
+                self.modules & MODULE_LIBRARY != 0
+            } else {
+                false
+            };
+            let focused = optional && self.focus == Some(Focus::ModuleToggle(id));
+            let ink = if focused { Ink::White } else { Ink::Black };
+            if focused {
+                Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
+            } else {
+                outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+            }
+            let (up, down, gear) = layout::module_actions_with_settings(row, pos, 3, !optional);
+            let action_left = [up, down, gear]
+                .into_iter()
+                .flatten()
+                .map(|r| r.x)
+                .min()
+                .unwrap_or(row.right());
+            let marker = rect_i(row.x + 12, row.y + (row.h - 30) / 2, 30, 30);
+            let text_x = marker.right() + 12;
+            let text_w = (action_left - 8 - text_x).max(0);
+            if optional {
+                checkbox_box(marker, checked, focused, false);
+                xpui::describe!(
+                    "checkbox",
+                    rect(marker),
+                    label,
+                    "state" => if checked { "checked" } else { "unchecked" },
+                    "focus" => if focused { "yes" } else { "no" }
+                );
+            } else {
+                Renderer::fill_shape(rect(marker), Shape::Rounded(9), Ink::Black);
+                lock_glyph(marker, Ink::White);
+            }
+            let block_h = body.line_height() + small.line_height();
+            let y = row.y + (row.h - block_h).max(0) / 2;
+            if optional {
+                let hint = match id {
+                    ORDER_READING_PULSE => "Streak, today and week strip",
+                    _ => "Added, Recent and Pinned shelves",
+                };
+                draw_text(text_x, y, label, body_bold, text_w, ink);
+                draw_text(text_x, y + body.line_height(), hint, small, text_w, ink);
+            } else {
+                draw_text(text_x, y, label, body_bold, text_w, Ink::Black);
+                draw_text(
+                    text_x,
+                    y + body.line_height(),
+                    "Always shown",
+                    small,
+                    text_w,
+                    Ink::Black,
+                );
+                xpui::describe!(
+                    "row",
+                    rect(row),
+                    label,
+                    "policy" => "always shown",
+                    "fixed" => "yes"
+                );
+            }
+            if let Some(up) = up {
+                self.draw_module_arrow(up, true, id, label);
+            }
+            if let Some(down) = down {
+                self.draw_module_arrow(down, false, id, label);
+            }
+            if let Some(gear) = gear {
+                let gear_focused = self.focus == Some(Focus::ShortcutsSettings);
+                if gear_focused {
+                    Renderer::fill_shape(rect(gear), Shape::Rounded(14), Ink::Black);
+                    draw_glyph(Glyph::Settings, gear, Ink::White);
+                } else {
+                    outline_rounded(gear, 14, 2, Ink::Black, Ink::White);
+                    draw_glyph(Glyph::Settings, gear, Ink::Black);
+                }
+                xpui::describe!(
+                    "button",
+                    rect(gear),
+                    "Shortcuts settings",
+                    "style" => "icon",
+                    "focus" => if gear_focused { "yes" } else { "no" }
+                );
+            }
+        }
+    }
+
+    fn draw_module_arrow(&self, arrow: RectI, up: bool, id: u8, label: &str) {
+        let _ = label;
+        let focus = if up {
+            Focus::ModuleUp(id)
+        } else {
+            Focus::ModuleDown(id)
+        };
+        let focused = self.focus == Some(focus);
+        if focused {
+            Renderer::fill_shape(rect(arrow), Shape::Rounded(14), Ink::Black);
+            chevron_up(arrow, Ink::White, !up);
+        } else {
+            outline_rounded(arrow, 14, 2, Ink::Black, Ink::White);
+            chevron_up(arrow, Ink::Black, !up);
+        }
+        #[cfg(feature = "inspect")]
+        {
+            let mut desc = String::new();
+            desc.push_str("Move ");
+            desc.push_str(label);
+            desc.push(' ');
+            desc.push_str(if up { "up" } else { "down" });
+            xpui::describe!(
+                "button",
+                rect(arrow),
+                desc.as_str(),
+                "style" => "icon",
+                "focus" => if focused { "yes" } else { "no" }
+            );
+        }
+    }
+
+    fn draw_preview_button(&self, layout: &CustomizeLayout) {
+        let button = layout.preview_button;
+        let focused = self.focus == Some(Focus::Preview);
+        if focused {
+            Renderer::fill_shape(rect(button), Shape::Rounded(16), Ink::Black);
+        } else {
+            outline_rounded(button, 16, 2, Ink::Black, Ink::White);
+        }
+        draw_centered(
+            button,
+            "Preview",
+            Font::ui_small().bold(),
+            if focused { Ink::White } else { Ink::Black },
+        );
+        xpui::describe!(
+            "button",
+            rect(button),
+            "Preview",
+            "style" => "outline",
+            "focus" => if focused { "yes" } else { "no" }
+        );
+    }
+}
+
+impl Node<Msg> for CustomizeView<'_> {
+    fn measure(&mut self, available: Size) {
+        self.measured = Size::new(available.width.max(0), available.height.max(0));
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        let layout = self.layout(origin);
+        let small = Font::ui_small();
+        let body_bold = Font::ui().bold();
+        Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
+        crate::status_bar::draw_status_bar(layout.status, self.status);
+        let back_focused = self.focus == Some(Focus::CustomizeBack);
+        let arrow_edge = 30.min(layout.back.h).max(1);
+        let arrow = rect_i(
+            layout.back.x + (layout.back.w - arrow_edge) / 2,
+            layout.back.y + (layout.back.h - arrow_edge) / 2,
+            arrow_edge,
+            arrow_edge,
+        );
+        if back_focused {
+            Renderer::fill_shape(rect(layout.back), Shape::Rounded(16), Ink::Black);
+            draw_back_arrow(arrow, Ink::White);
+        } else {
+            draw_back_arrow(arrow, Ink::Black);
+        }
+        xpui::describe!(
+            "button",
+            rect(layout.back),
+            "Back",
+            "role" => "back",
+            "focus" => if back_focused { "yes" } else { "no" }
+        );
+        let title = layout.title;
+        let block_h = body_bold.line_height() + small.line_height();
+        let y = title.y + (title.h - block_h).max(0) / 2;
+        draw_text(title.x, y, "Customize", body_bold, title.w, Ink::Black);
+        let sub = if self.save_notice {
+            "Couldn't save layout"
+        } else {
+            "Modules & shortcuts"
+        };
+        draw_text(
+            title.x,
+            y + body_bold.line_height(),
+            sub,
+            small,
+            title.w,
+            Ink::Black,
+        );
+        let done_focused = self.focus == Some(Focus::Done);
+        Renderer::fill_shape(rect(layout.done), Shape::Rounded(16), Ink::Black);
+        if done_focused {
+            outline_rounded(inset_rect(layout.done, 4, 4), 12, 2, Ink::White, Ink::Black);
+        }
+        draw_centered(layout.done, "Done", Font::ui_small().bold(), Ink::White);
+        xpui::describe!(
+            "button",
+            rect(layout.done),
+            "Done",
+            "style" => "prominent",
+            "focus" => if done_focused { "yes" } else { "no" }
+        );
+
+        let shown = crate::entries::optional_modules_shown(self.modules);
+        let mut left_buf = text::Buf::<32>::new();
+        left_buf.optional_count_left(shown, 2);
+        draw_text(
+            layout.head.x,
+            layout.head.y,
+            left_buf.as_str(),
+            small,
+            layout.head.w,
+            Ink::Black,
+        );
+        self.draw_module_rows(&layout);
+        self.draw_preview_button(&layout);
+    }
+
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
+        let layout = self.layout(origin);
+        out.declare(
+            rect(layout.back),
+            InputMask::TAP,
+            Trigger::Message(Msg::BackTap),
+        );
+        out.declare(
+            rect(layout.done),
+            InputMask::TAP,
+            Trigger::Message(Msg::DoneTap),
+        );
+        out.declare(
+            rect(layout::row_action(layout.rows[0])),
+            InputMask::TAP,
+            Trigger::Message(Msg::HeroSettingsTap),
+        );
+        let order = self.module_order;
+        for (pos, &id) in order.iter().enumerate() {
+            let row = layout.rows[pos + 1];
+            let has_settings = id == ORDER_SHORTCUTS;
+            let (up, down, gear) = layout::module_actions_with_settings(row, pos, 3, has_settings);
+            if id != ORDER_SHORTCUTS {
+                let action_left = [up, down, gear]
+                    .into_iter()
+                    .flatten()
+                    .map(|r| r.x)
+                    .min()
+                    .unwrap_or(row.right());
+                let toggle_w = (action_left - 4 - row.x).max(0);
+                if toggle_w > 0 {
+                    out.declare(
+                        rect(rect_i(row.x, row.y, toggle_w, row.h)),
+                        InputMask::TAP,
+                        Trigger::Message(Msg::ModuleToggleTap(id)),
+                    );
+                }
+            }
+            if let Some(up) = up {
+                out.declare(
+                    rect(up),
+                    InputMask::TAP,
+                    Trigger::Message(Msg::ModuleMoveTap {
+                        index: pos,
+                        up: true,
+                    }),
+                );
+            }
+            if let Some(down) = down {
+                out.declare(
+                    rect(down),
+                    InputMask::TAP,
+                    Trigger::Message(Msg::ModuleMoveTap {
+                        index: pos,
+                        up: false,
+                    }),
+                );
+            }
+            if let Some(gear) = gear {
+                out.declare(
+                    rect(gear),
+                    InputMask::TAP,
+                    Trigger::Message(Msg::ShortcutsSettingsTap),
+                );
+            }
+        }
+        out.declare(
+            rect(layout.preview_button),
+            InputMask::TAP,
+            Trigger::Message(Msg::PreviewTap),
+        );
+    }
+}
+
+impl View<Msg> for CustomizeView<'_> {
+    fn body(self) -> impl View<Msg> {
+        self
+    }
+    fn lower(self, _: Seal) -> impl Node<Msg> {
+        self
+    }
+}
+
+// -------------------------------------------------------------------------
+// Shortcuts settings screen (opened from the Shortcuts row gear)
+// -------------------------------------------------------------------------
+
+pub struct ShortcutsSettingsView<'a> {
+    pub metrics: Metrics,
+    pub status: &'a text::Status,
+    pub save_notice: bool,
+    pub entries: &'a [Entry],
+    pub visible_count: usize,
+    pub shortcuts_boxed: bool,
+    pub tab: u8,
+    pub focus: Option<Focus>,
+    pub scroll: i32,
+    pub measured: Size,
+}
+
+struct ShortcutsSettingsLayout {
+    full: RectI,
+    status: RectI,
+    back: RectI,
+    title: RectI,
+    done: RectI,
+    tabs: RectI,
+    head: RectI,
+    list: RectI,
+    row_h: i32,
+    row_gap: i32,
+    max_scroll: i32,
+}
+
+impl<'a> ShortcutsSettingsView<'a> {
+    fn layout(&self, origin: Point) -> ShortcutsSettingsLayout {
+        let width = self.measured.width.max(0);
+        let height = self.measured.height.max(0);
+        let m = Metrics::new(width, height, self.metrics.body_lh, self.metrics.small_lh)
+            .with_inset_top(self.metrics.inset_top);
+        let ox = origin.x;
+        let oy = origin.y;
+        let full = rect_i(ox, oy, width, height);
+        let top = 8;
+        let bottom = 12;
+        let mut status = layout::status_rect(width, m.inset_top);
+        status.x += ox;
+        status.y += oy;
+        let header_y = oy + top + m.small_lh + 4;
+        let header_h = 56.max(m.body_lh + 2 + m.small_lh);
+        let header = rect_i(m.content_x + ox, header_y, m.content_w, header_h);
+        let back = rect_i(header.x, header.y + (header.h - 56) / 2, 56, 56);
+        let done_w = 96.min(header.w / 3).max(72);
+        let done = rect_i(
+            header.right() - done_w,
+            header.y + (header.h - 56) / 2,
+            done_w,
+            56,
+        );
+        let title_x = back.right() + 8;
+        let title = rect_i(title_x, header.y, (done.x - 8 - title_x).max(0), header.h);
+        let tabs = rect_i(m.content_x + ox, header.bottom() + 8, m.content_w, 56);
+        let head = rect_i(m.content_x + ox, tabs.bottom() + 8, m.content_w, m.small_lh);
         let list_y = head.bottom() + 6;
         let list = rect_i(
             m.content_x + ox,
@@ -1347,30 +2189,26 @@ impl<'a> CustomizeView<'a> {
             m.content_w,
             (oy + height - bottom - list_y).max(0),
         );
-        let row_gap_list = 4;
-        let total = layout::entries_content_height(self.entries.len(), row_h, row_gap_list);
+        let row_h = layout::entry_row_h(m.body_lh, m.small_lh);
+        let row_gap = 4;
+        let total = layout::entries_content_height(self.entries.len(), row_h, row_gap);
         let max_scroll = layout::max_scroll(total, list.h);
-        CustomizeLayout {
+        ShortcutsSettingsLayout {
             full,
             status,
             back,
             title,
             done,
             tabs,
-            tab_rects: tab_geo.hits,
-            tab_pill: tab_geo.outer,
-            tab_segments: tab_geo.segments,
             head,
-            rows,
-            preview_button,
             list,
             row_h,
-            row_gap: row_gap_list,
+            row_gap,
             max_scroll,
         }
     }
 
-    fn entry_row_rect(&self, layout: &CustomizeLayout, index: usize) -> RectI {
+    fn entry_row_rect(&self, layout: &ShortcutsSettingsLayout, index: usize) -> RectI {
         let base_y = layout.list.y - self.scroll.min(layout.max_scroll.max(0));
         rect_i(
             layout.list.x,
@@ -1380,9 +2218,18 @@ impl<'a> CustomizeView<'a> {
         )
     }
 
+    fn setting_row_rect(&self, layout: &ShortcutsSettingsLayout, index: usize) -> RectI {
+        rect_i(
+            layout.list.x,
+            layout.list.y + index as i32 * (layout.row_h + 8),
+            layout.list.w,
+            layout.row_h.max(layout::MIN_TOUCH),
+        )
+    }
+
     fn draw_count_line(
         &self,
-        layout: &CustomizeLayout,
+        layout: &ShortcutsSettingsLayout,
         shown: usize,
         total: usize,
         limit: Option<&str>,
@@ -1425,105 +2272,7 @@ impl<'a> CustomizeView<'a> {
         }
     }
 
-    fn draw_module_rows(&self, layout: &CustomizeLayout) {
-        let body = Font::ui();
-        let body_bold = body.bold();
-        let small = Font::ui_small();
-        let small_bold = small.bold();
-        for i in 0..4 {
-            let row = layout.rows[i];
-            if i < 3 {
-                let bit = 1u8 << i;
-                let checked = self.modules & bit != 0;
-                let focused = self.focus == Some(Focus::ModuleToggle(i));
-                let ink = if focused { Ink::White } else { Ink::Black };
-                if focused {
-                    Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
-                } else {
-                    outline_rounded(row, 16, 2, Ink::Black, Ink::White);
-                }
-                let tick_box = rect_i(row.x + 12, row.y + (row.h - 30) / 2, 30, 30);
-                checkbox_box(tick_box, checked, focused, false);
-                let text_x = tick_box.right() + 12;
-                let text_w = (row.right() - 12 - text_x).max(0);
-                let block_h = body.line_height() + small.line_height();
-                let y = row.y + (row.h - block_h).max(0) / 2;
-                draw_text(text_x, y, MODULE_LABELS[i], body_bold, text_w, ink);
-                draw_text(
-                    text_x,
-                    y + body.line_height(),
-                    MODULE_HINTS[i],
-                    small,
-                    text_w,
-                    ink,
-                );
-                xpui::describe!(
-                    "checkbox",
-                    rect(tick_box),
-                    MODULE_LABELS[i],
-                    "state" => if checked { "checked" } else { "unchecked" },
-                    "focus" => if focused { "yes" } else { "no" }
-                );
-            } else {
-                outline_rounded(row, 16, 2, Ink::Black, Ink::White);
-                let marker = rect_i(row.x + 12, row.y + (row.h - 30) / 2, 30, 30);
-                Renderer::fill_shape(rect(marker), Shape::Rounded(9), Ink::Black);
-                lock_glyph(marker, Ink::White);
-                let policy = "Always shown";
-                let policy_w = small_bold.text_width(policy).min(row.w / 2);
-                let text_x = marker.right() + 12;
-                let label_room = (row.right() - 12 - policy_w - 8 - text_x).max(0);
-                draw_text(
-                    text_x,
-                    row.y + (row.h - body_bold.line_height()).max(0) / 2,
-                    "Shortcuts",
-                    body_bold,
-                    label_room,
-                    Ink::Black,
-                );
-                draw_text(
-                    row.right() - 12 - policy_w,
-                    row.y + (row.h - small_bold.line_height()).max(0) / 2,
-                    policy,
-                    small_bold,
-                    policy_w,
-                    Ink::Black,
-                );
-                xpui::describe!(
-                    "row",
-                    rect(row),
-                    "Shortcuts",
-                    "policy" => "always shown",
-                    "fixed" => "yes"
-                );
-            }
-        }
-    }
-
-    fn draw_preview_button(&self, layout: &CustomizeLayout) {
-        let button = layout.preview_button;
-        let focused = self.focus == Some(Focus::Preview);
-        if focused {
-            Renderer::fill_shape(rect(button), Shape::Rounded(16), Ink::Black);
-        } else {
-            outline_rounded(button, 16, 2, Ink::Black, Ink::White);
-        }
-        draw_centered(
-            button,
-            "Preview",
-            Font::ui_small().bold(),
-            if focused { Ink::White } else { Ink::Black },
-        );
-        xpui::describe!(
-            "button",
-            rect(button),
-            "Preview",
-            "style" => "outline",
-            "focus" => if focused { "yes" } else { "no" }
-        );
-    }
-
-    fn draw_entry_rows(&self, layout: &CustomizeLayout) {
+    fn draw_entry_rows(&self, layout: &ShortcutsSettingsLayout) {
         let body_bold = Font::ui().bold();
         let small_bold = Font::ui_small().bold();
         Renderer::clip(rect(layout.list));
@@ -1652,6 +2401,48 @@ impl<'a> CustomizeView<'a> {
         Renderer::clear_clip();
     }
 
+    fn draw_settings_rows(&self, layout: &ShortcutsSettingsLayout) {
+        let body_bold = Font::ui().bold();
+        let small = Font::ui_small();
+        Renderer::clip(rect(layout.list));
+        let row = self.setting_row_rect(layout, 0);
+        if row.bottom() <= layout.list.y || row.y >= layout.list.bottom() {
+            Renderer::clear_clip();
+            return;
+        }
+        let focused = self.focus == Some(Focus::ShortcutsSetting(0));
+        let ink = if focused { Ink::White } else { Ink::Black };
+        if focused {
+            Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
+        } else {
+            outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+        }
+        let marker = rect_i(row.x + 12, row.y + (row.h - 30) / 2, 30, 30);
+        checkbox_box(marker, self.shortcuts_boxed, focused, false);
+        xpui::describe!(
+            "checkbox",
+            rect(marker),
+            "Boxed",
+            "state" => if self.shortcuts_boxed { "checked" } else { "unchecked" },
+            "focus" => if focused { "yes" } else { "no" }
+        );
+        let text_x = marker.right() + 12;
+        let text_w = (row.right() - 16 - text_x).max(0);
+        let hint = "One outline, internal dividers";
+        let block_h = body_bold.line_height() + small.line_height();
+        let ty = row.y + (row.h - block_h).max(0) / 2;
+        draw_text(text_x, ty, "Boxed", body_bold, text_w, ink);
+        draw_text(
+            text_x,
+            ty + body_bold.line_height(),
+            hint,
+            small,
+            text_w,
+            ink,
+        );
+        Renderer::clear_clip();
+    }
+
     fn draw_rename(&self, action: RectI, index: usize) {
         let focused = self.focus == Some(Focus::EntryRename(index));
         if focused {
@@ -1712,7 +2503,7 @@ impl<'a> CustomizeView<'a> {
     }
 }
 
-impl Node<Msg> for CustomizeView<'_> {
+impl Node<Msg> for ShortcutsSettingsView<'_> {
     fn measure(&mut self, available: Size) {
         self.measured = Size::new(available.width.max(0), available.height.max(0));
     }
@@ -1723,14 +2514,11 @@ impl Node<Msg> for CustomizeView<'_> {
 
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
-        #[cfg(not(feature = "inspect"))]
-        let _ = layout.tabs;
         let small = Font::ui_small();
         let body_bold = Font::ui().bold();
-        // Opaque white full-screen sheet, no scrim.
         Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
         crate::status_bar::draw_status_bar(layout.status, self.status);
-        let back_focused = self.focus == Some(Focus::CustomizeBack);
+        let back_focused = self.focus == Some(Focus::ShortcutsSettingsBack);
         let arrow_edge = 30.min(layout.back.h).max(1);
         let arrow = rect_i(
             layout.back.x + (layout.back.w - arrow_edge) / 2,
@@ -1752,24 +2540,23 @@ impl Node<Msg> for CustomizeView<'_> {
             "focus" => if back_focused { "yes" } else { "no" }
         );
         let title = layout.title;
-        let text_w = title.w;
         let block_h = body_bold.line_height() + small.line_height();
         let y = title.y + (title.h - block_h).max(0) / 2;
-        draw_text(title.x, y, "Customize", body_bold, text_w, Ink::Black);
+        draw_text(title.x, y, "Shortcuts", body_bold, title.w, Ink::Black);
         let sub = if self.save_notice {
             "Couldn't save layout"
         } else {
-            "Modules & shortcuts"
+            "Module settings"
         };
         draw_text(
             title.x,
             y + body_bold.line_height(),
             sub,
             small,
-            text_w,
+            title.w,
             Ink::Black,
         );
-        let done_focused = self.focus == Some(Focus::Done);
+        let done_focused = self.focus == Some(Focus::ShortcutsSettingsDone);
         Renderer::fill_shape(rect(layout.done), Shape::Rounded(16), Ink::Black);
         if done_focused {
             outline_rounded(inset_rect(layout.done, 4, 4), 12, 2, Ink::White, Ink::Black);
@@ -1782,40 +2569,29 @@ impl Node<Msg> for CustomizeView<'_> {
             "style" => "prominent",
             "focus" => if done_focused { "yes" } else { "no" }
         );
-
+        let tabs = tabs_geometry::<2>(layout.tabs);
         let tab_font = Font::ui_small().bold();
-        let labels = ["Modules", "Shortcuts"];
-        let focused = match self.focus {
-            Some(Focus::CustomizeTab(i)) => Some(usize::from(i)),
+        let tab_labels: [&str; 2] = core::array::from_fn(|i| {
+            let seg = tabs.segments[i];
+            fitted_label(SHORTCUTS_SETTINGS_TABS[i], tab_font, (seg.w - 8).max(0)).0
+        });
+        let focused_tab = match self.focus {
+            Some(Focus::ShortcutsTab(i)) => Some(usize::from(i)),
             _ => None,
         };
-        let geo = dessen_ui::tabs::TabsGeometry {
-            outer: layout.tab_pill,
-            segments: layout.tab_segments,
-            hits: layout.tab_rects,
-        };
-        draw_tabs(&geo, &labels, tab_font, usize::from(self.tab), focused);
+        let active_tab = usize::from(self.tab % 2);
+        draw_tabs(&tabs, &tab_labels, tab_font, active_tab, focused_tab);
         xpui::describe!(
             "tabs",
             rect(layout.tabs),
-            if self.tab == 0 { "Modules" } else { "Shortcuts" },
+            SHORTCUTS_SETTINGS_TABS[active_tab],
             "focus" => match self.focus {
-                Some(Focus::CustomizeTab(0)) => "modules",
-                Some(Focus::CustomizeTab(1)) => "entries",
+                Some(Focus::ShortcutsTab(0)) => "shortcuts",
+                Some(Focus::ShortcutsTab(_)) => "settings",
                 _ => "none",
             }
         );
-
         if self.tab == 0 {
-            self.draw_count_line(
-                &layout,
-                crate::entries::optional_modules_shown(self.modules),
-                3,
-                None,
-            );
-            self.draw_module_rows(&layout);
-            self.draw_preview_button(&layout);
-        } else {
             let total_optional = self.entries.iter().filter(|e| !e.fixed).count();
             let shown = self
                 .entries
@@ -1829,6 +2605,8 @@ impl Node<Msg> for CustomizeView<'_> {
             };
             self.draw_count_line(&layout, shown, total_optional, Some(limit));
             self.draw_entry_rows(&layout);
+        } else {
+            self.draw_settings_rows(&layout);
         }
     }
 
@@ -1837,108 +2615,366 @@ impl Node<Msg> for CustomizeView<'_> {
         out.declare(
             rect(layout.back),
             InputMask::TAP,
-            Trigger::Message(Msg::BackTap),
+            Trigger::Message(Msg::ShortcutsSettingsBackTap),
         );
         out.declare(
             rect(layout.done),
             InputMask::TAP,
-            Trigger::Message(Msg::DoneTap),
+            Trigger::Message(Msg::ShortcutsSettingsDoneTap),
         );
-        for (i, tab_rect) in layout.tab_rects.iter().enumerate() {
+        let tabs = tabs_geometry::<2>(layout.tabs);
+        for (i, hit) in tabs.hits.iter().enumerate() {
             out.declare(
-                rect(*tab_rect),
+                rect(*hit),
                 InputMask::TAP,
-                Trigger::Message(Msg::CustomizeTabTap(i as u8)),
+                Trigger::Message(Msg::ShortcutsTabTap(i as u8)),
             );
         }
-        if self.tab == 0 {
-            for (i, row) in layout.rows.iter().enumerate().take(3) {
+        let clip = layout.list;
+        if self.tab != 0 {
+            if self.tab == 1 {
+                let row = self.setting_row_rect(&layout, 0);
                 out.declare(
-                    rect(*row),
+                    rect(row),
                     InputMask::TAP,
-                    Trigger::Message(Msg::ModuleToggleTap(i)),
+                    Trigger::Message(Msg::ShortcutsSettingTap(0)),
                 );
             }
-            out.declare(
-                rect(layout.preview_button),
-                InputMask::TAP,
-                Trigger::Message(Msg::PreviewTap),
-            );
-        } else {
-            let clip = layout.list;
-            let _ = origin;
-            for (index, entry) in self.entries.iter().enumerate() {
-                let row = self.entry_row_rect(&layout, index);
-                if row.bottom() <= clip.y || row.y >= clip.bottom() {
-                    continue;
-                }
-                let actions = layout::entry_actions(row, index, self.entries.len());
-                let full = self.visible_count >= crate::entries::MAX_SHORTCUTS;
-                if !entry.fixed && (entry.visible || !full) {
-                    let toggle = RectI::new(
-                        row.x,
-                        row.y.max(clip.y),
-                        (actions.rename.x - 4 - row.x).max(0),
-                        (row.bottom().min(clip.bottom()) - row.y.max(clip.y)).max(0),
-                    );
-                    if toggle.w > 0 && toggle.h >= 20 {
-                        out.declare(
-                            rect(toggle),
-                            InputMask::TAP,
-                            Trigger::Message(Msg::EntryToggleTap(index)),
-                        );
-                    }
-                }
-                if let Some(up) = actions.up {
-                    let up = RectI::new(
-                        up.x,
-                        up.y.max(clip.y),
-                        up.w,
-                        (up.bottom().min(clip.bottom()) - up.y.max(clip.y)).max(0),
-                    );
-                    if up.w > 0 && up.h >= 20 {
-                        out.declare(
-                            rect(up),
-                            InputMask::TAP,
-                            Trigger::Message(Msg::EntryMoveTap { index, up: true }),
-                        );
-                    }
-                }
-                if let Some(down) = actions.down {
-                    let down = RectI::new(
-                        down.x,
-                        down.y.max(clip.y),
-                        down.w,
-                        (down.bottom().min(clip.bottom()) - down.y.max(clip.y)).max(0),
-                    );
-                    if down.w > 0 && down.h >= 20 {
-                        out.declare(
-                            rect(down),
-                            InputMask::TAP,
-                            Trigger::Message(Msg::EntryMoveTap { index, up: false }),
-                        );
-                    }
-                }
-                let rename = RectI::new(
-                    actions.rename.x,
-                    actions.rename.y.max(clip.y),
-                    actions.rename.w,
-                    (actions.rename.bottom().min(clip.bottom()) - actions.rename.y.max(clip.y))
-                        .max(0),
+            return;
+        }
+        for (index, entry) in self.entries.iter().enumerate() {
+            let row = self.entry_row_rect(&layout, index);
+            if row.bottom() <= clip.y || row.y >= clip.bottom() {
+                continue;
+            }
+            let actions = layout::entry_actions(row, index, self.entries.len());
+            let full = self.visible_count >= crate::entries::MAX_SHORTCUTS;
+            if !entry.fixed && (entry.visible || !full) {
+                let toggle = RectI::new(
+                    row.x,
+                    row.y.max(clip.y),
+                    (actions.rename.x - 4 - row.x).max(0),
+                    (row.bottom().min(clip.bottom()) - row.y.max(clip.y)).max(0),
                 );
-                if rename.w > 0 && rename.h >= 20 {
+                if toggle.w > 0 && toggle.h >= 20 {
                     out.declare(
-                        rect(rename),
+                        rect(toggle),
                         InputMask::TAP,
-                        Trigger::Message(Msg::EntryRenameTap(index)),
+                        Trigger::Message(Msg::EntryToggleTap(index)),
                     );
                 }
+            }
+            if let Some(up) = actions.up {
+                let up = RectI::new(
+                    up.x,
+                    up.y.max(clip.y),
+                    up.w,
+                    (up.bottom().min(clip.bottom()) - up.y.max(clip.y)).max(0),
+                );
+                if up.w > 0 && up.h >= 20 {
+                    out.declare(
+                        rect(up),
+                        InputMask::TAP,
+                        Trigger::Message(Msg::EntryMoveTap { index, up: true }),
+                    );
+                }
+            }
+            if let Some(down) = actions.down {
+                let down = RectI::new(
+                    down.x,
+                    down.y.max(clip.y),
+                    down.w,
+                    (down.bottom().min(clip.bottom()) - down.y.max(clip.y)).max(0),
+                );
+                if down.w > 0 && down.h >= 20 {
+                    out.declare(
+                        rect(down),
+                        InputMask::TAP,
+                        Trigger::Message(Msg::EntryMoveTap { index, up: false }),
+                    );
+                }
+            }
+            let rename = RectI::new(
+                actions.rename.x,
+                actions.rename.y.max(clip.y),
+                actions.rename.w,
+                (actions.rename.bottom().min(clip.bottom()) - actions.rename.y.max(clip.y)).max(0),
+            );
+            if rename.w > 0 && rename.h >= 20 {
+                out.declare(
+                    rect(rename),
+                    InputMask::TAP,
+                    Trigger::Message(Msg::EntryRenameTap(index)),
+                );
             }
         }
     }
 }
 
-impl View<Msg> for CustomizeView<'_> {
+impl View<Msg> for ShortcutsSettingsView<'_> {
+    fn body(self) -> impl View<Msg> {
+        self
+    }
+    fn lower(self, _: Seal) -> impl Node<Msg> {
+        self
+    }
+}
+
+// -------------------------------------------------------------------------
+// Hero settings screen (opened from the Hero row gear in Customize Modules)
+// -------------------------------------------------------------------------
+
+struct HeroSettingsLayout {
+    full: RectI,
+    status: RectI,
+    back: RectI,
+    title: RectI,
+    done: RectI,
+    rows: [RectI; 6],
+}
+
+pub struct HeroSettingsView<'a> {
+    pub metrics: Metrics,
+    pub status: &'a text::Status,
+    pub save_notice: bool,
+    pub hero: HeroSettings,
+    pub focus: Option<Focus>,
+    pub measured: Size,
+}
+
+impl<'a> HeroSettingsView<'a> {
+    fn layout(&self, origin: Point) -> HeroSettingsLayout {
+        let width = self.measured.width.max(0);
+        let height = self.measured.height.max(0);
+        let m = Metrics::new(width, height, self.metrics.body_lh, self.metrics.small_lh)
+            .with_inset_top(self.metrics.inset_top);
+        let ox = origin.x;
+        let oy = origin.y;
+        let full = rect_i(ox, oy, width, height);
+        let top = 8;
+        let mut status = layout::status_rect(width, m.inset_top);
+        status.x += ox;
+        status.y += oy;
+        let header_y = oy + top + m.small_lh + 4;
+        let header_h = 56.max(m.body_lh + 2 + m.small_lh);
+        let header = rect_i(m.content_x + ox, header_y, m.content_w, header_h);
+        let back = rect_i(header.x, header.y + (header.h - 56) / 2, 56, 56);
+        let done_w = 96.min(header.w / 3).max(72);
+        let done = rect_i(
+            header.right() - done_w,
+            header.y + (header.h - 56) / 2,
+            done_w,
+            56,
+        );
+        let title_x = back.right() + 8;
+        let title = rect_i(title_x, header.y, (done.x - 8 - title_x).max(0), header.h);
+        let row_h = layout::entry_row_h(m.body_lh, m.small_lh).max(60);
+        let gap = 8;
+        let mut rows = [RectI::default(); 6];
+        for (i, row) in rows.iter_mut().enumerate() {
+            *row = rect_i(
+                m.content_x + ox,
+                header.bottom() + 16 + i as i32 * (row_h + gap),
+                m.content_w,
+                row_h,
+            );
+        }
+        HeroSettingsLayout {
+            full,
+            status,
+            back,
+            title,
+            done,
+            rows,
+        }
+    }
+}
+
+impl Node<Msg> for HeroSettingsView<'_> {
+    fn measure(&mut self, available: Size) {
+        self.measured = Size::new(available.width.max(0), available.height.max(0));
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        let layout = self.layout(origin);
+        let small = Font::ui_small();
+        let body_bold = Font::ui().bold();
+        Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
+        crate::status_bar::draw_status_bar(layout.status, self.status);
+        let back_focused = self.focus == Some(Focus::HeroSettingsBack);
+        let arrow_edge = 30.min(layout.back.h).max(1);
+        let arrow = rect_i(
+            layout.back.x + (layout.back.w - arrow_edge) / 2,
+            layout.back.y + (layout.back.h - arrow_edge) / 2,
+            arrow_edge,
+            arrow_edge,
+        );
+        if back_focused {
+            Renderer::fill_shape(rect(layout.back), Shape::Rounded(16), Ink::Black);
+            draw_back_arrow(arrow, Ink::White);
+        } else {
+            draw_back_arrow(arrow, Ink::Black);
+        }
+        xpui::describe!(
+            "button",
+            rect(layout.back),
+            "Back",
+            "role" => "back",
+            "focus" => if back_focused { "yes" } else { "no" }
+        );
+        let title = layout.title;
+        let block_h = body_bold.line_height() + small.line_height();
+        let y = title.y + (title.h - block_h).max(0) / 2;
+        draw_text(title.x, y, "Hero", body_bold, title.w, Ink::Black);
+        let sub = if self.save_notice {
+            "Couldn't save layout"
+        } else {
+            "Module settings"
+        };
+        draw_text(
+            title.x,
+            y + body_bold.line_height(),
+            sub,
+            small,
+            title.w,
+            Ink::Black,
+        );
+        let done_focused = self.focus == Some(Focus::HeroSettingsDone);
+        Renderer::fill_shape(rect(layout.done), Shape::Rounded(16), Ink::Black);
+        if done_focused {
+            outline_rounded(inset_rect(layout.done, 4, 4), 12, 2, Ink::White, Ink::Black);
+        }
+        draw_centered(layout.done, "Done", Font::ui_small().bold(), Ink::White);
+        xpui::describe!(
+            "button",
+            rect(layout.done),
+            "Done",
+            "style" => "prominent",
+            "focus" => if done_focused { "yes" } else { "no" }
+        );
+
+        let values = [
+            self.hero.greeting,
+            self.hero.date,
+            self.hero.series,
+            self.hero.author,
+            self.hero.progress,
+            self.hero.boxed,
+        ];
+        for i in 0..6 {
+            let row = layout.rows[i];
+            let focused = self.focus == Some(Focus::HeroSetting(i));
+            let ink = if focused { Ink::White } else { Ink::Black };
+            if focused {
+                Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
+            } else {
+                outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+            }
+            let text_x = row.x + 16;
+            let pill = rect_i(row.right() - 16 - 52, row.y + (row.h - 26) / 2, 52, 26);
+            let text_w = (pill.x - 12 - text_x).max(0);
+            let hint = HERO_SETTING_HINTS[i];
+            let block_h = body_bold.line_height()
+                + if hint.is_empty() {
+                    0
+                } else {
+                    small.line_height()
+                };
+            let ty = row.y + (row.h - block_h).max(0) / 2;
+            draw_text(text_x, ty, HERO_SETTING_LABELS[i], body_bold, text_w, ink);
+            if !hint.is_empty() {
+                draw_text(
+                    text_x,
+                    ty + body_bold.line_height(),
+                    hint,
+                    small,
+                    text_w,
+                    ink,
+                );
+            }
+            // Ink-only toggle pill: outlined white/black off, solid on.
+            let on = values[i];
+            let knob_r = 9;
+            let cy = pill.y + pill.h / 2;
+            if focused {
+                // Black focused row: invert the pill colors for contrast.
+                if on {
+                    Renderer::fill_shape(rect(pill), Shape::Rounded(13), Ink::White);
+                    Renderer::fill_shape(
+                        Rect::new(
+                            pill.right() - 13 - knob_r,
+                            cy - knob_r,
+                            knob_r * 2,
+                            knob_r * 2,
+                        ),
+                        Shape::Circle,
+                        Ink::Black,
+                    );
+                } else {
+                    outline_rounded(pill, 13, 2, Ink::White, Ink::Black);
+                    Renderer::fill_shape(
+                        Rect::new(pill.x + 13 - knob_r, cy - knob_r, knob_r * 2, knob_r * 2),
+                        Shape::Circle,
+                        Ink::White,
+                    );
+                }
+            } else if on {
+                Renderer::fill_shape(rect(pill), Shape::Rounded(13), Ink::Black);
+                Renderer::fill_shape(
+                    Rect::new(
+                        pill.right() - 13 - knob_r,
+                        cy - knob_r,
+                        knob_r * 2,
+                        knob_r * 2,
+                    ),
+                    Shape::Circle,
+                    Ink::White,
+                );
+            } else {
+                outline_rounded(pill, 13, 2, Ink::Black, Ink::White);
+                Renderer::fill_shape(
+                    Rect::new(pill.x + 13 - knob_r, cy - knob_r, knob_r * 2, knob_r * 2),
+                    Shape::Circle,
+                    Ink::Black,
+                );
+            }
+            xpui::describe!(
+                "checkbox",
+                rect(pill),
+                HERO_SETTING_LABELS[i],
+                "state" => if on { "checked" } else { "unchecked" },
+                "focus" => if focused { "yes" } else { "no" }
+            );
+        }
+    }
+
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
+        let layout = self.layout(origin);
+        out.declare(
+            rect(layout.back),
+            InputMask::TAP,
+            Trigger::Message(Msg::HeroSettingsBackTap),
+        );
+        out.declare(
+            rect(layout.done),
+            InputMask::TAP,
+            Trigger::Message(Msg::HeroSettingsDoneTap),
+        );
+        for (i, row) in layout.rows.iter().enumerate() {
+            out.declare(
+                rect(*row),
+                InputMask::TAP,
+                Trigger::Message(Msg::HeroSettingTap(i)),
+            );
+        }
+    }
+}
+
+impl View<Msg> for HeroSettingsView<'_> {
     fn body(self) -> impl View<Msg> {
         self
     }
@@ -1968,7 +3004,11 @@ struct PreviewLayout {
 pub struct PreviewView<'a> {
     pub metrics: Metrics,
     pub modules: u8,
+    pub module_order: [u8; 3],
+    pub hero_settings: HeroSettings,
     pub status: &'a text::Status,
+    pub greeting: &'a str,
+    pub date: &'a str,
     pub current: Option<&'a CurrentBook>,
     pub cover: Option<&'a Cover>,
     pub cover_tried: bool,
@@ -1977,6 +3017,7 @@ pub struct PreviewView<'a> {
     pub shelf_tab: u8,
     pub entries: &'a [Entry],
     pub visible: &'a [usize],
+    pub shortcuts_boxed: bool,
     pub measured: Size,
 }
 
@@ -2031,15 +3072,74 @@ impl<'a> PreviewView<'a> {
             (content_bottom - content_top).max(0),
         );
         let gap = 8;
-        let book_h = (content.h * 23 / 100).clamp(96, 152);
+        let m = Metrics::new(
+            screen_w,
+            screen_h,
+            self.metrics.body_lh,
+            self.metrics.small_lh,
+        )
+        .with_inset_top(self.metrics.inset_top);
+        let corner = !crate::entries::customize_shortcut_visible(self.entries);
+        let spec = hero_layout_spec(
+            m,
+            self.current,
+            self.hero_settings,
+            self.greeting,
+            self.date,
+            corner,
+        );
+        let hero_pad = layout::hero_effective_pad(layout::HERO_PAD_BASE, spec.boxed);
+        let book_h = layout::hero_height(&spec, &m, hero_pad);
         let stats_h = layout::pulse_strip_height(self.metrics.body_lh, self.metrics.small_lh);
-        let lib_h = (content.h * 17 / 100).clamp(76, 112);
-        let used = book_h + stats_h + lib_h + 3 * gap;
-        let shortcuts_h = (content.h - used).max(80);
+        let lib_h = 100;
+        let show_stats = self.modules & MODULE_STATS != 0;
+        let show_library = self.modules & MODULE_LIBRARY != 0;
+        let shown_modules = 1 + usize::from(show_stats) + usize::from(show_library);
+        let shortcuts_h = (content.h
+            - book_h
+            - if show_stats { stats_h } else { 0 }
+            - if show_library { lib_h } else { 0 }
+            - shown_modules as i32 * gap)
+            .max(80);
         let book = rect_i(content.x, content.y, content.w, book_h);
-        let stats = rect_i(content.x, book.bottom() + gap, content.w, stats_h);
-        let library = rect_i(content.x, stats.bottom() + gap, content.w, lib_h);
-        let shortcuts = rect_i(content.x, library.bottom() + gap, content.w, shortcuts_h);
+        let mut stats = RectI::default();
+        let mut library = RectI::default();
+        let mut shortcuts = RectI::default();
+        let mut y = book.bottom();
+        let order = {
+            let candidate = self.module_order;
+            let valid = candidate[0] < 3
+                && candidate[1] < 3
+                && candidate[2] < 3
+                && candidate[0] != candidate[1]
+                && candidate[0] != candidate[2]
+                && candidate[1] != candidate[2];
+            if valid {
+                candidate
+            } else {
+                layout::MODULE_ORDER_DEFAULT
+            }
+        };
+        for module in order {
+            match module {
+                ORDER_READING_PULSE if show_stats => {
+                    y += gap;
+                    stats = rect_i(content.x, y, content.w, stats_h);
+                    y += stats_h;
+                }
+                ORDER_LIBRARY if show_library => {
+                    y += gap;
+                    library = rect_i(content.x, y, content.w, lib_h);
+                    y += lib_h;
+                }
+                ORDER_SHORTCUTS => {
+                    y += gap;
+                    shortcuts = rect_i(content.x, y, content.w, shortcuts_h);
+                    y += shortcuts_h;
+                }
+                _ => {}
+            }
+        }
         let full = rect_i(origin.x, origin.y, screen_w, screen_h);
         PreviewLayout {
             full,
@@ -2084,114 +3184,42 @@ impl<'a> PreviewView<'a> {
     }
 
     fn draw_book(&self, layout: &PreviewLayout) {
-        let slot = layout.book;
-        if self.modules & MODULE_BOOK == 0 {
-            Renderer::fill_shape(rect(slot), Shape::Rounded(16), Ink::White);
-            dashed_rounded(slot, 16, Ink::Black);
-            draw_centered(
-                slot,
-                "Current book hidden",
-                Font::ui_small().bold(),
-                Ink::Black,
-            );
-            return;
-        }
-        let Some(book) = self.current else {
-            outline_rounded(slot, 16, 2, Ink::Black, Ink::White);
-            let small = Font::ui_small();
-            let small_bold = small.bold();
-            let block_h = small_bold.line_height() + 2 + small.line_height();
-            let y = slot.y + (slot.h - block_h).max(0) / 2;
-            draw_centered(
-                rect_i(slot.x, y, slot.w, small_bold.line_height()),
-                "No current book yet",
-                small_bold,
-                Ink::Black,
-            );
-            draw_centered(
-                rect_i(
-                    slot.x,
-                    y + small_bold.line_height() + 2,
-                    slot.w,
-                    small.line_height(),
-                ),
-                "Open a book to see it here",
-                small,
-                Ink::Black,
-            );
-            return;
-        };
-        Renderer::fill_shape(rect(slot), Shape::Rounded(16), Ink::Black);
-        let inner_cover = rect_i(
-            slot.x + 12,
-            slot.y + (slot.h - 132).max(0) / 2,
-            HERO_COVER_W,
-            132,
+        let m = Metrics::new(
+            self.measured.width.max(0),
+            self.measured.height.max(0),
+            self.metrics.body_lh,
+            self.metrics.small_lh,
+        )
+        .with_inset_top(self.metrics.inset_top);
+        let corner = !crate::entries::customize_shortcut_visible(self.entries);
+        let spec = hero_layout_spec(
+            m,
+            self.current,
+            self.hero_settings,
+            self.greeting,
+            self.date,
+            corner,
         );
-        draw_cover_slot(inner_cover, self.cover, self.cover_tried, true);
-        let small = Font::ui_small();
-        let small_bold = small.bold();
-        let body_bold = Font::ui().bold();
-        let text_x = inner_cover.x + HERO_COVER_W + COVER_FRAME + 12;
-        let text_w = (slot.right() - 12 - text_x).max(0);
-        let top_y = slot.y + 10;
-        draw_text(text_x, top_y, "Now reading", small_bold, text_w, Ink::White);
-        let mut pct_buf = text::Buf::<24>::new();
-        pct_buf.progress(book.percent);
-        let pct = pct_buf.as_str();
-        let mark = progress_mark(book.percent);
-        let pct_w = if mark == ProgressMark::Read {
-            CHECKMARK_W.min(text_w / 2)
-        } else {
-            body_bold.text_width(pct).min(text_w / 2)
+        let hero_pad = layout::hero_effective_pad(layout::HERO_PAD_BASE, spec.boxed);
+        let geo = layout::hero_geometry(&m, layout.book, hero_pad, &spec);
+        let draw = HeroDraw {
+            book: self.current,
+            cover: self.cover,
+            cover_tried: self.cover_tried,
+            greeting: self.greeting,
+            date: self.date,
+            settings: self.hero_settings,
+            hero_focused: false,
+            corner_focused: false,
+            notice: None,
+            notice_bold: false,
         };
-        let pct_area = rect_i(
-            slot.right() - 12 - pct_w,
-            top_y,
-            pct_w,
-            body_bold.line_height(),
-        );
-        if book.percent < 0 {
-            draw_dash(pct_area, Ink::White);
-        } else if mark == ProgressMark::Read {
-            draw_checkmark(
-                rect_i(
-                    pct_area.x,
-                    top_y + (body_bold.line_height() - CHECKMARK_H).max(0) / 2,
-                    pct_w,
-                    CHECKMARK_H,
-                ),
-                Ink::White,
-            );
-        } else {
-            draw_text(pct_area.x, top_y, pct, body_bold, pct_w, Ink::White);
-        }
-        let title_y = top_y + small.line_height() + 2;
-        let title_w = (text_w - pct_w - 8).max(0);
-        draw_text(text_x, title_y, &book.title, body_bold, title_w, Ink::White);
-        let meta_y = title_y + body_bold.line_height() + 2;
-        if !book.author.is_empty() || !book.series.is_empty() {
-            draw_meta_line(
-                text_x,
-                meta_y,
-                text_w,
-                &book.author,
-                &book.series,
-                small,
-                Ink::White,
-            );
-        }
-        let bar = rect_i(text_x, slot.bottom() - 16, text_w, 8);
-        progress_bar(bar, book.percent, Ink::White);
+        draw_hero(&geo, &draw);
     }
 
     fn draw_stats(&self, layout: &PreviewLayout) {
         let slot = layout.stats;
-        let small_bold = Font::ui_small().bold();
-        if self.modules & MODULE_STATS == 0 {
-            Renderer::fill_shape(rect(slot), Shape::Rounded(16), Ink::White);
-            dashed_rounded(slot, 16, Ink::Black);
-            draw_centered(slot, "Reading stats hidden", small_bold, Ink::Black);
+        if slot.empty() {
             return;
         }
         draw_reading_pulse_strip(slot, self.stats, false);
@@ -2199,14 +3227,11 @@ impl<'a> PreviewView<'a> {
 
     fn draw_library(&self, layout: &PreviewLayout) {
         let slot = layout.library;
-        let small = Font::ui_small();
-        let small_bold = small.bold();
-        if self.modules & MODULE_LIBRARY == 0 {
-            Renderer::fill_shape(rect(slot), Shape::Rounded(16), Ink::White);
-            dashed_rounded(slot, 16, Ink::Black);
-            draw_centered(slot, "Built-in library hidden", small_bold, Ink::Black);
+        if slot.empty() {
             return;
         }
+        let small = Font::ui_small();
+        let small_bold = small.bold();
         outline_rounded(slot, 16, 2, Ink::Black, Ink::White);
         let title_w = (slot.w - 20).max(0);
         draw_text(
@@ -2251,18 +3276,51 @@ impl<'a> PreviewView<'a> {
 
     fn draw_shortcuts(&self, layout: &PreviewLayout) {
         let slot = layout.shortcuts;
+        if slot.empty() {
+            return;
+        }
+        xpui::describe!(
+            "list",
+            rect(slot),
+            "Shortcuts",
+            "boxed" => if self.shortcuts_boxed { "yes" } else { "no" }
+        );
         let small = Font::ui_small();
         let small_bold = small.bold();
         let grid_y = slot.y;
         let tile_h = 64.max(32 + 2 + self.metrics.small_lh + 10);
+        let box_row_h = layout::shortcut_box_row_h(self.metrics.small_lh);
         let visible_n = self.visible.len().min(crate::entries::MAX_SHORTCUTS);
-        let deck = rect_i(slot.x, grid_y, slot.w, tile_h);
-        let (tiles, count) = layout::shortcut_tiles(deck, tile_h, visible_n);
-        let mut grid_bottom = grid_y;
-        if count > 0 {
-            let rows = layout::shortcut_row_count(count);
-            grid_bottom = grid_y + (rows - 1).max(0) * (tile_h + layout::SHORTCUT_ROW_GAP) + tile_h;
-        }
+        let boxed = self.shortcuts_boxed;
+        let (tiles, count, box_geom, grid_bottom, pad_y) = if boxed {
+            let geom = layout::shortcut_box_geometry(
+                rect_i(slot.x, grid_y, slot.w, box_row_h),
+                box_row_h,
+                visible_n,
+            );
+            let bottom = if geom.tile_count > 0 {
+                geom.box_rect.bottom()
+            } else {
+                grid_y
+            };
+            (
+                geom.tiles,
+                geom.tile_count,
+                Some(geom),
+                bottom,
+                layout::SHORTCUT_BOX_PAD_Y,
+            )
+        } else {
+            let deck = rect_i(slot.x, grid_y, slot.w, tile_h);
+            let (tiles, count) = layout::shortcut_tiles(deck, tile_h, visible_n);
+            let bottom = if count > 0 {
+                let rows = layout::shortcut_row_count(count);
+                grid_y + (rows - 1).max(0) * (tile_h + layout::SHORTCUT_ROW_GAP) + tile_h
+            } else {
+                grid_y
+            };
+            (tiles, count, None, bottom, 5)
+        };
         for (vis_index, tile) in tiles.iter().enumerate().take(count) {
             let Some(&entry_index) = self.visible.get(vis_index) else {
                 continue;
@@ -2271,8 +3329,10 @@ impl<'a> PreviewView<'a> {
                 continue;
             };
             let tile = *tile;
-            outline_rounded(tile, 16, 2, Ink::Black, Ink::White);
-            let icon_box = rect_i(tile.x + (tile.w - 32) / 2, tile.y + 5, 32, 32);
+            if !boxed {
+                outline_rounded(tile, 16, 2, Ink::Black, Ink::White);
+            }
+            let icon_box = rect_i(tile.x + (tile.w - 32) / 2, tile.y + pad_y, 32, 32);
             if let Some(image) = entry.icon.image.as_ref() {
                 let x = icon_box.x + (icon_box.w - image.width) / 2;
                 let y = icon_box.y + (icon_box.h - image.height) / 2;
@@ -2286,10 +3346,24 @@ impl<'a> PreviewView<'a> {
             } else {
                 draw_glyph(entry.glyph, icon_box, Ink::Black);
             }
-            let label_y = tile.y + 5 + 32 + 2;
+            let label_y = tile.y + pad_y + 32 + 2;
             let room = (tile.w - 6).max(0);
             let (label, font) = fitted_label(&entry.label, small_bold, room);
             draw_centered_x(tile.x, tile.w, label_y, label, font, room, Ink::Black);
+        }
+        if let Some(geom) = box_geom {
+            for divider in geom.col_dividers.iter().take(geom.col_divider_count) {
+                Renderer::fill_shape(rect(*divider), Shape::Rect, Ink::Black);
+            }
+            if let Some(rule) = geom.row_divider {
+                Renderer::fill_shape(rect(rule), Shape::Rect, Ink::Black);
+            }
+            Renderer::stroke_shape(
+                rect(geom.box_rect),
+                Shape::Rounded(layout::SHORTCUT_BOX_RADIUS),
+                layout::SHORTCUT_BOX_BORDER,
+                Ink::Black,
+            );
         }
         let hidden_total = self.entries.iter().filter(|entry| !entry.visible).count();
         let y = grid_bottom + 6;
@@ -2392,6 +3466,7 @@ pub struct SkeletonView<'a> {
     pub status: &'a text::Status,
     pub greeting: &'a str,
     pub date: &'a str,
+    pub shortcuts_boxed: bool,
     pub measured: Size,
 }
 
@@ -2401,12 +3476,14 @@ impl<'a> SkeletonView<'a> {
         status: &'a text::Status,
         greeting: &'a str,
         date: &'a str,
+        shortcuts_boxed: bool,
     ) -> SkeletonView<'a> {
         SkeletonView {
             metrics,
             status,
             greeting,
             date,
+            shortcuts_boxed,
             measured: Size::ZERO,
         }
     }
@@ -2419,10 +3496,23 @@ impl<'a> SkeletonView<'a> {
             self.metrics.small_lh,
         )
         .with_inset_top(self.metrics.inset_top);
+        let hero = HeroSpec {
+            has_book: true,
+            greeting: false,
+            date: true,
+            title_lines: 1,
+            series_lines: 1,
+            author: true,
+            progress: true,
+            boxed: true,
+            corner_button: true,
+        };
         let spec = HomeSpec {
             metrics,
-            modules: MODULE_BOOK | MODULE_STATS | MODULE_LIBRARY,
-            has_book: true,
+            modules: MODULES_ALL,
+            module_order: MODULE_ORDER_DEFAULT,
+            hero,
+            shortcuts_boxed: self.shortcuts_boxed,
             degraded: false,
             shelf_rows: 3,
             entry_rows: 2,
@@ -2459,8 +3549,6 @@ impl Node<Msg> for SkeletonView<'_> {
 
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
-        let body = Font::ui();
-        let body_bold = body.bold();
         let small = Font::ui_small();
         let small_bold = small.bold();
         let full = rect_i(
@@ -2473,40 +3561,29 @@ impl Node<Msg> for SkeletonView<'_> {
 
         crate::status_bar::draw_status_bar(layout.status, self.status);
 
-        let head = layout.header;
-        let customize_rect = rect_i(head.right() - 56, head.y + (head.h - 56) / 2, 56, 56);
-        outline_rounded(customize_rect, 16, 2, Ink::Black, Ink::White);
-        sliders_glyph(customize_rect, Ink::Black);
-        let text_w = (head.w - 56 - 8).max(0);
-        let head_text_h = body.line_height() + 2 + small.line_height();
-        let head_y = head.y + (head.h - head_text_h).max(0) / 2;
-        draw_text(head.x, head_y, self.greeting, body_bold, text_w, Ink::Black);
-        if !self.date.is_empty() {
-            draw_text(
-                head.x,
-                head_y + body.line_height() + 2,
-                self.date,
-                small,
-                text_w,
-                Ink::Black,
-            );
-        }
-
-        if !layout.hero.empty() {
-            let hero = layout.hero;
-            outline_rounded(hero, 16, 2, Ink::Black, Ink::White);
-            draw_cover_slot(layout.hero_cover, None, false, false);
-            let text_x = layout.hero_cover.x + HERO_COVER_W + COVER_FRAME + 12;
-            let text_w = (hero.right() - text_x - layout.hero_pad).max(0);
-            let loading_y = hero.y + (hero.h - small_bold.line_height()).max(0) / 2;
-            draw_text(
-                text_x,
-                loading_y,
-                "Loading...",
-                small_bold,
-                text_w,
-                Ink::Black,
-            );
+        let _ = self.greeting;
+        if !layout.hero_geo.card.empty() {
+            let geo = layout.hero_geo;
+            outline_rounded(geo.card, 16, 2, Ink::Black, Ink::White);
+            draw_cover_slot(geo.cover, None, false, false);
+            if let Some(d) = geo.date {
+                draw_text(d.x, d.y, self.date, small_bold, d.w, Ink::Black);
+            }
+            if let Some(t) = geo.title {
+                let loading_y = t.y + (t.h - small_bold.line_height()).max(0) / 2;
+                draw_text(
+                    geo.text_x,
+                    loading_y,
+                    "Loading...",
+                    small_bold,
+                    geo.text_w,
+                    Ink::Black,
+                );
+            }
+            if let Some(corner) = geo.corner {
+                outline_rounded(corner, 16, 2, Ink::Black, Ink::White);
+                sliders_glyph(corner, Ink::Black);
+            }
         }
 
         if !layout.stats.empty() {
@@ -2568,10 +3645,22 @@ impl Node<Msg> for SkeletonView<'_> {
         }
 
         if !layout.entries.empty() {
-            let (cells, count) = layout::shortcut_tiles(layout.deck, layout.deck_tile_h, 8);
+            let (cells, count, box_geom) = if layout.shortcuts_boxed {
+                let geom = layout::shortcut_box_geometry(
+                    layout.deck,
+                    layout.deck_box_row_h,
+                    crate::entries::MAX_SHORTCUTS,
+                );
+                (geom.tiles, geom.tile_count, Some(geom))
+            } else {
+                let (cells, count) = layout::shortcut_tiles(layout.deck, layout.deck_tile_h, 8);
+                (cells, count, None)
+            };
             for tile in cells.iter().take(count) {
                 let tile = *tile;
-                outline_rounded(tile, 16, 2, Ink::Black, Ink::White);
+                if box_geom.is_none() {
+                    outline_rounded(tile, 16, 2, Ink::Black, Ink::White);
+                }
                 let block_h = 24 + 8 + 6;
                 let top = tile.y + (tile.h - block_h).max(0) / 2;
                 let icon = rect_i(tile.x + (tile.w - 24) / 2, top, 24, 24);
@@ -2580,6 +3669,20 @@ impl Node<Msg> for SkeletonView<'_> {
                     rect_i(tile.x + 8, top + 32, tile.w - 16, 6),
                     48.min((tile.w - 16).max(0)),
                     6,
+                    Ink::Black,
+                );
+            }
+            if let Some(geom) = box_geom {
+                for divider in geom.col_dividers.iter().take(geom.col_divider_count) {
+                    Renderer::fill_shape(rect(*divider), Shape::Rect, Ink::Black);
+                }
+                if let Some(rule) = geom.row_divider {
+                    Renderer::fill_shape(rect(rule), Shape::Rect, Ink::Black);
+                }
+                Renderer::stroke_shape(
+                    rect(geom.box_rect),
+                    Shape::Rounded(layout::SHORTCUT_BOX_RADIUS),
+                    layout::SHORTCUT_BOX_BORDER,
                     Ink::Black,
                 );
             }
@@ -2651,6 +3754,8 @@ pub enum HomeRoot<'a> {
     Skeleton(SkeletonView<'a>),
     Home(HomeView<'a>),
     Customize(CustomizeView<'a>),
+    HeroSettings(HeroSettingsView<'a>),
+    ShortcutsSettings(ShortcutsSettingsView<'a>),
     Preview(PreviewView<'a>),
     #[cfg(feature = "inspect")]
     Blank(BlankView),
@@ -2662,6 +3767,8 @@ impl Node<Msg> for HomeRoot<'_> {
             HomeRoot::Skeleton(view) => view.measure(available),
             HomeRoot::Home(view) => view.measure(available),
             HomeRoot::Customize(view) => view.measure(available),
+            HomeRoot::HeroSettings(view) => view.measure(available),
+            HomeRoot::ShortcutsSettings(view) => view.measure(available),
             HomeRoot::Preview(view) => view.measure(available),
             #[cfg(feature = "inspect")]
             HomeRoot::Blank(view) => view.measure(available),
@@ -2672,6 +3779,8 @@ impl Node<Msg> for HomeRoot<'_> {
             HomeRoot::Skeleton(view) => view.size(),
             HomeRoot::Home(view) => view.size(),
             HomeRoot::Customize(view) => view.size(),
+            HomeRoot::HeroSettings(view) => view.size(),
+            HomeRoot::ShortcutsSettings(view) => view.size(),
             HomeRoot::Preview(view) => view.size(),
             #[cfg(feature = "inspect")]
             HomeRoot::Blank(view) => view.size(),
@@ -2682,6 +3791,8 @@ impl Node<Msg> for HomeRoot<'_> {
             HomeRoot::Skeleton(view) => view.render(origin),
             HomeRoot::Home(view) => view.render(origin),
             HomeRoot::Customize(view) => view.render(origin),
+            HomeRoot::HeroSettings(view) => view.render(origin),
+            HomeRoot::ShortcutsSettings(view) => view.render(origin),
             HomeRoot::Preview(view) => view.render(origin),
             #[cfg(feature = "inspect")]
             HomeRoot::Blank(view) => view.render(origin),
@@ -2692,6 +3803,8 @@ impl Node<Msg> for HomeRoot<'_> {
             HomeRoot::Skeleton(view) => view.interactions(origin, out),
             HomeRoot::Home(view) => view.interactions(origin, out),
             HomeRoot::Customize(view) => view.interactions(origin, out),
+            HomeRoot::HeroSettings(view) => view.interactions(origin, out),
+            HomeRoot::ShortcutsSettings(view) => view.interactions(origin, out),
             HomeRoot::Preview(view) => view.interactions(origin, out),
             #[cfg(feature = "inspect")]
             HomeRoot::Blank(_) => {}

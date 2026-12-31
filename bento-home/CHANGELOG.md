@@ -1,3 +1,146 @@
+## 0.3.0
+
+- **Bento Stats plugin rename compatibility.** The standalone stats plugin is
+  now **Bento Stats** (`bento-stats/`, manifest id `org.example.bento-stats`,
+  title `Bento Stats`); discovery gives its valid app the canonical
+  `bento-stats` id, `Glyph::Stats` fallback and default order after File
+  Transfer, while the legacy `org.example.reading-stats` / folder
+  `reading-stats` identity stays accepted for existing fixtures/cards. Pulse
+  launch now uses the discovered plugin's id/label for its probe/notice;
+  `Bento Stats` compacts to `Stats` on narrow labels.
+- **Single mandatory Hero module.** Removed the separate Home header row; the
+  fixed-first Hero now owns optional Greeting (default **off**), optional
+  Date (default **on**), the 56×56 white-outlined sliders **Customize** corner
+  button, the always-shown **157×236** 2:3 cover in a 2 px frame (buffer cap
+  updated to **5,432 B**; heap/APP_MEM/budget updated), the book details,
+  centered percent above the progress bar, and the new content order Greeting
+  → Date → solid white 2 px separator → “Now reading” → title → series →
+  author → centered percent → bar. Title wraps to at most 2 lines; the Hero series is shown flipped as
+  `#N · Series` on a single ellipsized line (library shelf rows likewise show `Author · #N · Series`);
+  author is a separate single ellipsis line; at 100% read the legend/check
+  above the progress bar is hidden and the full bar carries the state; the
+  separator ends 8 px before the corner button when present and the title's
+  first line starts at least 8 px below the corner button bottom in every
+  header state (including Greeting+Date off). The no-current-book Hero is a
+  compact solid-black card with the existing two-line empty copy centered
+  below the header/button block (≥8 px button clearance) and modules flow up.
+  Cover and title behavior are no longer settings (always shown / max 2 lines).
+- **Hero settings screen.** The Hero row's 56×56 gear (same CrossPoint/lucide
+  `BuiltinGlyph::Settings`/settings gear as Settings, not sliders) opens a
+  Hero screen (Back + Done, 56 px targets, immediate persistence) with exactly
+  Greeting, Date, **Series** (no secondary description; the old “wrap up to
+  2 lines” text was removed), Author (no secondary description),
+  Progress and Boxed toggles (Boxed default on; off draws the Hero contents
+  on paper with dark ink and no box). **Shortcuts
+  settings screen:** Customize is now Modules-only with no tabs; the Shortcuts
+  row gains a matching 56×56 `Shortcuts settings` gear (leftmost trailing
+  action icon, left of its reorder arrows) opening a Back + Done level titled “Shortcuts” / “Module
+  settings” with the existing entry toggle/rename/reorder list, count/hint and
+  scroll. The Shortcuts row's “Always shown” caption sits below its title,
+  clear of the arrows/gear.
+- **Shortcuts settings tabs + Boxed grid.** The Shortcuts settings level now
+  has shared segmented **Shortcuts | Settings** tabs (40 px pill in a 56 px
+  hit row; touch tab taps and keyboard tab focus with Left/Right or Confirm,
+  Up/Down over stops, Back/Done from either tab, scroll reset/clamped on tab
+  switch). The Shortcuts tab keeps the existing entry toggle/rename/reorder
+  list, count/hint and scroll; the Settings tab holds a full-row ≥56 px
+  **Boxed** toggle (checkbox + “One outline, internal dividers” hint; inspect
+  `checkbox "Boxed"` state/focus) ready for future settings. Boxed (default
+  off) replaces the individual Home/Preview shortcut tile outlines and gaps
+  with one paper-filled 2 px rounded outer outline (radius 15), 2 px vertical
+  dividers between tiles in a row and a full-width 2 px rule between rows,
+  keeping the balanced row counts/equal tile widths and solid-black focused
+  tiles; compact interior rows (`shortcut_box_row_h`) shrink the module total
+  (device 67/132 px vs tiled 69/146 for 1/2 rows; golden 60/118 vs 64/136).
+  `layout::shortcut_box_geometry` drives box/tile/dividers, Home layout deck
+  height, skeleton spec, hit-testing and Preview, and hidden chips shift up.
+- **Home modules & reordering.** Modules are Hero (always shown, fixed first),
+  Reading pulse (optional), Library (optional), Shortcuts (always shown).
+  Reading pulse, Library and Shortcuts reorder after Hero with 56×56 up/down
+  buttons (boundary arrows omitted; no arrows on Hero); list order equals Home
+  stack order with hidden rows keeping their slot; Modules count is
+  “N of 2 optional shown”; Preview retained and reflects order/hero settings.
+- **Customize entry point.** Added a toggleable **Customize** shortcut in
+  Customize → Shortcuts (default toggled out/off, appended hidden for existing
+  records). The Hero corner button is shown iff the Customize shortcut is
+  hidden; showing the tile hides the corner button and vice versa (exactly one
+  entry point; normal 8-slot grid/overflow/reorder rules, no locked forced
+  tile).
+- **Persistence (BENT v3).** 14-byte header adds byte 12 packed movable-module
+  order and byte 13 Hero settings bits (bit5 Hero Boxed, bit6 Shortcuts
+  Boxed default off; default `0x3e`; v1/v2/v3 legacy records decode Shortcuts
+  Boxed off and v2 defaults Hero Boxed on); records decode/migrate without
+  loss (legacy Hero-hidden bit ignored), existing shortcut order/names/pins
+  are preserved, and BNLB labels stay byte-compatible. Shortcuts Boxed saves
+  immediately through the same A/B settings slot path.
+- **Series display corrections.** Hero and library-module shelf rows (New/Recent/Pinned) display series number-first as `#N · Series` (shelf subtitles `Author · #N · Series`); hero series is limited to one ellipsized line; at 100% read the legend/check above the progress bar is hidden (full bar only); the progress bar/percent zone gets an extra 8 px right inset (`HERO_PROGRESS_RIGHT_PAD`) so the bar clears the rounded bottom-right corner and looks centered.
+- **Layout & ink.** Base inter-module gap is 10 px; standard device Home fits
+  **761/788 px** at Level 0 with the 157×236 cover, golden Home **754 px**;
+  the status strip→Hero gap is **4 px** (`STATUS_HERO_GAP`, flush under the
+  clock) and the unboxed Hero uses 4 px less card padding (Hero 248 px vs
+  256 px boxed);
+  the shelf-tab pill sits closer to its boxed list (6 px Level 0 / 7 px
+  compact) than the Home module separation (10 px / 9 px compact);
+  `SHELF_TAB_LIST_GAP=0` and the 56 px tab hit row starts at the previous
+  module's bottom. The Shortcuts row's settings gear is the leftmost trailing
+  action icon (left of its up/down arrows), and the Customize shortcut tile
+  draws the same sliders glyph as the Hero corner button centered in its icon
+  box;
+  compact levels, degraded notice and 3→2 shelf fallback remain for large
+  fonts/tall content. Solid black/white only, no grey/dither, 56 px touch
+  targets throughout.
+- **Startup snapshot cache (`core.cache`) + duplicate progress fix.** Added
+  `src/snapshot.rs` and app-folder `core.cache` (BHCS v1, ≤12 KiB, FNV-1a-64
+  checksum, bounded/fallible projection of discovery fields entries/launch
+  use, dashboard current/shelves, and pulse-strip stats fields). A valid
+  snapshot paints cached Home as the first frame (hero cover/icons still
+  loaded synchronously) and sets a one-shot `fresh_pending` latch; XPUI's
+  settle `tick` then loads fresh discovery/dashboard/stats, encodes the same
+  canonical projection and compares the fingerprint: equal state returns no
+  message (no repaint/refresh, no snapshot rewrite), changed state applies
+  one `RefreshCore` update, replaces state, reloads changed cover/icons
+  synchronously, rewrites the snapshot and repaints once. Missing/corrupt/
+  wrong-version/truncated/trailing/oversize snapshots keep the synchronous
+  full load before first paint and write a fresh cache; decode/encode are
+  bounded/fallible and never panic. Settings/labels are re-read and merged
+  into cached discovery on every launch, so they are not stale; stale
+  snapshot data self-corrects after the first frame (tradeoff: a changed
+  fresh state needs one extra panel refresh). `adapter::load_home_data` now
+  reuses the live percent already returned by `dsn_recents` for current/
+  Recent rows and only calls `dsn_book_progress` for pins/other paths absent
+  from recents, removing duplicate `progress.bin` lookups. Inspect fixtures/
+  walks cover cached first frame (`.snapshot-hold` + `snapshot-hold` golden),
+  fresh changed repaint (`snapshot-refresh`), fresh equal no-repaint probe
+  (`snapshot-same`), corrupt and absent fallback/readback recovery
+  (`snapshot-corrupt`/`snapshot-absent`), with a non-interactive inspect-only
+  `Snapshot probe` image element reporting miss/pending/hold/equal/changed/
+  recovered.
+- **Fixtures/tests/docs.** New fixtures for greeting/date states, long
+  title+series wrapping, Hero settings/off, Customize shortcut on/off, module
+  reorder, no-book-no-header, no-clock `no-date` and startup snapshot
+  hold/refresh/same/corrupt/absent; new walks/goldens cover all header states,
+  Hero settings screen/toggles/persisted results, reordered modules,
+  Customize tile/corner toggle, long title/series, empty-no-header, no-date,
+  Preview reflections, keyboard navigation and snapshot cache paths; every
+  changed/new golden inspected. Suites: **223 walks / 146 480×800 goldens**
+  (146 PNG + 146 `.elements`), **71 app unit tests** (new settings/migration/
+  order/customize entry/Hero geometry/wrapping/clearance/cover/boxed-shortcut,
+  snapshot encode/decode/corrupt/overlimit/canonical-hash and duplicate-
+  progress adapter tests; new snapshot module included in host tests), `dsn
+  check` 0 problems / 0 warnings, `dsn test` 0 failed, fmt/clippy clean.
+  Measured `dsn test --peaks`: heap **37,432 B** of `heap!(41216)` (+10%),
+  stack **5,604 B** of `stack!(6400)` (+14%); `dsn report --update-budget`
+  asks **221,680 B**, code **168,620 B** (budget updated), release `app.bin`
+  **173,724 B**, card 174,124 B, `APP_MEM=266240`, `APP_STACK=6400`, manifest
+  **0.3.0**; README updated with snapshot format/behavior/limits and current
+  eink-qemu measurements (warmed reader return first frame 557→352 ms,
+  entry→DRF complete 1,955→1,751 ms, equal fresh state no extra repaint);
+  stale 0.1.0 PNG captures and demo MP4 replaced by 15 fresh 0.3.0 eink-qemu
+  captures in `screenshots/device-*.png` (Hero with real 37% progress and
+  cover, Hero settings/Boxed off, module reorder/Preview, Shortcuts settings/
+  Customize tile, empty Hero, Recent/Pinned shelves) and the 77.5 s
+  `screenshots/bento-home-0.3.0-usecases.mp4` use-case demo.
+
 # Changelog
 
 ## 0.2.0

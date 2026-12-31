@@ -19,15 +19,24 @@ pub const MIN_TOUCH: i32 = 56;
 pub const SHORTCUT_GAP: i32 = 8;
 pub const SHORTCUT_ROW_GAP: i32 = 8;
 pub const MAX_SHORTCUTS: usize = 8;
+/// Boxed shortcut grid: one 2 px rounded outer outline on paper, 2 px
+/// internal rules between tiles and between rows, compact interior rows.
+/// The outer box replaces per-tile outlines and gaps, saving vertical space.
+pub const SHORTCUT_BOX_BORDER: i32 = 2;
+pub const SHORTCUT_BOX_RADIUS: i32 = 15;
+pub const SHORTCUT_DIVIDER: i32 = 2;
+pub const SHORTCUT_BOX_PAD_Y: i32 = 2;
+pub const MAX_SHORTCUT_COL_DIVIDERS: usize = 6;
 /// Boxed shelf list: one 2 px rounded outer outline (~15 radius), full-width
 /// 2 px internal rules edge-to-edge, no inter-row gaps. Row height keeps a
 /// 56 px touch floor; the box adds the outer border and separators.
 pub const SHELF_BOX_BORDER: i32 = 2;
 pub const SHELF_BOX_RADIUS: i32 = 15;
 pub const SHELF_DIVIDER_H: i32 = 2;
-/// Space between the 56 px shelf-tab hit row and the boxed list / degraded
-/// note; kept small so the module's outer spacing can be larger and equal.
-pub const SHELF_TAB_LIST_GAP: i32 = 2;
+/// Visual gap is carried by the pill's top inset inside the 56 px hit row;
+/// the boxed list starts directly under the hit row so the tabs-to-rows
+/// spacing stays smaller than the home module separation.
+pub const SHELF_TAB_LIST_GAP: i32 = 0;
 /// Compact honest empty-state message height when all shelves are empty.
 pub const SHELF_EMPTY_PAD_Y: i32 = 8;
 /// Boxed row content padding and title/progress spacing (plain floating
@@ -64,9 +73,26 @@ pub const SHELF_GLYPH_W: i32 = 20;
 pub const SHELF_GLYPH_H: i32 = 22;
 pub const SHELF_GLYPH_GAP: i32 = 4;
 pub const SHELF_LEADING_W: i32 = SHELF_GLYPH_W + SHELF_GLYPH_GAP;
-pub const HERO_COVER_W: i32 = 88;
-pub const HERO_COVER_H: i32 = 132;
+pub const HERO_COVER_W: i32 = 157;
+pub const HERO_COVER_H: i32 = 236;
 pub const COVER_FRAME: i32 = 2;
+pub const HERO_PAD_BASE: i32 = 8;
+pub const HERO_TEXT_GAP: i32 = 12;
+pub const HERO_TEXT_OFFSET: i32 = 2 * COVER_FRAME + HERO_COVER_W + HERO_TEXT_GAP;
+pub const HERO_BUTTON_CLEARANCE: i32 = 8;
+pub const HERO_SEPARATOR_H: i32 = 2;
+pub const HERO_SEP_GAP: i32 = 4;
+pub const HERO_NOW_TITLE_GAP: i32 = 4;
+pub const HERO_TITLE_SERIES_GAP: i32 = 2;
+pub const HERO_SERIES_AUTHOR_GAP: i32 = 2;
+pub const HERO_AUTHOR_PROGRESS_GAP: i32 = 4;
+pub const HERO_PERCENT_BAR_GAP: i32 = 4;
+/// Extra right padding for the bottom percent/bar zone so the bar clears the
+/// card's rounded bottom-right corner and the block looks optically centered.
+pub const HERO_PROGRESS_RIGHT_PAD: i32 = 8;
+/// Gap between the status strip bottom and the Hero top; kept tight so the
+/// clock and Hero feel flush (unboxed Hero removes another 4 px of card pad).
+pub const STATUS_HERO_GAP: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Metrics {
@@ -107,13 +133,6 @@ impl Metrics {
 
 /// Segmented shelf-tab geometry re-exported from `dessen_ui::tabs`.
 pub type ShelfTabsGeometry = tabs::TabsGeometry<3>;
-/// Two-column Customize tab geometry re-exported from `dessen_ui::tabs`.
-pub type CustomizeTabsGeometry = tabs::TabsGeometry<2>;
-
-/// Minimum gap between a previous section and the next control's hit rect so
-/// no touch targets overlap even when the visual pill is aligned tightly.
-const SECTION_HIT_GAP: i32 = 2;
-
 /// Home shelf-tab geometry whose visual pill top sits `top_inset` below the
 /// hit row top (the rest of the 40 px pill sits above the bottom of the
 /// 56 px hit row). Lets Home align the visual hero→strip and strip→library
@@ -125,13 +144,6 @@ pub fn shelf_tabs_geometry_with_inset(row: RectI, top_inset: i32) -> ShelfTabsGe
 /// Centred variant used by Preview/Customize-style rows: the 40 px visual
 /// pill is vertically centred in the 56 px row.
 pub fn shelf_tabs_geometry(row: RectI) -> ShelfTabsGeometry {
-    tabs::tabs_geometry(row)
-}
-
-/// Two-column segmented pill geometry for the Customize Modules / Shortcuts
-/// tabs: same visual 40 px outlined outer pill inside a 56 px touch row with
-/// 4 px inner inset segments and equal heights/widths.
-pub fn customize_tabs_geometry(row: RectI) -> CustomizeTabsGeometry {
     tabs::tabs_geometry(row)
 }
 
@@ -310,21 +322,467 @@ pub fn shortcut_tiles(deck: RectI, tile_h: i32, visible: usize) -> ([RectI; MAX_
     (out, n)
 }
 
-pub const MODULE_BOOK: u8 = 1;
+/// Compact interior row height for the boxed shortcut grid: the 32 px icon,
+/// 2 px icon/label gap and small label line plus 2 px vertical padding each
+/// side. Always shorter than the unboxed individually outlined tile height.
+pub fn shortcut_box_row_h(small_lh: i32) -> i32 {
+    32 + 2 + small_lh.max(1) + 2 * SHORTCUT_BOX_PAD_Y
+}
+
+/// Height of the boxed shortcut grid for rows rows (0 when empty): 2 px
+/// outer border both ends + rows * row_h interiors + 2 px full-width rule
+/// between rows.
+pub fn shortcut_box_height(rows: usize, row_h: i32) -> i32 {
+    let n = rows.min(2) as i32;
+    if n == 0 {
+        0
+    } else {
+        2 * SHORTCUT_BOX_BORDER + n * row_h.max(0) + (n - 1) * SHORTCUT_DIVIDER
+    }
+}
+
+/// Boxed shortcut grid geometry: outer box rect, equal-width interior tile
+/// rects per balanced row, 2 px vertical dividers between tiles in a row and
+/// one 2 px full-width horizontal rule between rows. Tiles fill the inner
+/// width within up to count-1 pixels of symmetric edge slack (dividers stay
+/// exactly 2 px and tiles stay equal width).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShortcutBoxGeometry {
+    pub box_rect: RectI,
+    pub tiles: [RectI; MAX_SHORTCUTS],
+    pub tile_count: usize,
+    pub col_dividers: [RectI; MAX_SHORTCUT_COL_DIVIDERS],
+    pub col_divider_count: usize,
+    pub row_divider: Option<RectI>,
+}
+
+pub fn shortcut_box_geometry(area: RectI, row_h: i32, visible: usize) -> ShortcutBoxGeometry {
+    let n = visible.min(MAX_SHORTCUTS);
+    let row_h = row_h.max(1);
+    let (row1, row2) = shortcut_row_counts(n);
+    let rows = if row2 > 0 {
+        2
+    } else if row1 > 0 {
+        1
+    } else {
+        0
+    };
+    let mut geom = ShortcutBoxGeometry {
+        box_rect: RectI::default(),
+        tiles: [RectI::default(); MAX_SHORTCUTS],
+        tile_count: 0,
+        col_dividers: [RectI::default(); MAX_SHORTCUT_COL_DIVIDERS],
+        col_divider_count: 0,
+        row_divider: None,
+    };
+    if area.empty() || n == 0 {
+        return geom;
+    }
+    geom.box_rect = RectI::new(area.x, area.y, area.w, shortcut_box_height(rows, row_h));
+    geom.tile_count = n;
+    let inner_x = area.x + SHORTCUT_BOX_BORDER;
+    let inner_w = (area.w - 2 * SHORTCUT_BOX_BORDER).max(0);
+    let place_row = |geom: &mut ShortcutBoxGeometry, offset: usize, count: usize, y: i32| {
+        if count == 0 {
+            return;
+        }
+        if count == 1 {
+            geom.tiles[offset] = RectI::new(inner_x, y, inner_w, row_h);
+            return;
+        }
+        let c = count as i32;
+        let dividers = (c - 1) * SHORTCUT_DIVIDER;
+        let avail = (inner_w - dividers).max(0);
+        let tile_w = (avail / c).max(1);
+        let used = c * tile_w + dividers;
+        let slack = (inner_w - used).max(0);
+        let start_x = inner_x + slack / 2;
+        for i in 0..count {
+            let x = start_x + i as i32 * (tile_w + SHORTCUT_DIVIDER);
+            geom.tiles[offset + i] = RectI::new(x, y, tile_w, row_h);
+            if i + 1 < count && geom.col_divider_count < MAX_SHORTCUT_COL_DIVIDERS {
+                geom.col_dividers[geom.col_divider_count] =
+                    RectI::new(x + tile_w, y, SHORTCUT_DIVIDER, row_h);
+                geom.col_divider_count += 1;
+            }
+        }
+    };
+    let y0 = area.y + SHORTCUT_BOX_BORDER;
+    place_row(&mut geom, 0, row1, y0);
+    if row2 > 0 {
+        let y1 = y0 + row_h + SHORTCUT_DIVIDER;
+        place_row(&mut geom, row1, row2, y1);
+        geom.row_divider = Some(RectI::new(
+            area.x,
+            y1 - SHORTCUT_DIVIDER,
+            area.w,
+            SHORTCUT_DIVIDER,
+        ));
+    }
+    geom
+}
+
 pub const MODULE_STATS: u8 = 2;
 pub const MODULE_LIBRARY: u8 = 4;
-pub const MODULES_ALL: u8 = 7;
+pub const MODULES_ALL: u8 = MODULE_STATS | MODULE_LIBRARY;
+
+/// Movable module ids in `module_order` after fixed-first Hero.
+pub const ORDER_READING_PULSE: u8 = 0;
+pub const ORDER_LIBRARY: u8 = 1;
+pub const ORDER_SHORTCUTS: u8 = 2;
+pub const MODULE_ORDER_DEFAULT: [u8; 3] = [ORDER_READING_PULSE, ORDER_LIBRARY, ORDER_SHORTCUTS];
+
+fn valid_module_order(order: [u8; 3]) -> [u8; 3] {
+    let valid = order[0] < 3
+        && order[1] < 3
+        && order[2] < 3
+        && order[0] != order[1]
+        && order[0] != order[2]
+        && order[1] != order[2];
+    if valid { order } else { MODULE_ORDER_DEFAULT }
+}
+
+/// Content visible in the Home/Preview Hero card for the current settings and
+/// data; line counts are measured by the view with the active font metrics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeroSpec {
+    pub has_book: bool,
+    pub greeting: bool,
+    pub date: bool,
+    pub title_lines: u8,
+    pub series_lines: u8,
+    pub author: bool,
+    pub progress: bool,
+    pub boxed: bool,
+    pub corner_button: bool,
+}
+
+/// Boxed Hero uses the level padding for its black card; unboxed contents sit
+/// directly on paper with 4 px less padding.
+pub fn hero_effective_pad(hero_pad: i32, boxed: bool) -> i32 {
+    let pad = hero_pad.max(0);
+    if boxed { pad } else { (pad - 4).max(2) }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeSpec {
     pub metrics: Metrics,
     pub modules: u8,
-    pub has_book: bool,
+    pub module_order: [u8; 3],
+    pub hero: HeroSpec,
+    /// Boxed Shortcuts grid (one outline + internal rules) vs tiled tiles.
+    pub shortcuts_boxed: bool,
     pub degraded: bool,
     /// Reserved library rows: max rows across all three shelves, 0..=3.
     pub shelf_rows: u8,
     /// Shortcut rows (1 for up to 4 visible, 2 for 5..8; skeleton uses 2).
     pub entry_rows: u8,
+}
+
+/// Pure Hero geometry: card, 157x236 cover frame, corner Customize button,
+/// right-column lines, separator, centered percent and progress bar, or the
+/// compact empty-state message block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeroGeometry {
+    pub card: RectI,
+    pub cover_frame: RectI,
+    pub cover: RectI,
+    pub corner: Option<RectI>,
+    pub text_x: i32,
+    pub text_w: i32,
+    pub greeting: Option<RectI>,
+    pub date: Option<RectI>,
+    pub separator: Option<RectI>,
+    pub now_reading: Option<RectI>,
+    pub title: Option<RectI>,
+    pub series: Option<RectI>,
+    pub author: Option<RectI>,
+    pub percent: Option<RectI>,
+    pub bar: Option<RectI>,
+    pub empty_title: Option<RectI>,
+    pub empty_subtitle: Option<RectI>,
+}
+
+impl HeroGeometry {
+    pub fn shift(&mut self, dx: i32, dy: i32) {
+        let shift_rect = |r: &mut RectI| {
+            r.x += dx;
+            r.y += dy;
+        };
+        shift_rect(&mut self.card);
+        shift_rect(&mut self.cover_frame);
+        shift_rect(&mut self.cover);
+        if let Some(r) = self.corner.as_mut() {
+            shift_rect(r);
+        }
+        self.text_x += dx;
+        for r in [
+            self.greeting.as_mut(),
+            self.date.as_mut(),
+            self.separator.as_mut(),
+            self.now_reading.as_mut(),
+            self.title.as_mut(),
+            self.series.as_mut(),
+            self.author.as_mut(),
+            self.percent.as_mut(),
+            self.bar.as_mut(),
+            self.empty_title.as_mut(),
+            self.empty_subtitle.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            shift_rect(r);
+        }
+    }
+}
+
+/// Right-column text width at base hero padding for the current content width,
+/// used by the screen/view to measure title and series wrapping consistently.
+pub fn hero_text_width(content_w: i32) -> i32 {
+    (content_w - 2 * HERO_PAD_BASE - HERO_TEXT_OFFSET).max(0)
+}
+
+fn hero_header_flags(spec: &HeroSpec) -> (bool, bool) {
+    (spec.greeting, spec.date)
+}
+
+fn hero_header_bottom(spec: &HeroSpec, pad: i32, small_lh: i32) -> (i32, bool, bool) {
+    let (greeting, date) = hero_header_flags(spec);
+    let mut y = pad;
+    if greeting {
+        y += small_lh;
+    }
+    if date {
+        y += small_lh;
+    }
+    let visible = greeting || date;
+    if visible {
+        y += HERO_SEP_GAP + HERO_SEPARATOR_H + HERO_SEP_GAP;
+    }
+    (y, greeting, date)
+}
+
+fn hero_empty_message_top(spec: &HeroSpec, pad: i32, small_lh: i32) -> i32 {
+    let (header_bottom, header_visible, _) = hero_header_bottom(spec, pad, small_lh);
+    let header_gap = if header_visible { 8 } else { 0 };
+    let after_header = header_bottom + header_gap;
+    if spec.corner_button {
+        let corner_bottom = pad + MIN_TOUCH;
+        (corner_bottom + HERO_BUTTON_CLEARANCE).max(after_header)
+    } else {
+        after_header
+    }
+}
+
+fn hero_book_content_bottom(spec: &HeroSpec, metrics: &Metrics, pad: i32) -> i32 {
+    let (mut y, _, _) = hero_header_bottom(spec, pad, metrics.small_lh);
+    if !spec.has_book {
+        return y;
+    }
+    y += metrics.small_lh + HERO_NOW_TITLE_GAP;
+    if spec.corner_button {
+        y = y.max(pad + MIN_TOUCH + HERO_BUTTON_CLEARANCE);
+    }
+    y += i32::from(spec.title_lines.max(1)) * metrics.body_lh;
+    if spec.series_lines > 0 {
+        y += HERO_TITLE_SERIES_GAP + metrics.small_lh;
+    }
+    if spec.author {
+        y += HERO_SERIES_AUTHOR_GAP + metrics.small_lh;
+    }
+    if spec.progress {
+        y += HERO_AUTHOR_PROGRESS_GAP + metrics.small_lh + HERO_PERCENT_BAR_GAP + 8;
+    }
+    y
+}
+
+pub fn hero_height(spec: &HeroSpec, metrics: &Metrics, hero_pad: i32) -> i32 {
+    let pad = hero_pad.max(0);
+    let content_h = if spec.has_book {
+        hero_book_content_bottom(spec, metrics, pad) + pad
+    } else {
+        let message_top = hero_empty_message_top(spec, pad, metrics.small_lh);
+        let message_h = metrics.body_lh + 2 + metrics.small_lh;
+        message_top + message_h + pad
+    };
+    let cover_h = if spec.has_book {
+        HERO_COVER_H + 2 * COVER_FRAME + 2 * pad
+    } else {
+        0
+    };
+    content_h.max(cover_h)
+}
+
+fn hero_line_rect(_hero: RectI, x: i32, y: i32, w: i32, h: i32) -> RectI {
+    RectI::new(x, y, w, h)
+}
+
+fn hero_line_width(
+    hero: RectI,
+    corner: Option<RectI>,
+    text_x: i32,
+    text_w: i32,
+    y: i32,
+    h: i32,
+    pad: i32,
+) -> i32 {
+    if let Some(corner) = corner
+        && y < corner.bottom()
+        && y + h > corner.y
+    {
+        let right = corner.x - 8;
+        return (right - text_x).max(0);
+    }
+    let _ = (hero, pad);
+    text_w
+}
+
+pub fn hero_geometry(
+    metrics: &Metrics,
+    hero: RectI,
+    hero_pad: i32,
+    spec: &HeroSpec,
+) -> HeroGeometry {
+    let pad = hero_pad.max(0);
+    let (header_bottom, header_greeting, header_date) =
+        hero_header_bottom(spec, pad, metrics.small_lh);
+    let book_x = hero.x + pad + COVER_FRAME + HERO_COVER_W + COVER_FRAME + HERO_TEXT_GAP;
+    let text_x = if spec.has_book { book_x } else { hero.x + pad };
+    let full_text_w = (hero.right() - pad - text_x).max(0);
+    let corner = spec.corner_button.then(|| {
+        RectI::new(
+            hero.right() - pad - MIN_TOUCH,
+            hero.y + pad,
+            MIN_TOUCH,
+            MIN_TOUCH,
+        )
+    });
+    let cover_frame_h = HERO_COVER_H + 2 * COVER_FRAME;
+    let cover_frame_y = hero.y + (hero.h - cover_frame_h).max(0) / 2;
+    let cover_frame = if spec.has_book {
+        RectI::new(
+            hero.x + pad,
+            cover_frame_y,
+            HERO_COVER_W + 2 * COVER_FRAME,
+            cover_frame_h,
+        )
+    } else {
+        RectI::default()
+    };
+    let cover = if spec.has_book {
+        RectI::new(
+            cover_frame.x + COVER_FRAME,
+            cover_frame.y + COVER_FRAME,
+            HERO_COVER_W,
+            HERO_COVER_H,
+        )
+    } else {
+        RectI::default()
+    };
+
+    let mut y = hero.y + pad;
+    let greeting = if header_greeting {
+        let h = metrics.small_lh;
+        let w = hero_line_width(hero, corner, text_x, full_text_w, y, h, pad);
+        let r = hero_line_rect(hero, text_x, y, w, h);
+        y += h;
+        Some(r)
+    } else {
+        None
+    };
+    let date = if header_date {
+        let h = metrics.small_lh;
+        let w = hero_line_width(hero, corner, text_x, full_text_w, y, h, pad);
+        let r = hero_line_rect(hero, text_x, y, w, h);
+        y += h;
+        Some(r)
+    } else {
+        None
+    };
+    let separator = if header_greeting || header_date {
+        let h = HERO_SEPARATOR_H;
+        let sep_y = y + HERO_SEP_GAP;
+        let right = corner.map(|c| c.x - 8).unwrap_or(hero.right() - pad);
+        let sep = RectI::new(text_x, sep_y, (right - text_x).max(0), h);
+        y = sep_y + h + HERO_SEP_GAP;
+        Some(sep)
+    } else {
+        None
+    };
+
+    let mut now_reading = None;
+    let mut title = None;
+    let mut series = None;
+    let mut author = None;
+    let mut percent = None;
+    let mut bar = None;
+    let mut empty_title = None;
+    let mut empty_subtitle = None;
+
+    if spec.has_book {
+        if header_bottom >= 0 {
+            let h = metrics.small_lh;
+            let w = hero_line_width(hero, corner, text_x, full_text_w, y, h, pad);
+            now_reading = Some(hero_line_rect(hero, text_x, y, w, h));
+            y += h + HERO_NOW_TITLE_GAP;
+        }
+        if spec.corner_button {
+            y = y.max(hero.y + pad + MIN_TOUCH + HERO_BUTTON_CLEARANCE);
+        }
+        let title_h = i32::from(spec.title_lines.max(1)) * metrics.body_lh;
+        title = Some(RectI::new(text_x, y, full_text_w, title_h));
+        y += title_h;
+        if spec.series_lines > 0 {
+            y += HERO_TITLE_SERIES_GAP;
+            let h = metrics.small_lh;
+            series = Some(RectI::new(text_x, y, full_text_w, h));
+            y += h;
+        }
+        if spec.author {
+            y += HERO_SERIES_AUTHOR_GAP;
+            author = Some(RectI::new(text_x, y, full_text_w, metrics.small_lh));
+            y += metrics.small_lh;
+        }
+        let _ = y;
+        if spec.progress {
+            let bar_y = hero.bottom() - pad - 8;
+            let pct_y = bar_y - HERO_PERCENT_BAR_GAP - metrics.small_lh;
+            let progress_w = (full_text_w - HERO_PROGRESS_RIGHT_PAD).max(0);
+            percent = Some(RectI::new(text_x, pct_y, progress_w, metrics.small_lh));
+            bar = Some(RectI::new(text_x, bar_y, progress_w, 8));
+        }
+    } else {
+        let message_top = hero_empty_message_top(spec, pad, metrics.small_lh);
+        let title_y = hero.y + message_top;
+        empty_title = Some(RectI::new(hero.x, title_y, hero.w, metrics.body_lh));
+        empty_subtitle = Some(RectI::new(
+            hero.x,
+            title_y + metrics.body_lh + 2,
+            hero.w,
+            metrics.small_lh,
+        ));
+    }
+
+    HeroGeometry {
+        card: hero,
+        cover_frame,
+        cover,
+        corner,
+        text_x,
+        text_w: full_text_w,
+        greeting,
+        date,
+        separator,
+        now_reading,
+        title,
+        series,
+        author,
+        percent,
+        bar,
+        empty_title,
+        empty_subtitle,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,8 +798,8 @@ pub struct HomeLayout {
     /// Distance from the shelf-tab hit row top to the visual pill top.
     pub tabs_top_inset: i32,
     pub status: RectI,
-    pub header: RectI,
     pub hero: RectI,
+    pub hero_geo: HeroGeometry,
     pub stats: RectI,
     pub library: RectI,
     pub entries: RectI,
@@ -351,6 +809,8 @@ pub struct HomeLayout {
     pub deck: RectI,
     pub shelf_row_h: i32,
     pub deck_tile_h: i32,
+    pub deck_box_row_h: i32,
+    pub shortcuts_boxed: bool,
     pub total_h: i32,
     pub fits: bool,
 }
@@ -367,23 +827,23 @@ const LEVELS: [Level; 3] = [
     Level {
         top: 8,
         bottom: 12,
-        inter_gap: 16,
+        inter_gap: 10,
         inner_gap: 4,
         hero_pad: 8,
     },
     Level {
         top: 6,
         bottom: 8,
-        inter_gap: 10,
+        inter_gap: 9,
         inner_gap: 3,
         hero_pad: 7,
     },
     Level {
-        top: 6,
-        bottom: 8,
-        inter_gap: 6,
+        top: 4,
+        bottom: 4,
+        inter_gap: 9,
         inner_gap: 2,
-        hero_pad: 6,
+        hero_pad: 5,
     },
 ];
 
@@ -407,14 +867,6 @@ fn build_layout(spec: &HomeSpec, level: u8, shelf_rows: u8) -> HomeLayout {
     let m = spec.metrics;
     let cfg = &LEVELS[usize::from(level.min(2))];
     let inner = cfg.inner_gap;
-    let status_h = m.small_lh;
-    let header_h = MIN_TOUCH.max(m.body_lh + 2 + m.small_lh);
-    let hero_h = if spec.has_book {
-        (HERO_COVER_H + 2 * COVER_FRAME + 2 * cfg.hero_pad)
-            .max(2 * cfg.hero_pad + m.small_lh + m.body_lh + m.small_lh + 10 + 8)
-    } else {
-        88.max(2 * cfg.hero_pad + m.body_lh + 2 + m.small_lh)
-    };
     let stats_h = pulse_strip_height(m.body_lh, m.small_lh);
     let effective_shelf_rows = spec.shelf_rows.min(shelf_rows).min(3);
     let shelf_row_h = MIN_TOUCH.max(m.body_lh + m.small_lh + 2);
@@ -432,62 +884,64 @@ fn build_layout(spec: &HomeSpec, level: u8, shelf_rows: u8) -> HomeLayout {
     };
     let library_h = SHELF_TABS_H + list_gap + degraded_h + list_content_h;
     let deck_tile_h = 64.max(32 + 2 + m.small_lh + 10);
+    let deck_box_row_h = shortcut_box_row_h(m.small_lh);
     let entry_rows = spec.entry_rows.min(2) as i32;
     let deck_h = if entry_rows == 0 {
         0
+    } else if spec.shortcuts_boxed {
+        shortcut_box_height(entry_rows as usize, deck_box_row_h)
     } else {
         entry_rows * deck_tile_h + (entry_rows - 1) * SHORTCUT_ROW_GAP
     };
     let entries_h = deck_h;
+    let hero_pad = hero_effective_pad(cfg.hero_pad, spec.hero.boxed);
+    let hero_h = hero_height(&spec.hero, &m, hero_pad);
 
     let x = m.content_x;
     let w = m.content_w;
-    let mut y = cfg.top;
     let status = status_rect(m.screen_w, m.inset_top);
-    y += status_h + 4;
-    let header = RectI::new(x, y, w, header_h);
-    y += header_h;
+    let mut y = status.bottom() + STATUS_HERO_GAP;
 
-    let mut hero = RectI::default();
+    // Hero is mandatory and fixed first, tight under the status strip.
+    let hero = RectI::new(x, y, w, hero_h);
+    y += hero_h;
+    let hero_geo = hero_geometry(&m, hero, hero_pad, &spec.hero);
+
     let mut stats = RectI::default();
     let mut library = RectI::default();
+    let mut entries = RectI::default();
     let mut tabs_top_inset = 0;
-    if spec.modules & MODULE_BOOK != 0 {
-        y += cfg.inter_gap;
-        hero = RectI::new(x, y, w, hero_h);
-        y += hero_h;
+    let order = valid_module_order(spec.module_order);
+    for module in order {
+        match module {
+            ORDER_READING_PULSE => {
+                if spec.modules & MODULE_STATS != 0 {
+                    y += cfg.inter_gap;
+                    stats = RectI::new(x, y, w, stats_h);
+                    y += stats_h;
+                }
+            }
+            ORDER_LIBRARY => {
+                if spec.modules & MODULE_LIBRARY != 0 {
+                    // Align the visual pill top to the module gap while the
+                    // 56 px hit row starts at the previous module's bottom;
+                    // this keeps the tabs-to-list spacing smaller than the
+                    // separation between Home modules.
+                    tabs_top_inset = cfg.inter_gap.min(SHELF_TABS_H - SHELF_TAB_PILL_H);
+                    let row_y = y + cfg.inter_gap - tabs_top_inset;
+                    library = RectI::new(x, row_y, w, library_h);
+                    y = library.bottom();
+                }
+            }
+            ORDER_SHORTCUTS => {
+                y += cfg.inter_gap;
+                entries = RectI::new(x, y, w, entries_h);
+                y += entries_h;
+            }
+            _ => {}
+        }
     }
-    if spec.modules & MODULE_STATS != 0 {
-        y += cfg.inter_gap;
-        stats = RectI::new(x, y, w, stats_h);
-        y += stats_h;
-    }
-    if spec.modules & MODULE_LIBRARY != 0 {
-        // Align the visual shelf-tab pill top to the same gap as the
-        // hero→strip border gap: the pill normally sits 8 px inside the
-        // 56 px hit row, so pull the row up by that inset while leaving a
-        // 2 px hit-rect clearance (compact levels use a smaller top inset).
-        let centered_inset = (SHELF_TABS_H - SHELF_TAB_PILL_H) / 2;
-        tabs_top_inset = centered_inset.min((cfg.inter_gap - SECTION_HIT_GAP).max(0));
-        let row_y = y + cfg.inter_gap - tabs_top_inset;
-        library = RectI::new(x, row_y, w, library_h);
-        y = library.bottom();
-    }
-    y += cfg.inter_gap;
-    let entries = RectI::new(x, y, w, entries_h);
-    y += entries_h;
     let total_h = y + cfg.bottom;
-
-    let hero_cover = if !hero.empty() {
-        RectI::new(
-            hero.x + cfg.hero_pad + COVER_FRAME,
-            hero.y + (hero.h - (HERO_COVER_H + 2 * COVER_FRAME)) / 2 + COVER_FRAME,
-            HERO_COVER_W,
-            HERO_COVER_H,
-        )
-    } else {
-        RectI::default()
-    };
 
     let tabs = if library.empty() {
         RectI::default()
@@ -513,21 +967,23 @@ fn build_layout(spec: &HomeSpec, level: u8, shelf_rows: u8) -> HomeLayout {
         bottom: cfg.bottom,
         inter_gap: cfg.inter_gap,
         inner_gap: inner,
-        hero_pad: cfg.hero_pad,
+        hero_pad,
         stats_h,
         tabs_top_inset,
         status,
-        header,
         hero,
+        hero_geo,
         stats,
         library,
         entries,
-        hero_cover,
+        hero_cover: hero_geo.cover,
         tabs,
         list,
         deck,
         shelf_row_h,
         deck_tile_h,
+        deck_box_row_h,
+        shortcuts_boxed: spec.shortcuts_boxed,
         total_h,
         fits: total_h <= m.screen_h,
     }
@@ -542,6 +998,50 @@ pub fn cover_draw_rect(frame: RectI, cover_w: i32, cover_h: i32) -> RectI {
     let x = frame.x + (frame.w - cover_w).div_euclid(2);
     let y = frame.y + (frame.h - cover_h).div_euclid(2);
     RectI::new(x, y, cover_w, cover_h)
+}
+
+/// Module-row reorder arrows: 56x56 actions packed from the row's right edge
+/// with 4 px gaps; the first movable row has no up arrow, the last has no down
+/// arrow, and missing arrows leave no placeholder.
+pub fn module_actions_with_settings(
+    row: RectI,
+    index: usize,
+    count: usize,
+    has_settings: bool,
+) -> (Option<RectI>, Option<RectI>, Option<RectI>) {
+    let size = MIN_TOUCH;
+    let y = row.y + (row.h - size).max(0) / 2;
+    let mut cursor = row.right() - 4;
+    let mut down = None;
+    if count > 1 && index + 1 < count {
+        cursor -= size;
+        down = Some(RectI::new(cursor, y, size, size));
+        cursor -= 4;
+    }
+    let mut up = None;
+    if count > 1 && index > 0 {
+        cursor -= size;
+        up = Some(RectI::new(cursor, y, size, size));
+        cursor -= 4;
+    }
+    let mut gear = None;
+    if has_settings {
+        cursor -= size;
+        gear = Some(RectI::new(cursor, y, size, size));
+    }
+    let _ = cursor;
+    (up, down, gear)
+}
+
+/// 56x56 right-edge action on the fixed-first Hero row (settings gear).
+pub fn row_action(row: RectI) -> RectI {
+    let size = MIN_TOUCH;
+    RectI::new(
+        row.right() - 4 - size,
+        row.y + (row.h - size).max(0) / 2,
+        size,
+        size,
+    )
 }
 
 /// Cover bitmap buffer cap for `dsn_book_cover`: `4 + ceil(height*3/4 / 8) * height`.
@@ -630,42 +1130,316 @@ mod tests {
         Metrics::new(480, 800, 34, 18)
     }
 
-    #[test]
-    fn reference_device_and_golden_fit() {
-        let all = HomeSpec {
-            metrics: device_metrics(),
-            modules: MODULES_ALL,
+    fn book_hero(corner: bool) -> HeroSpec {
+        HeroSpec {
             has_book: true,
+            greeting: false,
+            date: true,
+            title_lines: 1,
+            series_lines: 1,
+            author: true,
+            progress: true,
+            boxed: true,
+            corner_button: corner,
+        }
+    }
+
+    fn all_spec(metrics: Metrics) -> HomeSpec {
+        HomeSpec {
+            metrics,
+            modules: MODULES_ALL,
+            module_order: MODULE_ORDER_DEFAULT,
+            hero: book_hero(true),
+            shortcuts_boxed: false,
             degraded: false,
             shelf_rows: 3,
             entry_rows: 2,
-        };
+        }
+    }
+
+    #[test]
+    fn reference_device_and_golden_fit_at_base_spacing() {
+        let all = all_spec(device_metrics());
         let layout = layout_home(&all);
         assert_eq!(layout.level, 0);
         assert_eq!(layout.shelf_rows, 3);
         assert_eq!(layout.status, RectI::new(22, 1, 422, 20));
-        assert_eq!(layout.total_h, 764);
+        assert_eq!(layout.total_h, 761);
         assert_eq!(layout.stats_h, pulse_strip_height(30, 25));
         assert_eq!(layout.stats_h, 67);
-        assert_eq!(layout.inter_gap, 16);
+        assert_eq!(layout.inter_gap, 10);
         assert!(layout.fits);
-        assert_eq!(layout.hero.h, 152);
-        assert_eq!(layout.hero_cover.w, 88);
-        assert_eq!(layout.hero_cover.h, 132);
+        assert_eq!(layout.hero.h, 256);
+        assert_eq!(layout.hero.y, layout.status.bottom() + STATUS_HERO_GAP);
+        assert_eq!(layout.hero_cover.w, 157);
+        assert_eq!(layout.hero_cover.h, 236);
+        assert_eq!(layout.hero_geo.cover_frame.w, 161);
+        assert_eq!(layout.hero_geo.cover_frame.h, 240);
 
-        let golden = layout_home(&HomeSpec {
-            metrics: golden_metrics(),
-            modules: MODULES_ALL,
-            has_book: true,
-            degraded: false,
-            shelf_rows: 3,
-            entry_rows: 2,
-        });
+        let mut unboxed = all_spec(device_metrics());
+        unboxed.hero.boxed = false;
+        let unboxed_layout = layout_home(&unboxed);
+        assert_eq!(unboxed_layout.hero_pad, 4);
+        assert_eq!(unboxed_layout.hero.h, 248);
+        assert_eq!(
+            unboxed_layout.hero.y,
+            unboxed_layout.status.bottom() + STATUS_HERO_GAP
+        );
+        assert!(unboxed_layout.fits);
+
+        let golden = layout_home(&all_spec(golden_metrics()));
         assert_eq!(golden.status, RectI::new(22, 10, 436, 20));
-        assert_eq!(golden.total_h, 740);
+        assert_eq!(golden.total_h, 754);
         assert_eq!(golden.stats_h, pulse_strip_height(34, 18));
         assert_eq!(golden.stats_h, 64);
+        assert_eq!(golden.level, 0);
         assert!(golden.fits);
+        assert_eq!(golden.hero.h, 256);
+    }
+
+    #[test]
+    fn hero_cover_corner_separator_and_clearance_geometry() {
+        let metrics = device_metrics();
+        let layout = layout_home(&all_spec(metrics));
+        let geo = layout.hero_geo;
+        let hero = layout.hero;
+        let corner = geo.corner.unwrap();
+        assert_eq!(corner.w, 56);
+        assert_eq!(corner.h, 56);
+        assert_eq!(corner.right(), hero.right() - layout.hero_pad);
+        assert_eq!(corner.y, hero.y + layout.hero_pad);
+        assert!(geo.separator.is_some());
+        let sep = geo.separator.unwrap();
+        assert_eq!(sep.h, 2);
+        assert_eq!(sep.x, geo.text_x);
+        assert_eq!(sep.right(), corner.x - 8);
+        assert_eq!(geo.title.unwrap().y, corner.bottom() + 8);
+
+        // Without the corner button the separator reaches the text column's
+        // right edge and the title is free of the button clearance.
+        let mut no_corner = all_spec(metrics);
+        no_corner.hero.corner_button = false;
+        let gc = layout_home(&no_corner).hero_geo;
+        assert!(gc.corner.is_none());
+        let sep = gc.separator.unwrap();
+        assert_eq!(sep.right(), layout.hero.right() - layout.hero_pad);
+        let title = gc.title.unwrap();
+        assert!(title.y <= corner_bottom(layout.hero, layout.hero_pad) + 8);
+
+        // All four header states: separator only below a visible header block;
+        // title always starts >=8 px below the corner button when present.
+        for greeting in [false, true] {
+            for date in [false, true] {
+                for corner_on in [false, true] {
+                    let mut spec = all_spec(metrics);
+                    spec.hero.greeting = greeting;
+                    spec.hero.date = date;
+                    spec.hero.corner_button = corner_on;
+                    let l = layout_home(&spec);
+                    let g = l.hero_geo;
+                    assert_eq!(
+                        g.separator.is_some(),
+                        greeting || date,
+                        "greeting={greeting} date={date}"
+                    );
+                    if corner_on {
+                        let c = g.corner.unwrap();
+                        assert!(
+                            g.title.unwrap().y >= c.bottom() + 8,
+                            "title clearance greeting={greeting} date={date}"
+                        );
+                        if let Some(sep) = g.separator {
+                            assert_eq!(sep.right(), c.x - 8);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn corner_bottom(hero: RectI, pad: i32) -> i32 {
+        hero.y + pad + MIN_TOUCH
+    }
+
+    #[test]
+    fn hero_wrapping_and_tall_content_geometry() {
+        let metrics = device_metrics();
+        let mut tall = all_spec(metrics);
+        tall.hero.greeting = true;
+        tall.hero.title_lines = 2;
+        tall.hero.series_lines = 2;
+        let layout = layout_home(&tall);
+        let geo = layout.hero_geo;
+        assert!(layout.hero.h > 256);
+        assert_eq!(geo.title.unwrap().h, 2 * metrics.body_lh);
+        assert_eq!(geo.series.unwrap().h, metrics.small_lh);
+        assert!(geo.title.unwrap().bottom() <= geo.series.unwrap().y);
+        assert!(geo.series.unwrap().bottom() <= geo.author.unwrap().y);
+        assert!(geo.author.unwrap().bottom() <= geo.percent.unwrap().y);
+        assert!(geo.percent.unwrap().bottom() <= geo.bar.unwrap().y);
+        assert_eq!(
+            geo.bar.unwrap().bottom(),
+            layout.hero.bottom() - layout.hero_pad
+        );
+        assert_eq!(geo.bar.unwrap().w, geo.text_w - HERO_PROGRESS_RIGHT_PAD);
+        assert_eq!(geo.percent.unwrap().w, geo.bar.unwrap().w);
+        assert_eq!(
+            geo.bar.unwrap().right(),
+            layout.hero.right() - layout.hero_pad - HERO_PROGRESS_RIGHT_PAD
+        );
+    }
+
+    #[test]
+    fn hero_empty_geometry_is_compact_and_clears_button() {
+        for (greeting, date, corner_on) in [
+            (false, true, true),
+            (false, false, true),
+            (false, false, false),
+            (true, true, true),
+        ] {
+            let mut spec = all_spec(device_metrics());
+            spec.hero = HeroSpec {
+                has_book: false,
+                greeting,
+                date,
+                title_lines: 0,
+                series_lines: 0,
+                author: false,
+                progress: false,
+                boxed: true,
+                corner_button: corner_on,
+            };
+            let layout = layout_home(&spec);
+            let g = layout.hero_geo;
+            assert!(g.cover.empty());
+            assert!(g.now_reading.is_none());
+            assert!(g.title.is_none());
+            assert!(g.series.is_none());
+            assert!(g.author.is_none());
+            assert!(g.percent.is_none());
+            assert!(g.bar.is_none());
+            assert!(g.empty_title.is_some() && g.empty_subtitle.is_some());
+            assert!(layout.hero.h < 256);
+            assert_eq!(g.separator.is_some(), greeting || date);
+            if corner_on {
+                let c = g.corner.unwrap();
+                assert_eq!(c.w, 56);
+                assert_eq!(c.h, 56);
+                assert!(g.empty_title.unwrap().y >= c.bottom() + 8);
+            }
+            let sub = g.empty_subtitle.unwrap();
+            assert!(sub.bottom() <= layout.hero.bottom());
+        }
+    }
+
+    #[test]
+    fn cover_frame_crop_math_and_cover_buffer_cap() {
+        let frame = RectI::new(100, 100, 157, 236);
+        // 3:4 cover (177x236): centre crop inside the 2:3 slot.
+        let wide = cover_draw_rect(frame, 177, 236);
+        assert_eq!(wide, RectI::new(90, 100, 177, 236));
+        assert!(wide.x < frame.x && wide.right() > frame.right());
+        // 2:3 cover: exact fit.
+        assert_eq!(cover_draw_rect(frame, 157, 236), frame);
+        assert_eq!(
+            cover_draw_rect(RectI::new(0, 0, 64, 96), 72, 96),
+            RectI::new(-4, 0, 72, 96)
+        );
+        assert_eq!(cover_buffer_cap(236), 5432);
+        assert_eq!(cover_buffer_cap(132), 1720);
+        assert!(
+            (HERO_COVER_W * 3 - HERO_COVER_H * 2).abs() <= 1,
+            "2:3 cover ratio"
+        );
+        assert_eq!(COVER_FRAME, 2);
+    }
+
+    #[test]
+    fn arbitrary_module_order_flows_after_fixed_first_hero() {
+        let metrics = device_metrics();
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        for order in orders {
+            let mut spec = all_spec(metrics);
+            spec.module_order = order;
+            let l = layout_home(&spec);
+            assert_eq!(l.level, 0);
+            assert!(l.fits);
+            assert!(l.hero.bottom() < l.stats.y || order[0] != 0);
+            let mut previous_bottom = l.hero.bottom();
+            for module in order {
+                match module {
+                    0 => {
+                        assert_eq!(l.stats.y, previous_bottom + l.inter_gap);
+                        previous_bottom = l.stats.bottom();
+                    }
+                    1 => {
+                        let tabs = shelf_tabs_geometry_with_inset(l.tabs, l.tabs_top_inset);
+                        assert_eq!(tabs.outer.y, previous_bottom + l.inter_gap);
+                        previous_bottom = l.library.bottom();
+                    }
+                    2 => {
+                        assert_eq!(l.entries.y, previous_bottom + l.inter_gap);
+                        previous_bottom = l.entries.bottom();
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            assert_eq!(l.total_h, previous_bottom + l.bottom);
+        }
+    }
+
+    #[test]
+    fn module_row_actions_omit_boundary_arrows_and_keep_56px_targets() {
+        let row = RectI::new(20, 200, 426, 64);
+        let single = module_actions_with_settings(row, 0, 1, false);
+        assert!(single.0.is_none() && single.1.is_none() && single.2.is_none());
+        for (index, has_up, has_down) in [(0, false, true), (1, true, true), (2, true, false)] {
+            let (up, down, _) = module_actions_with_settings(row, index, 3, false);
+            assert_eq!(up.is_some(), has_up, "row {index}");
+            assert_eq!(down.is_some(), has_down, "row {index}");
+            let mut last_right = row.right() - 4;
+            if let Some(down) = down {
+                assert_eq!(down.w, 56);
+                assert_eq!(down.h, 56);
+                assert_eq!(down.right(), last_right);
+                last_right = down.x - 4;
+            }
+            if let Some(up) = up {
+                assert_eq!(up.w, 56);
+                assert_eq!(up.h, 56);
+                assert_eq!(up.right(), last_right);
+            }
+        }
+        let gear = row_action(row);
+        assert_eq!(gear.w, 56);
+        assert_eq!(gear.h, 56);
+        assert_eq!(gear.right(), row.right() - 4);
+        // Shortcuts row: settings gear rightmost, arrows packed left of it.
+        for (index, has_up, has_down) in [(0, false, true), (1, true, true), (2, true, false)] {
+            let (up, down, gear) = module_actions_with_settings(row, index, 3, true);
+            let gear = gear.unwrap();
+            assert_eq!(gear.w, 56);
+            assert_eq!(gear.h, 56);
+            assert_eq!(up.is_some(), has_up);
+            assert_eq!(down.is_some(), has_down);
+            let mut last = row.right() - 4;
+            if let Some(down) = down {
+                assert_eq!(down.right(), last);
+                last = down.x - 4;
+            }
+            if let Some(up) = up {
+                assert_eq!(up.right(), last);
+                last = up.x - 4;
+            }
+            assert_eq!(gear.right(), last, "gear is the leftmost action icon");
+        }
     }
 
     #[test]
@@ -709,8 +1483,6 @@ mod tests {
                 }
             }
         }
-        // Last row's only arrow is the rightmost action; first row's only
-        // arrow is also rightmost; middle rows show up then down.
         let first = entry_actions(row, 0, 4);
         assert!(first.up.is_none());
         assert_eq!(first.down.unwrap().right(), row.right() - 4);
@@ -725,48 +1497,20 @@ mod tests {
     #[test]
     fn pulse_strip_three_equal_zones_dividers_and_segmented_tab_geometry() {
         let cases = [
-            (
-                "device standard",
-                HomeSpec {
-                    metrics: device_metrics(),
-                    modules: MODULES_ALL,
-                    has_book: true,
-                    degraded: false,
-                    shelf_rows: 3,
-                    entry_rows: 2,
-                },
-            ),
-            (
-                "golden standard",
-                HomeSpec {
-                    metrics: golden_metrics(),
-                    modules: MODULES_ALL,
-                    has_book: true,
-                    degraded: false,
-                    shelf_rows: 3,
-                    entry_rows: 2,
-                },
-            ),
+            ("device standard", all_spec(device_metrics())),
+            ("golden standard", all_spec(golden_metrics())),
             (
                 "device compacted degraded",
                 HomeSpec {
-                    metrics: device_metrics(),
-                    modules: MODULES_ALL,
-                    has_book: true,
                     degraded: true,
-                    shelf_rows: 3,
-                    entry_rows: 2,
+                    ..all_spec(device_metrics())
                 },
             ),
             (
                 "device library hidden",
                 HomeSpec {
-                    metrics: device_metrics(),
-                    modules: MODULE_BOOK | MODULE_STATS,
-                    has_book: true,
-                    degraded: false,
-                    shelf_rows: 3,
-                    entry_rows: 2,
+                    modules: MODULE_STATS,
+                    ..all_spec(device_metrics())
                 },
             ),
         ];
@@ -783,24 +1527,16 @@ mod tests {
                 "{name}: pulse floor {}",
                 layout.stats_h
             );
-            // Value line + caption line + 2 px border on each side + 4 px
-            // inner clearance above and below always fit inside the strip.
             let value_lh = spec.metrics.body_lh.max(PULSE_FLAME_H);
             let caption_lh = spec.metrics.small_lh;
             assert!(
                 layout.stats_h
                     >= value_lh + caption_lh + 2 * PULSE_STRIP_BORDER + 2 * PULSE_STRIP_PAD,
-                "{name}: strip {} < block {}+{}+borders/padding",
-                layout.stats_h,
-                value_lh,
-                caption_lh
+                "{name}: strip {} < block",
+                layout.stats_h
             );
-            assert_eq!(
-                layout.stats.w, spec.metrics.content_w,
-                "{name}: full content width"
-            );
+            assert_eq!(layout.stats.w, spec.metrics.content_w);
             let pulse = pulse_strip_geometry(layout.stats);
-            // Three contiguous equal zones cover the full strip width.
             assert_eq!(pulse.zones[0].x, layout.stats.x);
             assert_eq!(pulse.zones[0].y, layout.stats.y);
             assert_eq!(pulse.zones[0].h, layout.stats.h);
@@ -808,10 +1544,7 @@ mod tests {
             assert_eq!(pulse.zones[0].right(), pulse.zones[1].x);
             assert_eq!(pulse.zones[1].right(), pulse.zones[2].x);
             let widths = [pulse.zones[0].w, pulse.zones[1].w, pulse.zones[2].w];
-            assert!(
-                widths.iter().max().unwrap() - widths.iter().min().unwrap() <= 1,
-                "{name}: equal zones {widths:?}"
-            );
+            assert!(widths.iter().max().unwrap() - widths.iter().min().unwrap() <= 1);
             let expected_b1 = layout.stats.x + layout.stats.w / 3;
             let expected_b2 = layout.stats.x + (layout.stats.w * 2) / 3;
             assert_eq!(pulse.zones[1].x, expected_b1);
@@ -834,76 +1567,36 @@ mod tests {
                     assert_eq!(hit.h, SHELF_TABS_H);
                     assert!(hit.h >= MIN_TOUCH);
                 }
-                // The hit row never overlaps the strip/previous section and
-                // the visual pill top gap equals the hero→strip gap.
-                if !layout.hero.empty() && !layout.stats.empty() {
-                    assert!(layout.tabs.y >= layout.stats.bottom());
-                    let visual_hero_gap = layout.stats.y - layout.hero.bottom();
-                    let visual_library_gap = tabs.outer.y - layout.stats.bottom();
-                    assert_eq!(
-                        visual_library_gap, visual_hero_gap,
-                        "{name}: hero→strip {visual_hero_gap} vs strip→library pill {visual_library_gap}"
-                    );
-                    assert_eq!(visual_hero_gap, layout.inter_gap);
-                }
                 let sw = [tabs.segments[0].w, tabs.segments[1].w, tabs.segments[2].w];
-                assert!(
-                    sw.iter().max().unwrap() - sw.iter().min().unwrap() <= 1,
-                    "{name}: equal segments {sw:?}"
-                );
+                assert!(sw.iter().max().unwrap() - sw.iter().min().unwrap() <= 1);
                 assert_eq!(tabs.segments[0].x, tabs.outer.x + SHELF_TAB_INSET);
                 assert_eq!(
                     tabs.segments[2].right(),
                     tabs.outer.right() - SHELF_TAB_INSET
                 );
-                // Outer padding accounts for the small difference between the
-                // strip's 1/3 and 2/3 dividers and segmented tab edges.
                 let diffs = [
                     (pulse.dividers[0].x - tabs.segments[0].right()).abs(),
                     (pulse.dividers[1].x - tabs.segments[1].right()).abs(),
                 ];
-                assert!(
-                    diffs[0] <= 4 && diffs[1] <= 4,
-                    "{name}: divider/segment alignment {diffs:?}"
-                );
+                assert!(diffs[0] <= 4 && diffs[1] <= 4);
             }
         }
-        // Device standard safe-area check: level 0, 16 px equal module gaps,
-        // 3 boxed shelf rows + 2 shortcut rows, 67 px strip, within 788 px.
-        let device = layout_home(&HomeSpec {
-            metrics: device_metrics(),
-            modules: MODULES_ALL,
-            has_book: true,
-            degraded: false,
-            shelf_rows: 3,
-            entry_rows: 2,
-        });
-        assert_eq!(device.level, 0);
-        assert_eq!(device.inter_gap, 16);
-        assert_eq!(device.stats_h, pulse_strip_height(30, 25));
-        assert_eq!(device.total_h, 764);
-        assert!(device.fits);
-        assert_eq!(device.shelf_rows, 3);
-        assert_eq!(device.tabs_top_inset, 8);
+        let device = layout_home(&all_spec(device_metrics()));
+        assert_eq!(device.tabs_top_inset, 10);
         let device_tabs = shelf_tabs_geometry_with_inset(device.tabs, device.tabs_top_inset);
-        assert_eq!(device_tabs.outer.y - device.stats.bottom(), 16);
-        assert_eq!(device.stats.y - device.hero.bottom(), 16);
-        assert!(device.tabs.y >= device.stats.bottom());
+        assert_eq!(device_tabs.outer.y - device.stats.bottom(), 10);
+        assert_eq!(device.stats.y - device.hero.bottom(), 10);
         let device_box = shelf_box_geometry(device.list, 3, device.shelf_row_h);
-        assert_eq!(device.deck.y - device_box.box_rect.bottom(), 16);
+        assert_eq!(device.deck.y - device_box.box_rect.bottom(), 10);
         assert_eq!(device.deck.y, device.entries.y);
-        let golden = layout_home(&HomeSpec {
-            metrics: golden_metrics(),
-            modules: MODULES_ALL,
-            has_book: true,
-            degraded: false,
-            shelf_rows: 3,
-            entry_rows: 2,
-        });
-        assert_eq!(golden.level, 0);
-        assert_eq!(golden.stats_h, pulse_strip_height(34, 18));
-        assert_eq!(golden.total_h, 740);
-        assert!(golden.fits);
+        assert_eq!(
+            device.tabs.y,
+            device.hero.bottom() + device.inter_gap + device.stats.h
+        );
+        assert!(
+            device.list.y - device_tabs.outer.bottom() < device.stats.y - device.hero.bottom(),
+            "library tabs-to-rows spacing must be smaller than module separation"
+        );
     }
 
     #[test]
@@ -959,16 +1652,7 @@ mod tests {
             );
         }
 
-        // Max-across-shelves reserve: 3/2/1/0 row layouts shrink and fit;
-        // the fallback 3->2 cap still works when styles need it.
-        let base = HomeSpec {
-            metrics: device_metrics(),
-            modules: MODULES_ALL,
-            has_book: true,
-            degraded: false,
-            shelf_rows: 3,
-            entry_rows: 2,
-        };
+        let base = all_spec(device_metrics());
         let l3 = layout_home(&base);
         let l2 = layout_home(&HomeSpec {
             shelf_rows: 2,
@@ -989,21 +1673,13 @@ mod tests {
         );
         assert!(l3.total_h > l2.total_h && l2.total_h > l1.total_h && l1.total_h > l0.total_h);
         assert_eq!(l0.list.h, shelf_empty_height(25));
-        assert_eq!(
-            layout_home(&HomeSpec {
-                metrics: Metrics::new(466, 788, 44, 32),
-                modules: MODULES_ALL,
-                has_book: true,
-                degraded: true,
-                shelf_rows: 3,
-                entry_rows: 2,
-            })
-            .shelf_rows,
-            2
-        );
+        let huge = layout_home(&HomeSpec {
+            metrics: Metrics::new(466, 788, 44, 32),
+            degraded: true,
+            ..all_spec(Metrics::new(466, 788, 44, 32))
+        });
+        assert_eq!(huge.shelf_rows, 2);
 
-        // Plain progress reserves its measured width on the title line and
-        // the title gets the remaining width with an 8 px gap.
         let row = RectI::new(29, 0, 422, 57);
         let (tx, tw, sw, px) = shelf_text_metrics(row, 0);
         assert_eq!(tx, 29 + SHELF_ROW_PAD + SHELF_LEADING_W);
@@ -1018,50 +1694,17 @@ mod tests {
         assert_eq!(tw2, px2 - SHELF_PROGRESS_GAP - tx2);
         assert_eq!(sw2, row.right() - SHELF_ROW_PAD - tx);
         assert!(tw2 > 0 && tw2 < tw);
-        // Long titles ellipsize within tw2 and can never overlap progress.
         assert!(tx2 + tw2 + SHELF_PROGRESS_GAP == px2);
         assert!(px2 >= tx2);
     }
 
     #[test]
-    fn customize_two_segment_pill_geometry_and_touch_targets() {
-        for w in [426, 440] {
-            let row = RectI::new(20, 100, w, SHELF_TABS_H);
-            let tabs = customize_tabs_geometry(row);
-            assert_eq!(tabs.outer.x, row.x);
-            assert_eq!(tabs.outer.w, row.w);
-            assert_eq!(tabs.outer.h, SHELF_TAB_PILL_H);
-            assert_eq!(tabs.outer.y, row.y + (SHELF_TABS_H - SHELF_TAB_PILL_H) / 2);
-            assert_eq!(tabs.segments[0].x, tabs.outer.x + SHELF_TAB_INSET);
-            assert_eq!(
-                tabs.segments[1].right(),
-                tabs.outer.right() - SHELF_TAB_INSET
-            );
-            assert_eq!(tabs.segments[0].h, SHELF_TAB_PILL_H - 2 * SHELF_TAB_INSET);
-            assert!((tabs.segments[0].w - tabs.segments[1].w).abs() <= 1);
-            for i in 0..2 {
-                assert_eq!(tabs.hits[i].x, tabs.segments[i].x);
-                assert_eq!(tabs.hits[i].w, tabs.segments[i].w);
-                assert_eq!(tabs.hits[i].y, row.y);
-                assert_eq!(tabs.hits[i].h, SHELF_TABS_H);
-                assert!(tabs.hits[i].h >= MIN_TOUCH);
-            }
-        }
-    }
-
-    #[test]
-    fn degraded_device_compacts_then_drops_to_two_rows_only_if_needed() {
+    fn degraded_and_large_metrics_compact_then_drop_shelf_rows() {
         let degraded = layout_home(&HomeSpec {
-            metrics: device_metrics(),
-            modules: MODULES_ALL,
-            has_book: true,
             degraded: true,
-            shelf_rows: 3,
-            entry_rows: 2,
+            ..all_spec(device_metrics())
         });
         assert_eq!(degraded.shelf_rows, 3);
-        assert_eq!(degraded.level, 1);
-        assert_eq!(degraded.total_h, 759);
         assert!(degraded.fits);
         assert!(degraded.total_h <= 788);
         let degraded_box = shelf_box_geometry(degraded.list, 3, degraded.shelf_row_h);
@@ -1076,31 +1719,25 @@ mod tests {
         );
         assert!(degraded.tabs.y >= degraded.stats.bottom());
 
+        let huge_metrics = Metrics::new(466, 788, 44, 32);
         let huge = HomeSpec {
-            metrics: Metrics::new(466, 788, 44, 32),
-            modules: MODULES_ALL,
-            has_book: true,
+            metrics: huge_metrics,
             degraded: true,
-            shelf_rows: 3,
-            entry_rows: 2,
+            ..all_spec(huge_metrics)
         };
         let fallback = layout_home(&huge);
         assert_eq!(fallback.shelf_rows, 2);
     }
 
     #[test]
-    fn hidden_modules_shrink_total_and_keep_entries() {
-        let focus = layout_home(&HomeSpec {
-            metrics: golden_metrics(),
-            modules: MODULE_BOOK,
-            has_book: true,
-            degraded: false,
-            shelf_rows: 3,
-            entry_rows: 2,
-        });
+    fn hidden_modules_shrink_total_and_keep_shortcuts() {
+        let mut spec = all_spec(golden_metrics());
+        spec.modules = 0;
+        let focus = layout_home(&spec);
         assert!(focus.stats.empty() && focus.library.empty());
         assert!(!focus.entries.empty());
-        assert!(focus.total_h < 600);
+        assert!(!focus.hero.empty());
+        assert!(focus.total_h < 500);
     }
 
     #[test]
@@ -1143,7 +1780,6 @@ mod tests {
                         assert_eq!(t.w, tw, "equal row width");
                         assert_eq!(t.h, 64);
                     }
-                    // Full content width with equal gaps.
                     let total = cnt as i32 * tw
                         + (cnt as i32 - 1).max(0)
                             * (tiles[start + 1].x - tiles[start].right()).max(0);
@@ -1164,18 +1800,10 @@ mod tests {
                 }
             }
         }
-        // One-row Home is more compact than two rows.
-        let base = HomeSpec {
-            metrics: device_metrics(),
-            modules: MODULES_ALL,
-            has_book: true,
-            degraded: false,
-            shelf_rows: 3,
-            entry_rows: 1,
-        };
+        let mut base = all_spec(device_metrics());
+        base.entry_rows = 1;
         let one = layout_home(&base);
         let two = layout_home(&HomeSpec {
-            shelf_rows: 3,
             entry_rows: 2,
             ..base
         });
@@ -1187,20 +1815,110 @@ mod tests {
     }
 
     #[test]
-    fn cover_frame_and_crop_math() {
-        let frame = RectI::new(100, 100, 88, 132);
-        // 3:4 cover (99x132): centre crop inside the 2:3 slot.
-        let wide = cover_draw_rect(frame, 99, 132);
-        assert_eq!(wide, RectI::new(94, 100, 99, 132));
-        assert!(wide.x < frame.x && wide.right() > frame.right());
-        // 2:3 cover: exact fit.
-        assert_eq!(cover_draw_rect(frame, 88, 132), frame);
-        assert_eq!(
-            cover_draw_rect(RectI::new(0, 0, 64, 96), 72, 96),
-            RectI::new(-4, 0, 72, 96)
-        );
-        assert_eq!(cover_buffer_cap(132), 1720);
-        assert_eq!(cover_buffer_cap(96), 868);
+    fn shortcut_boxed_geometry_compacts_and_divides_rows() {
+        for (metrics, widths) in [
+            (device_metrics(), [426, 422, 478]),
+            (golden_metrics(), [440, 436, 478]),
+        ] {
+            let box_row_h = shortcut_box_row_h(metrics.small_lh);
+            for width in widths {
+                let deck = RectI::new(20, 600, width, 200);
+                for n in 1..=8 {
+                    let (r1, r2) = shortcut_row_counts(n);
+                    let rows: usize = if r2 == 0 { 1 } else { 2 };
+                    let unboxed_h = rows as i32 * 64.max(32 + 2 + metrics.small_lh + 10)
+                        + (rows as i32 - 1) * SHORTCUT_ROW_GAP;
+                    let geom = shortcut_box_geometry(deck, box_row_h, n);
+                    assert_eq!(geom.tile_count, n);
+                    assert_eq!(geom.box_rect.x, deck.x);
+                    assert_eq!(geom.box_rect.w, width);
+                    assert_eq!(geom.box_rect.y, deck.y);
+                    let box_h = shortcut_box_height(rows, box_row_h);
+                    assert_eq!(geom.box_rect.h, box_h);
+                    assert!(
+                        box_h < unboxed_h,
+                        "boxed height {box_h} vs unboxed {unboxed_h}"
+                    );
+                    assert_eq!(
+                        geom.col_divider_count,
+                        r1.saturating_sub(1) + r2.saturating_sub(1)
+                    );
+                    assert_eq!(geom.row_divider.is_some(), rows == 2);
+                    if let Some(rule) = geom.row_divider {
+                        assert_eq!(rule.x, deck.x);
+                        assert_eq!(rule.w, width);
+                        assert_eq!(rule.h, SHORTCUT_DIVIDER);
+                        assert_eq!(rule.y, geom.tiles[r1].y - SHORTCUT_DIVIDER);
+                        assert_eq!(rule.bottom(), geom.tiles[r1].y);
+                    }
+                    let mut divider_index = 0usize;
+                    for row in 0..rows {
+                        let (start, count) = if row == 0 { (0, r1) } else { (r1, r2) };
+                        let tw = geom.tiles[start].w;
+                        assert!(tw >= 56 || width < 400, "touch width {tw}");
+                        if row == 0 {
+                            assert_eq!(geom.tiles[start].y, deck.y + SHORTCUT_BOX_BORDER);
+                        } else {
+                            assert_eq!(
+                                geom.tiles[start].y,
+                                geom.tiles[0].y + box_row_h + SHORTCUT_DIVIDER
+                            );
+                        }
+                        assert_eq!(geom.tiles[start].h, box_row_h);
+                        for i in 0..count {
+                            let tile = geom.tiles[start + i];
+                            assert_eq!(tile.w, tw, "equal width row {row} n={n}");
+                            assert_eq!(tile.h, box_row_h);
+                            assert!(tile.x >= deck.x + SHORTCUT_BOX_BORDER);
+                            assert!(tile.right() <= deck.right() - SHORTCUT_BOX_BORDER);
+                            if i > 0 {
+                                let prev = geom.tiles[start + i - 1];
+                                let div = geom.col_dividers[divider_index];
+                                assert_eq!(div.x, prev.right());
+                                assert_eq!(div.w, SHORTCUT_DIVIDER);
+                                assert_eq!(div.y, tile.y);
+                                assert_eq!(div.h, box_row_h);
+                                assert_eq!(tile.x, div.right());
+                                divider_index += 1;
+                            }
+                        }
+                        let total =
+                            count as i32 * tw + (count as i32 - 1).max(0) * SHORTCUT_DIVIDER;
+                        let inner_w = width - 2 * SHORTCUT_BOX_BORDER;
+                        assert!(total <= inner_w);
+                        assert!(inner_w - total < count as i32);
+                    }
+                }
+            }
+            let mut spec = all_spec(metrics);
+            spec.entry_rows = 2;
+            let unboxed = layout_home(&spec);
+            let boxed = layout_home(&HomeSpec {
+                shortcuts_boxed: true,
+                ..spec
+            });
+            assert!(boxed.shortcuts_boxed);
+            assert_eq!(boxed.deck.w, unboxed.deck.w);
+            assert!(boxed.deck.h < unboxed.deck.h);
+            assert_eq!(
+                unboxed.deck.h - boxed.deck.h,
+                2 * (unboxed.deck_tile_h - unboxed.deck_box_row_h) + SHORTCUT_ROW_GAP
+                    - 2 * SHORTCUT_BOX_BORDER
+                    - SHORTCUT_DIVIDER
+            );
+            assert_eq!(
+                unboxed.total_h - boxed.total_h,
+                unboxed.deck.h - boxed.deck.h
+            );
+            spec.entry_rows = 1;
+            let unboxed1 = layout_home(&spec);
+            let boxed1 = layout_home(&HomeSpec {
+                shortcuts_boxed: true,
+                ..spec
+            });
+            assert!(boxed1.deck.h < unboxed1.deck.h);
+            assert!(boxed1.total_h < unboxed1.total_h);
+        }
     }
 
     #[test]

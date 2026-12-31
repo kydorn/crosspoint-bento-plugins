@@ -1,19 +1,59 @@
 # Bento Home — Product Requirements Document
 
+**0.3.0 Hero module addendum (current):** Home now has one mandatory,
+fixed-first Hero module (no separate header row) owning optional Greeting
+(default off), optional Date (default on), the 56×56 Customize corner sliders
+button, always-shown 157×236 cover (2 px frame, 5,432 B cap), title (always
+max 2 lines), hero series flipped `#N · Series` on one ellipsized line,
+separate author line, centered percent and progress bar (hidden above the bar
+at 100% read, with 8 px extra right progress padding for optical centering); separator is a solid white 2 px rule ending 8 px before the
+corner button and title starts ≥8 px below the button whenever shown. Empty
+Hero is a compact black card with header/button rules and existing copy.
+Hero settings screen (gear on Hero row, same settings glyph as Settings) has
+Greeting, Date, Series, Author, Progress toggles; Customize is
+Modules-only with no tabs, and the Shortcuts row's matching gear opens a
+tabbed Back + Done Shortcuts settings level (“Shortcuts”/“Module settings”)
+with segmented Shortcuts | Settings tabs: Shortcuts holds the entry
+toggle/rename/reorder list, Settings holds the Boxed toggle (default off; one
+paper-filled 2 px rounded outer box with 2 px internal dividers replacing
+tile outlines/gaps, compact rows, not a black card) and future settings. The
+Shortcuts row gear is the leftmost
+trailing action icon, the Customize shortcut tile reuses the Hero sliders
+glyph, and the library tabs-to-rows gap is smaller than the module separation. Modules are Hero fixed
+first, optional Reading pulse/Library, Shortcuts always shown and reorderable
+after Hero with 56×56 arrows; count “N of 2 optional shown”. Customize is a
+toggleable Shortcuts entry default off; the Hero corner button is visible iff
+it is hidden (exactly one entry point). BENT v3 persists module order + Hero
+settings + Shortcuts Boxed (byte 13 bit 6 default off; v1/v2/v3 migrate
+without loss; legacy Hero-hidden ignored). Standard
+466×788 layout fits at base 10 px gaps (761 px; status→Hero gap 4 px, unboxed Hero 248 px); compact levels, degraded
+notice and 3→2 shelf fallback remain; Boxed shortcut rows compact the module
+further. 0.3.0 startup also uses a self-correcting app-folder `core.cache` snapshot
+(BHCS v1, ≤12 KiB): valid cached Home paints first (cover/icons synchronous),
+then a post-frame tick checks fresh discovery/dashboard/stats and repaints
+once only when changed; missing/invalid snapshots keep the synchronous full
+load and rewrite. Measured 0.3.0: 223 walks / 146 goldens
+(146 PNG + .elements), 71 app unit tests, heap 37,432/41,216, stack
+5,604/6,400, asks 221,680 / code 168,620, app.bin 173,724 B, APP_MEM 266240,
+APP_STACK 6400. Statements below describe earlier 0.1/0.2 behaviour where they
+differ.
+
+
 **Platform:** Xteink X4 Pro (480×800 e-ink, PSRAM, dessen + XPUI) · **Status:** shipped 0.1.0 — QA Round 12 READY (12/12 PRD PASS) on final 158,612 B build · **Date:** 2026-12-29  
 **Evidence base:** [`mocks/home/designs/b-bento/`](../../mocks/home/designs/b-bento/) (approved sole proposal), [`mocks/home/VIABILITY.md`](../../mocks/home/VIABILITY.md), [`mocks/home/README.md`](../../mocks/home/README.md), [`mocks/home/DESIGN-BRIEF.md`](../../mocks/home/DESIGN-BRIEF.md), [`library/README.md`](../../library/README.md), [`AGENTS.md`](../../AGENTS.md). **Deliverable:** product/design contract for the tech spec; no plugin code is defined here.
 
-**0.2.0 split addendum (current):** Reading Stats is now a **standalone plugin**
-([`reading-stats/`](../../reading-stats/README.md), version 0.1.0, manifest id
-`org.example.reading-stats`, PSRAM, launched from Home → Plugins or from Bento
-Home's discovered Reading Stats shortcut / reading-pulse strip). Bento Home
-removed its built-in pushed Reading Stats screen, current-book strip,
-64×96 cover and `Target::Stats`; it keeps the Home current-book hero and the
-unified Home reading-pulse strip. A valid discovered Reading Stats plugin
-(manifest id `org.example.reading-stats` or no-id folder `reading-stats`) keeps
-the same default order/glyph/label and launches as its own app via
-`Target::PluginApp`; when absent there is no Reading Stats tile and the pulse
-tap shows the inline `Couldn't open Reading Stats` notice. The shared reading
+**0.2.0 split addendum (current):** Reading Stats is now the **standalone
+Bento Stats plugin** ([`bento-stats/`](../../bento-stats/README.md), version
+0.2.0, manifest id `org.example.bento-stats`, PSRAM, launched from Home →
+Plugins or from Bento Home's discovered Bento Stats shortcut / reading-pulse
+strip). Bento Home removed its built-in pushed Reading Stats screen,
+current-book strip, 64×96 cover and `Target::Stats`; it keeps the Home
+current-book hero and the unified Home reading-pulse strip. A valid discovered
+Bento Stats plugin (manifest id `org.example.bento-stats` or no-id folder
+`bento-stats`, plus the legacy `org.example.reading-stats` / `reading-stats`
+alias for existing fixtures/cards) keeps the same default order/glyph/label
+and launches as its own app via `Target::PluginApp`; when absent there is no
+stats tile and the pulse tap shows the inline launch notice. The shared reading
 cache orchestration lives in `dessen_data::reading::load_stats_with_cache`
 (BTS1 **v2**, 2,062 B, adds saturating all-time `total_seconds`; old v1 caches
 rejected and rewritten), and the standalone plugin owns the full Stats UI
@@ -21,8 +61,8 @@ including Overview (tiles/boxes/totals row + flexible weekly bars) and Reading
 days (one calendar card with Month / 3 months / Year ranges, count, readable
 ink-only calendar heat grid and Less/More legend). Current 0.2.0 build:
 `app.bin` 141,648 B, asks 186,016 B, code 137,148 B, heap 35,240/38,912
-(+10%), stack 4,516/5,132 (+13%); reading-stats `app.bin` 59,512 B, asks
-70,480 B, code 56,948 B, heap 4,456/5,120 (+14%), stack 4,670/5,632 (+20%). All statements below
+(+10%), stack 4,516/5,132 (+13%); bento-stats `app.bin` 61,652 B, asks
+72,624 B, code 59,112 B, heap 4,456/5,120 (+14%), stack 4,494/5,644 (+25%). All statements below
 that describe a built-in pushed Stats screen, Stats current-book strip/cover,
 or a built-in `reading-stats` default entry are the historical 0.1.0 contract;
 the 0.2.0 addendum and `README.md`/`CHANGELOG.md` supersede them.
@@ -97,7 +137,7 @@ The design follows the approved **Bento** proposal: black hero book tile with a 
 | **Home** | Single root dashboard and launcher | Selected as Home Launcher; cold-starts after returning from any external destination | Back/Home on root is a no-op (keep root); firmware long-Back or top-left hold remains the escape hatch to built-in Home |
 | **Customize** | Full-screen white sheet, no scrim; segmented tabs **Modules** and **Shortcuts**; back arrow + Done button | Top-right 56×56 sliders button on Home | Done, header back arrow or Back closes the sheet (state already saved) and returns to Home |
 | **Home Preview** | Third-level opaque full-screen preview opened from Customize Modules; native status strip + 56 px header back arrow / “Home preview” / rule | 56 px **Preview** button on Customize Modules | Back arrow or Back returns to Customize with tab/scroll/focus state intact |
-| **Reading Stats (0.2.0 standalone)** | Separate plugin app (`reading-stats/`), own status strip + back/title/rule header (back exits the plugin) | Discovered Reading Stats shortcut or Bento Home reading-pulse strip | Back exits the plugin; Bento shows `Couldn't open Reading Stats` when absent/failed probe |
+| **Reading Stats (0.2.0 standalone)** | Separate plugin app (`bento-stats/`), own status strip + back/title/rule header (back exits the plugin) | Discovered Reading Stats shortcut or Bento Home reading-pulse strip | Back exits the plugin; Bento shows `Couldn't open Reading Stats` when absent/failed probe |
 | **External targets** | Native Settings, File Transfer, File Explorer, Plugins; Library plugin; other plugin apps; `device.json` catalog via native Plugins picker; opened books | Shortcut tile or shelf row | Opening any target replaces Home/ends the app; firmware relaunches Home on return. Home must not assume preserved in-memory state. |
 
 - **No bottom tab bar.** Home is the only launcher; destinations are not duplicated in a tab strip.
@@ -147,7 +187,7 @@ The design follows the approved **Bento** proposal: black hero book tile with a 
 
 ### 7.5 Shortcuts grid and targets
 
-- **Grid:** balanced full-width tiling of up to **8 visible shortcuts**, each an identical agnostic tile with its own icon + label, no kind chip/grouping, no visible “Shortcuts” heading on Home/Preview (accessible `list "Shortcuts"` role remains). N≤4 draws one row; 5–8 draws two balanced rows (5→3+2, 6→3+3, 7→4+3, 8→4+4), equal widths per row, equal gaps filling the content width, 56 px minimum touch height. **No paging/More/Back cells.** Default order: `library` (if installed/valid), Settings, File Transfer, Reading Stats, Files, Plugins, then other installed plugins and catalog plugins in deterministic discovery order. Every tile label keeps the bold face including compact/word/ellipsis fallback.
+- **Grid:** balanced full-width tiling of up to **8 visible shortcuts**, each an identical agnostic tile with its own icon + label, no kind chip/grouping, no visible “Shortcuts” heading on Home/Preview (accessible `list "Shortcuts"` role remains). N≤4 draws one row; 5–8 draws two balanced rows (5→3+2, 6→3+3, 7→4+3, 8→4+4), equal widths per row, equal gaps filling the content width, 56 px minimum touch height. The optional Boxed setting (Settings tab, default off) keeps those rows/equal widths but replaces per-tile outlines/gaps with one paper-filled 2 px rounded outer outline and 2 px internal tile/row dividers with compact interior rows (not a black card; focused tiles remain solid black/white). **No paging/More/Back cells.** Default order: `library` (if installed/valid), Settings, File Transfer, Reading Stats, Files, Plugins, then other installed plugins and catalog plugins in deterministic discovery order. Every tile label keeps the bold face including compact/word/ellipsis fallback.
 - **Fixed/mandatory (`fixed: true`):** only **Settings** and **File Transfer** — native `dsn_open_home` destinations, always present, forced visible on every load, reorder-only, never hideable by toggle/corrupt record. **Files (File Explorer)** and **Plugins** are optional (default visible, toggleable, reorderable).
 - **Optional (`fixed: false`):** `library` (only when the Library plugin is installed and `app.bin` validates), Reading Stats (built-in pushed screen), Files, Plugins, other installed dessen apps (Sketchpad/Sudoku are fixture examples only), and CrossPoint `device.json` catalog plugins. All default visible; toggleable and reorderable. Strict visible cap is **8**; all entries up to 48 remain in Customize for swapping. Loaded records with >8 visible trim deterministically to fixed entries plus earliest optionals in stored order and persist the trimmed record; new optionals append visible only while a slot is free, else hidden. Hidden optional entries take no tiles; order positions persist.
 - **Max 8 controls:** when 8 are visible, unchecked optional rows render a dashed disabled checkbox, are skipped by focus/touch (taps are no-ops), and the hint reads **“Maximum 8 shortcuts”**; hiding one visible optional re-enables them with **“Up to 8 shortcuts”**. Count line reads “X of N optional shown” (compacts to “X of N shown” on wider device fonts when needed).

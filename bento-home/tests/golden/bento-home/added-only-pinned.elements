@@ -1,31 +1,30 @@
-text 193,374 15x18 | #1
-text 234,490 15x18 | #2
-text 74,212 14x34 | 4
-text 201,212 77x34 | 45 min
-text 348,212 77x34 | 45 min
-text 35,639 73x18 | File Explorer
-text 260,567 72x18 | File Transfer
-text 20,31 182x34 | Good afternoon
-text 138,490 83x18 | Harbor Lights
-text 54,456 244x34 | Lantern Coast Stories
-text 51,567 42x18 | Library
-text 20,67 73x18 | Mon 24 Nov
-text 54,432 64x18 | Nell Okoro
-text 82,297 27x18 | New
-text 54,398 163x34 | Night Orchard
-text 125,119 229x34 | No current book yet
-text 161,155 157x18 | Open a book to see it here
-text 363,297 42x18 | Pinned
-text 162,639 44x18 | Plugins
-text 367,567 82x18 | Reading Stats
-text 219,297 41x18 | Recent
-text 54,374 71x18 | Rowan Hale
-text 54,490 71x18 | Rowan Hale
-text 70,246 45x18 | STREAK
-text 159,567 49x18 | Settings
-text 264,639 63x18 | Sketchpad
-text 385,639 46x18 | Sudoku
-text 219,246 41x18 | TODAY
-text 54,340 162x34 | The Glass Tide
-text 138,374 42x18 | Tidefall
-text 369,246 34x18 | WEEK
+text 138,336 15x18 | #1
+text 138,452 15x18 | #2
+text 74,184 14x34 | 4
+text 201,184 77x34 | 45 min
+text 348,184 77x34 | 45 min
+text 35,595 73x18 | File Explorer
+text 260,523 72x18 | File Transfer
+text 166,452 83x18 | Harbor Lights
+text 54,418 244x34 | Lantern Coast Stories
+text 51,523 42x18 | Library
+text 28,42 73x18 | Mon 24 Nov
+text 54,394 64x18 | Nell Okoro
+text 82,263 27x18 | New
+text 54,360 163x34 | Night Orchard
+text 125,106 229x34 | No current book yet
+text 161,142 157x18 | Open a book to see it here
+text 363,263 42x18 | Pinned
+text 162,595 44x18 | Plugins
+text 367,523 82x18 | Reading Stats
+text 219,263 41x18 | Recent
+text 54,336 71x18 | Rowan Hale
+text 54,452 71x18 | Rowan Hale
+text 70,218 45x18 | STREAK
+text 159,523 49x18 | Settings
+text 264,595 63x18 | Sketchpad
+text 385,595 46x18 | Sudoku
+text 219,218 41x18 | TODAY
+text 54,302 162x34 | The Glass Tide
+text 166,336 42x18 | Tidefall
+text 369,218 34x18 | WEEK

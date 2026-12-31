@@ -3,7 +3,7 @@
 **Date:** 2026-12-29 · **Round 12 verdict:** **READY FOR DEVICE INSTALL/DOCS** (12/12 PRD criteria PASS; 0 FAIL · 0 BLOCKED; 0 blocking app defects; 1 minor non-blocking notice-truncation observation below; final 158,612 B build verified on real CrossPoint X4 Pro firmware in eink-qemu; all gates pass; documentation drift reported below)
 **History:** Round 11 READY (157,596 B D3 strip/C tabs/Customize tabs/shelf persistence); Round 10 READY (157,240 B arrows/Plugins optional/Preview/rename); Round 9 READY (147,064 B pulse/tab alignment); Round 8 READY (146,996 B Shortcuts/Files/catalog); Round 7 READY (145,132 B gear); Round 6 READY (144,996 B native status/Stats); Rounds 5–3 READY; Round 2 READY; Round 1 NEEDS FIXES. (Installed 157,692 B strip-fit intermediate supplied the physical feedback leading to this 158,612 B build.)
 **0.2.0 split addendum (current tree; QA not re-run):** Reading Stats is now
-the standalone `reading-stats/` plugin (0.1.1); Bento Home removed its built-in
+the standalone `bento-stats/` plugin (0.1.1); Bento Home removed its built-in
 pushed Stats screen, current-book strip/64×96 cover, `Target::Stats` and
 built-in reading-stats entry. Bento keeps the Home reading-pulse strip and
 current-book hero; the pulse strip launches the discovered standalone plugin
@@ -15,7 +15,7 @@ saturating all-time `total_seconds`; old v1 rejected/rewritten) with
 `ReadingSummary::read_days` packed heat ring. The 0.1.0 built-in Stats
 captures (`screenshots/device-stats-*.png`, golden `stats.png`) and
 built-in-Stats walks/goldens were removed; standalone plugin golden
-screenshots live in `reading-stats/screenshots/` and Bento's
+screenshots live in `bento-stats/screenshots/` and Bento's
 `screenshots/plugin-reading-stats-missing.png` is the absent-plugin notice
 golden. Current tree gates: `dsn check` 0 problems/0 warnings; 173 Bento walks
 / 113 goldens + 33 reading-stats walks / 18 goldens; 56 Bento + 28 dessen-data

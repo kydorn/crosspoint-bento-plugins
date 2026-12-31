@@ -1,25 +1,27 @@
-text 273,168 15x18 | #1
-text 400,112 48x34 | 37%
-text 74,268 14x34 | 4
-text 201,268 77x34 | 45 min
-text 348,268 77x34 | 45 min
-text 30,340 83x18 | Built-in library
-text 203,565 73x18 | File Explorer
-text 354,493 72x18 | File Transfer
+text 201,210 15x18 | #1
+text 310,320 25x18 | 37%
+text 74,372 14x34 | 4
+text 201,372 77x34 | 45 min
+text 348,372 77x34 | 45 min
+text 30,444 83x18 | Built-in library
+text 264,707 63x18 | Customize
+text 203,657 73x18 | File Explorer
+text 354,585 72x18 | File Transfer
 text 58,45 165x34 | Home preview
-text 69,493 42x18 | Library
-text 87,381 27x18 | New
-text 134,112 77x18 | Now reading
-text 357,381 42x18 | Pinned
-text 368,565 44x18 | Plugins
-text 49,565 82x18 | Reading Stats
-text 219,381 41x18 | Recent
-text 134,168 71x18 | Rowan Hale
-text 70,302 45x18 | STREAK
-text 215,493 49x18 | Settings
-text 42,615 63x18 | Sketchpad
-text 161,615 46x18 | Sudoku
-text 219,302 41x18 | TODAY
-text 134,132 162x34 | The Glass Tide
-text 218,168 42x18 | Tidefall
-text 369,302 34x18 | WEEK
+text 69,585 42x18 | Library
+text 201,110 73x18 | Mon 24 Nov
+text 87,485 27x18 | New
+text 201,138 77x18 | Now reading
+text 357,485 42x18 | Pinned
+text 368,657 44x18 | Plugins
+text 49,657 82x18 | Reading Stats
+text 219,485 41x18 | Recent
+text 201,230 71x18 | Rowan Hale
+text 70,406 45x18 | STREAK
+text 215,585 49x18 | Settings
+text 42,707 63x18 | Sketchpad
+text 161,707 46x18 | Sudoku
+text 219,406 41x18 | TODAY
+text 201,174 162x34 | The Glass Tide
+text 229,210 42x18 | Tidefall
+text 369,406 34x18 | WEEK

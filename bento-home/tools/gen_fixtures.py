@@ -645,17 +645,32 @@ def copy_full(name: str) -> Path:
     return dst
 
 
-def write_settings(root: Path, *, slot: str, seq: int, modules: int, entries: list[tuple[str, bool]], shelf_tab: int = 0) -> None:
+def pack_module_order(order: list[int]) -> int:
+    assert sorted(order) == [0, 1, 2]
+    return order[0] | (order[1] << 2) | (order[2] << 4)
+
+
+def write_settings(
+    root: Path, *, slot: str, seq: int, modules: int,
+    entries: list[tuple[str, bool]], shelf_tab: int = 0,
+    module_order: int | None = None, hero: int | None = None,
+    version: int = 0,
+) -> None:
     assert 0 <= shelf_tab <= 2
     app = root / "app"
     app.mkdir(parents=True, exist_ok=True)
+    if version == 0:
+        version = 2 if (module_order is not None or hero is not None) else 1
     body = bytearray()
     body += b"BENT"
-    body.append(1)
+    body.append(version)
     body += struct.pack("<I", seq)
-    body.append((modules & 7) | 8)
+    body.append((modules & (6 if version >= 2 else 7)) | 8)
     body.append(len(entries))
     body.append(shelf_tab)
+    if version >= 2:
+        body.append(0x24 if module_order is None else module_order)
+        body.append(0x3E if hero is None else hero)
     for ident, visible in entries:
         body += struct.pack("<Q", id_hash(ident))
         body.append(1 if visible else 0)
@@ -686,6 +701,188 @@ def write_labels(root: Path, *, slot: str, seq: int, labels: list[tuple[str, str
         body += raw
     body += struct.pack("<Q", fnv1a64(bytes(body)))
     (app / f"labels.{slot}").write_bytes(bytes(body))
+
+
+
+# ----------------------------------------------------------------- startup snapshot
+
+
+def snap_string(text: str) -> bytes:
+    raw = text.encode()
+    assert len(raw) <= 512
+    return struct.pack("<H", len(raw)) + raw
+
+
+def snap_candidate(c: dict) -> bytes:
+    out = bytearray()
+    out.append(c["kind"])
+    out += struct.pack("<Q", c["id_hash"])
+    out += snap_string(c["dir"])
+    out += snap_string(c["label"])
+    out += snap_string(c["id_string"])
+    for key in ("icon_src", "icon_cache"):
+        value = c.get(key)
+        if value is None:
+            out.append(0)
+        else:
+            out.append(1)
+            out += snap_string(value)
+    return bytes(out)
+
+
+def snap_optional_candidate(c: dict | None) -> bytes:
+    return b"\x00" if c is None else b"\x01" + snap_candidate(c)
+
+
+def snap_row(row: tuple[str, str, str, str, str, int]) -> bytes:
+    path, title, author, series, badge, mark = row
+    return b"".join([
+        snap_string(path),
+        snap_string(title),
+        snap_string(author),
+        snap_string(series),
+        snap_string(badge),
+        bytes([mark]),
+    ])
+
+
+def encode_snapshot(discovery: dict, data: dict, stats: tuple, stats_loaded: bool) -> bytes:
+    """Mirrors src/snapshot.rs (BHCS v1) for deterministic fixture caches."""
+    payload = bytearray()
+    payload.append(1 if discovery.get("truncated") else 0)
+    payload += snap_optional_candidate(discovery.get("library"))
+    payload += snap_optional_candidate(discovery.get("reading_stats"))
+    plugins = discovery.get("plugins", [])
+    payload += struct.pack("<H", len(plugins))
+    for c in plugins:
+        payload += snap_candidate(c)
+    current = data.get("current")
+    if current is None:
+        payload.append(0)
+    else:
+        payload.append(1)
+        payload += snap_string(current["path"])
+        payload += snap_string(current["title"])
+        payload += snap_string(current["author"])
+        payload += snap_string(current["series"])
+        payload += struct.pack("<i", current["percent"])
+    payload.append(1 if data.get("library_ready") else 0)
+    for shelf in ("added", "recent", "pinned"):
+        rows = data.get(shelf, [])
+        payload.append(len(rows))
+        for row in rows:
+            payload += snap_row(row)
+    payload.append(1 if stats_loaded else 0)
+    kind = stats[0]
+    if kind == "loading":
+        payload.append(0)
+    elif kind == "empty":
+        payload.append(1)
+    elif kind == "unavailable":
+        payload.append(2)
+    elif kind == "ready":
+        payload.append(3)
+        payload += struct.pack("<III", stats[1], stats[2], stats[3])
+    else:
+        raise ValueError(kind)
+    body = b"BHCS" + bytes([1]) + struct.pack("<H", len(payload)) + bytes(payload)
+    return body + struct.pack("<Q", fnv1a64(body))
+
+
+def snapshot_candidate(folder: str, manifest_id: str, version: str, icon_name: str,
+                       *, label: str, id_string: str | None = None, dir_path: str | None = None,
+                       icon_src: str | None = None, icon_cache: str | None = None,
+                       kind: int = 0) -> dict:
+    return {
+        "kind": kind,
+        "id_hash": id_hash(id_string or folder),
+        "dir": dir_path or f"/plugins/{folder}",
+        "label": label,
+        "id_string": id_string or folder,
+        "icon_src": icon_src,
+        "icon_cache": icon_cache,
+    }
+
+
+def full_live_snapshot() -> bytes:
+    library = snapshot_candidate(
+        "library", "org.example.library", "0.4.0", "library.png",
+        label="Library", id_string="library",
+        dir_path="/plugins/library", icon_src="/plugins/library/library.png",
+        icon_cache=cache_name("library", "org.example.library", "0.4.0", "library.png"),
+    )
+    reading = snapshot_candidate(
+        "reading-stats", "org.example.reading-stats", "0.1.0", "",
+        label="Reading Stats", id_string="reading-stats", dir_path="/plugins/reading-stats",
+    )
+    plugins = [
+        snapshot_candidate(
+            "sketchpad", "", "1.0", "icon.png", label="Sketchpad",
+            icon_src="/plugins/sketchpad/icon.png",
+            icon_cache=cache_name("sketchpad", "", "1.0", "icon.png"),
+        ),
+        snapshot_candidate(
+            "sudoku", "", "1.0", "icon.png", label="Sudoku",
+            icon_src="/plugins/sudoku/icon.png",
+            icon_cache=cache_name("sudoku", "", "1.0", "icon.png"),
+        ),
+    ]
+    rows = [
+        ("/books/the-glass-tide.epub", "The Glass Tide", "Rowan Hale", "Tidefall · #1", "37%", 1),
+        ("/books/night-orchard.epub", "Night Orchard", "Nell Okoro", "", "10%", 1),
+        ("/books/lantern-coast.epub", "Lantern Coast Stories", "Rowan Hale", "Harbor Lights · #2", "Read", 2),
+    ]
+    data = {
+        "current": {
+            "path": "/books/the-glass-tide.epub",
+            "title": "The Glass Tide",
+            "author": "Rowan Hale",
+            "series": "Tidefall · #1",
+            "percent": 37,
+        },
+        "library_ready": True,
+        "added": [
+            ("/books/glasshouse-morning.epub", "Glasshouse Morning", "Mira Vell", "Glasshouse · #1", "", 0),
+            ("/books/tidewright.epub", "Tidewright", "Mira Vell", "Tidefall · #3", "", 0),
+            ("/books/lantern-coast.epub", "Lantern Coast Stories", "Rowan Hale", "Harbor Lights · #2", "", 0),
+        ],
+        "recent": rows,
+        "pinned": rows,
+    }
+    return encode_snapshot(
+        {"library": library, "reading_stats": reading, "plugins": plugins, "truncated": False},
+        data,
+        ("ready", 4, 45, 45),
+        True,
+    )
+
+
+def stale_snapshot() -> bytes:
+    data = {
+        "current": {
+            "path": "/books/cached.epub",
+            "title": "Cached Book",
+            "author": "Cached Author",
+            "series": "Cached Series · #1",
+            "percent": 11,
+        },
+        "library_ready": True,
+        "added": [
+            ("/books/cached-added.epub", "Cached Added", "Cached Writer", "", "", 0),
+        ],
+        "recent": [
+            ("/books/cached-recent.epub", "Cached Recent", "Cached Writer", "", "11%", 1),
+        ],
+        "pinned": [
+            ("/books/cached-pinned.epub", "Cached Pinned", "Cached Writer", "", "", 0),
+        ],
+    }
+    return encode_snapshot(
+        {"library": None, "reading_stats": None, "plugins": [], "truncated": False},
+        data,
+        ("ready", 9, 12, 12),
+        True,
+    )
 
 
 def build_all() -> None:
@@ -1004,6 +1201,96 @@ def build_all() -> None:
     (app / "settings.a").write_bytes(b"garbage not a BENT record")
     (app / "settings.b").write_bytes(b"also corrupt")
 
+    # Single Hero module fixtures: header states, Hero settings, Customize
+    # shortcut entry point, module order, empty-without-header and no-clock.
+    def hero_bits(greeting: bool, date: bool, series: bool = True,
+                  author: bool = True, progress: bool = True) -> int:
+        return ((1 if greeting else 0) | (2 if date else 0)
+                | (4 if series else 0) | (8 if author else 0)
+                | (16 if progress else 0))
+
+    for name, bits in [
+        ("hero-greeting-date", hero_bits(True, True)),
+        ("hero-greeting-only", hero_bits(True, False)),
+        ("hero-both-off", hero_bits(False, False)),
+    ]:
+        d = copy_full(name)
+        write_settings(
+            d, slot="a", seq=31, modules=6,
+            entries=[(i, True) for i in DEFAULT_ENTRIES],
+            hero=bits, module_order=pack_module_order([0, 1, 2]),
+        )
+
+    d = copy_full("hero-settings-off")
+    write_settings(
+        d, slot="a", seq=32, modules=6,
+        entries=[(i, True) for i in DEFAULT_ENTRIES],
+        hero=hero_bits(False, False, False, False, False),
+        module_order=pack_module_order([0, 1, 2]),
+    )
+
+    d = copy_full("hero-both-off-customize")
+    write_settings(
+        d, slot="a", seq=33, modules=6,
+        entries=[
+            ("library", True), ("settings", True), ("file-transfer", True),
+            ("reading-stats", True), ("file-explorer", True), ("plugins", True),
+            ("sketchpad", True), ("customize", True), ("sudoku", False),
+        ],
+        hero=hero_bits(False, False), module_order=pack_module_order([0, 1, 2]),
+    )
+
+    d = copy_full("customize-toggle")
+    write_settings(
+        d, slot="a", seq=34, modules=6,
+        entries=[
+            ("library", True), ("settings", True), ("file-transfer", True),
+            ("reading-stats", True), ("file-explorer", True), ("plugins", True),
+            ("customize", False), ("sketchpad", True), ("sudoku", False),
+        ],
+        hero=hero_bits(False, True), module_order=pack_module_order([0, 1, 2]),
+    )
+
+    d = copy_full("modules-reordered")
+    write_settings(
+        d, slot="a", seq=35, modules=6,
+        entries=[(i, True) for i in DEFAULT_ENTRIES],
+        hero=hero_bits(False, True), module_order=pack_module_order([2, 0, 1]),
+    )
+
+    d = copy_full("no-book-no-header")
+    (d / ".dessen" / "shelf.tsv").write_bytes(b"")
+    write_settings(
+        d, slot="a", seq=36, modules=6,
+        entries=[(i, True) for i in DEFAULT_ENTRIES],
+        hero=hero_bits(False, False), module_order=pack_module_order([0, 1, 2]),
+    )
+
+    d = copy_full("no-date")
+    app = d / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    (app / ".no-clock").write_bytes(b"1")
+
+    d = copy_full("hero-long")
+    long_books = [
+        ("/books/the-glass-tide.epub",
+         "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room",
+         "Rowan Hale",
+         "The Extraordinarily Long Chronicle of Harbor Lights and Beyond", "12"),
+    ] + BOOKS[1:]
+    write_library(d, books=long_books, order=list(range(8)), pins=FULL_PINS)
+    long_shelf = [
+        ("/books/the-glass-tide.epub",
+         "The Glass Tide and the Extraordinarily Long Chronicle of the Lantern Room",
+         "Rowan Hale", 37),
+    ] + FULL_SHELF[1:]
+    (d / ".dessen" / "shelf.tsv").write_bytes(shelf_tsv(long_shelf))
+    write_settings(
+        d, slot="a", seq=37, modules=6,
+        entries=[(i, True) for i in DEFAULT_ENTRIES],
+        hero=hero_bits(True, True), module_order=pack_module_order([0, 1, 2]),
+    )
+
     d = copy_full("save-fail")
     app = d / "app"
     app.mkdir(parents=True, exist_ok=True)
@@ -1058,6 +1345,25 @@ def build_all() -> None:
     app.mkdir(parents=True, exist_ok=True)
     (app / "labels.a").write_bytes(b"garbage not a BNLB record")
     (app / "labels.b").write_bytes(b"also corrupt labels")
+
+    # Unboxed Hero (Boxed setting off, default checked otherwise) persisted in
+    # BENT v3 with the book and with the compact empty Hero.
+    d = copy_full("hero-unboxed")
+    write_settings(
+        d, slot="a", seq=38, modules=6,
+        entries=[(i, True) for i in DEFAULT_ENTRIES],
+        hero=hero_bits(False, True, True, True, True),
+        module_order=pack_module_order([0, 1, 2]), version=3,
+    )
+
+    d = copy_full("hero-unboxed-empty")
+    (d / ".dessen" / "shelf.tsv").write_bytes(b"")
+    write_settings(
+        d, slot="a", seq=39, modules=6,
+        entries=[(i, True) for i in DEFAULT_ENTRIES],
+        hero=hero_bits(False, True, True, True, True),
+        module_order=pack_module_order([0, 1, 2]), version=3,
+    )
 
     d = copy_full("probe-fail")
     app = d / "app"
@@ -1170,6 +1476,47 @@ def build_all() -> None:
     app.mkdir(parents=True, exist_ok=True)
     (app / ".boot-hold").write_bytes(b"1")
 
+    # Startup snapshot cache fixtures (core.cache = BHCS v1 projection).
+    # snapshot-hold: valid cached state differs from live sources; the inspect
+    # .snapshot-hold skips the post-frame fresh check to verify the cached
+    # first frame paints Cached Book / Cached Added / STREAK 9.
+    d = copy_full("snapshot-hold")
+    app = d / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    (app / "core.cache").write_bytes(stale_snapshot())
+    (app / ".snapshot-hold").write_bytes(b"1")
+    (app / ".snapshot-probe").write_bytes(b"1")
+
+    # snapshot-refresh: same stale snapshot without the hold; the fresh check
+    # after the first frame updates to the live fixture data and repaints once.
+    d = copy_full("snapshot-refresh")
+    app = d / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    (app / "core.cache").write_bytes(stale_snapshot())
+    (app / ".snapshot-probe").write_bytes(b"1")
+
+    # snapshot-same: valid snapshot exactly matching the live full fixture;
+    # fresh check finds equal state and does not dispatch a repaint.
+    d = copy_full("snapshot-same")
+    app = d / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    (app / "core.cache").write_bytes(full_live_snapshot())
+    (app / ".snapshot-probe").write_bytes(b"1")
+
+    # snapshot-corrupt: corrupt core.cache falls back to the synchronous load
+    # and rewrites a valid snapshot (probe reports recovered).
+    d = copy_full("snapshot-corrupt")
+    app = d / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    (app / "core.cache").write_bytes(b"BHCS corrupt snapshot bytes")
+    (app / ".snapshot-probe").write_bytes(b"1")
+
+    # snapshot-absent: no cache file; synchronous load writes a fresh one.
+    d = copy_full("snapshot-absent")
+    app = d / "app"
+    app.mkdir(parents=True, exist_ok=True)
+    (app / ".snapshot-probe").write_bytes(b"1")
+
     # stress48: 43 non-Library plugins + Library = 44 plugin folders, all with
     # cached icons, and missing cat-hashes (slot-scan fallback). It exercises
     # the 48-entry cap/omission and the worst-case discovery/Library/icon heap
@@ -1197,9 +1544,10 @@ def build_all() -> None:
         )
 
     # Crate guard fixtures (copied fabricated bytes, no ../../library refs).
-    if CRATE_FIXTURES.exists():
-        shutil.rmtree(CRATE_FIXTURES)
+    # Keep sibling shared-crate fixtures (for example gzip/) untouched.
     cat3 = CRATE_FIXTURES / "cat3"
+    if cat3.exists():
+        shutil.rmtree(cat3)
     cat3.mkdir(parents=True, exist_ok=True)
     guard_books = BOOKS[:3]
     guard_cat = make_catalog(

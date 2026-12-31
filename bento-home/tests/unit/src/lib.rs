@@ -17,6 +17,8 @@ mod icon;
 mod layout;
 #[path = "../../../src/settings.rs"]
 mod settings;
+#[path = "../../../src/snapshot.rs"]
+mod snapshot;
 #[path = "../../../src/text.rs"]
 mod text;
 

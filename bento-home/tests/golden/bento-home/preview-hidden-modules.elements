@@ -1,12 +1,17 @@
-text 176,381 128x18 | Built-in library hidden
-text 177,169 125x18 | Current book hidden
-text 35,565 73x18 | File Explorer
-text 260,493 72x18 | File Transfer
+text 201,210 15x18 | #1
+text 310,320 25x18 | 37%
+text 42,527 63x18 | Customize
+text 35,477 73x18 | File Explorer
+text 260,405 72x18 | File Transfer
 text 58,45 165x34 | Home preview
-text 51,493 42x18 | Library
-text 162,565 44x18 | Plugins
-text 367,493 82x18 | Reading Stats
-text 177,285 126x18 | Reading stats hidden
-text 159,493 49x18 | Settings
-text 264,565 63x18 | Sketchpad
-text 385,565 46x18 | Sudoku
+text 51,405 42x18 | Library
+text 201,110 73x18 | Mon 24 Nov
+text 201,138 77x18 | Now reading
+text 162,477 44x18 | Plugins
+text 367,405 82x18 | Reading Stats
+text 201,230 71x18 | Rowan Hale
+text 159,405 49x18 | Settings
+text 264,477 63x18 | Sketchpad
+text 385,477 46x18 | Sudoku
+text 201,174 162x34 | The Glass Tide
+text 229,210 42x18 | Tidefall

@@ -17,6 +17,7 @@ mod icon;
 mod layout;
 mod screen;
 mod settings;
+mod snapshot;
 mod status_bar;
 mod text;
 mod views;
@@ -25,8 +26,8 @@ use xpui::{App, SelectionStyle};
 
 // Measured on the release build with `dsn test --peaks`; both reservations
 // are multiples of 256 B and within peak+10%..+50% (see Cargo.toml budget).
-xpui_dessen::heap!(38912);
-xpui_dessen::stack!(5120);
+xpui_dessen::heap!(41216);
+xpui_dessen::stack!(6400);
 
 fn app() -> App {
     App::new(screen::Home::new())

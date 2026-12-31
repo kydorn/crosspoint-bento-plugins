@@ -1,17 +1,18 @@
-text 20,158 128x18 | 5 of 6 optional shown
+text 20,158 128x18 | 5 of 7 optional shown
 text 102,284 84x18 | Always shown
 text 102,348 84x18 | Always shown
-text 84,32 119x34 | Customize
+text 102,579 119x34 | Customize
 text 396,49 32x18 | Done
 text 102,451 140x34 | File Explorer
 text 102,314 139x34 | File Transfer
 text 102,195 79x34 | Library
-text 106,113 52x18 | Modules
-text 84,66 125x18 | Modules & shortcuts
+text 84,66 97x18 | Module settings
 text 102,515 84x34 | Plugins
 text 102,387 155x34 | Reading Stats
+text 323,113 49x18 | Settings
 text 102,250 93x34 | Settings
-text 319,113 58x18 | Shortcuts
-text 102,579 119x34 | Sketchpad
-text 102,643 86x34 | Sudoku
+text 84,32 110x34 | Shortcuts
+text 103,113 58x18 | Shortcuts
+text 102,643 119x34 | Sketchpad
+text 102,707 86x34 | Sudoku
 text 356,158 104x18 | Up to 8 shortcuts

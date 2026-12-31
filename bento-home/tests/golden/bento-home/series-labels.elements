@@ -1,38 +1,37 @@
-text 199,438 15x18 | #1
-text 428,554 22x18 | #12
-text 303,166 15x18 | #2
-text 205,496 15x18 | #3
-text 404,110 48x34 | 37%
-text 74,276 14x34 | 4
-text 201,276 77x34 | 45 min
-text 348,276 77x34 | 45 min
-text 35,703 73x18 | File Explorer
-text 260,631 72x18 | File Transfer
-text 118,438 68x18 | Glasshouse
-text 54,404 235x34 | Glasshouse Morning
-text 20,31 182x34 | Good afternoon
-text 54,520 244x34 | Lantern Coast Stories
-text 51,631 42x18 | Library
-text 54,438 51x18 | Mira Vell
-text 54,496 51x18 | Mira Vell
-text 20,67 73x18 | Mon 24 Nov
-text 82,361 27x18 | New
-text 132,110 77x18 | Now reading
-text 363,361 42x18 | Pinned
-text 162,703 44x18 | Plugins
-text 367,631 82x18 | Reading Stats
-text 219,361 41x18 | Recent
-text 132,166 71x18 | Rowan Hale
-text 54,554 71x18 | Rowan Hale
-text 70,310 45x18 | STREAK
-text 159,631 49x18 | Settings
-text 264,703 63x18 | Sketchpad
-text 385,703 46x18 | Sudoku
-text 219,310 41x18 | TODAY
-text 138,554 267x18 | The Extraordinarily Long Chronicle of Harbor
-text 132,130 162x34 | The Glass Tide
-text 216,166 74x18 | Tidefall Saga
-text 118,496 74x18 | Tidefall Saga
-text 54,462 122x34 | Tidewright
-text 369,310 34x18 | WEEK
-text 405,554 9x18 | …
+text 118,458 15x18 | #1
+text 138,574 22x18 | #12
+text 201,142 15x18 | #2
+text 118,516 15x18 | #3
+text 310,252 25x18 | 37%
+text 74,306 14x34 | 4
+text 201,306 77x34 | 45 min
+text 348,306 77x34 | 45 min
+text 35,717 73x18 | File Explorer
+text 260,645 72x18 | File Transfer
+text 146,458 68x18 | Glasshouse
+text 54,424 235x34 | Glasshouse Morning
+text 54,540 244x34 | Lantern Coast Stories
+text 51,645 42x18 | Library
+text 54,458 51x18 | Mira Vell
+text 54,516 51x18 | Mira Vell
+text 201,42 73x18 | Mon 24 Nov
+text 82,385 27x18 | New
+text 201,70 77x18 | Now reading
+text 363,385 42x18 | Pinned
+text 162,717 44x18 | Plugins
+text 367,645 82x18 | Reading Stats
+text 219,385 41x18 | Recent
+text 201,162 71x18 | Rowan Hale
+text 54,574 71x18 | Rowan Hale
+text 70,340 45x18 | STREAK
+text 159,645 49x18 | Settings
+text 264,717 63x18 | Sketchpad
+text 385,717 46x18 | Sudoku
+text 219,340 41x18 | TODAY
+text 173,574 267x18 | The Extraordinarily Long Chronicle of Harbor
+text 201,106 162x34 | The Glass Tide
+text 229,142 74x18 | Tidefall Saga
+text 146,516 74x18 | Tidefall Saga
+text 54,482 122x34 | Tidewright
+text 369,340 34x18 | WEEK
+text 440,574 9x18 | …

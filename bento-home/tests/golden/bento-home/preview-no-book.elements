@@ -1,21 +1,23 @@
-text 74,268 14x34 | 4
-text 201,268 77x34 | 45 min
-text 348,268 77x34 | 45 min
-text 30,340 83x18 | Built-in library
-text 35,565 73x18 | File Explorer
-text 260,493 72x18 | File Transfer
+text 74,250 14x34 | 4
+text 201,250 77x34 | 45 min
+text 348,250 77x34 | 45 min
+text 30,322 83x18 | Built-in library
+text 42,585 63x18 | Customize
+text 35,535 73x18 | File Explorer
+text 260,463 72x18 | File Transfer
 text 58,45 165x34 | Home preview
-text 51,493 42x18 | Library
-text 87,381 27x18 | New
-text 179,159 121x18 | No current book yet
-text 161,179 157x18 | Open a book to see it here
-text 357,381 42x18 | Pinned
-text 162,565 44x18 | Plugins
-text 367,493 82x18 | Reading Stats
-text 219,381 41x18 | Recent
-text 70,302 45x18 | STREAK
-text 159,493 49x18 | Settings
-text 264,565 63x18 | Sketchpad
-text 385,565 46x18 | Sudoku
-text 219,302 41x18 | TODAY
-text 369,302 34x18 | WEEK
+text 51,463 42x18 | Library
+text 28,110 73x18 | Mon 24 Nov
+text 87,363 27x18 | New
+text 125,174 229x34 | No current book yet
+text 161,210 157x18 | Open a book to see it here
+text 357,363 42x18 | Pinned
+text 162,535 44x18 | Plugins
+text 367,463 82x18 | Reading Stats
+text 219,363 41x18 | Recent
+text 70,284 45x18 | STREAK
+text 159,463 49x18 | Settings
+text 264,535 63x18 | Sketchpad
+text 385,535 46x18 | Sudoku
+text 219,284 41x18 | TODAY
+text 369,284 34x18 | WEEK

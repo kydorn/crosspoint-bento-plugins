@@ -8,7 +8,7 @@ use alloc::string::String;
 pub use dessen_ui::status::Status;
 pub use dessen_ui::text::{Buf, copy_string};
 #[allow(unused_imports)]
-pub use dessen_ui::text::{Clock, day_word, progress_fill};
+pub use dessen_ui::text::{Clock, ELLIPSIS, TwoLines, day_word, progress_fill, wrap_two_lines};
 
 /// Bento-only fixed-buffer wording extension (kept out of the shared crate).
 pub trait OptionalCountLeft {
@@ -405,5 +405,28 @@ mod tests {
         let formatted = series_text(&long, "12").unwrap();
         assert!(formatted.ends_with(" · #12"));
         assert_eq!(formatted.len(), 240 + 5 + 2);
+    }
+    #[test]
+    fn hero_title_and_series_wrap_to_two_lines_with_ellipsis() {
+        let measure = |s: &str| s.chars().count() as i32 * 10;
+        let one = wrap_two_lines("The Glass Tide", 200, measure);
+        assert_eq!(one.lines, 1);
+        assert!(!one.truncated);
+        let two = wrap_two_lines("Glasshouse Morning and the Long Winter", 200, measure);
+        assert_eq!(two.lines, 2);
+        assert!(!two.truncated);
+        assert!(
+            !two.first("Glasshouse Morning and the Long Winter")
+                .is_empty()
+        );
+        assert!(
+            !two.second("Glasshouse Morning and the Long Winter")
+                .is_empty()
+        );
+        let long = "The Extraordinarily Long Chronicle of Harbor Lights and Beyond";
+        let ell = wrap_two_lines(long, 200, measure);
+        assert_eq!(ell.lines, 2);
+        assert!(ell.truncated);
+        assert_eq!(ELLIPSIS, "\u{2026}");
     }
 }

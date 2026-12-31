@@ -487,3 +487,13 @@ hardware check.
   keep the glyph fallback); `no-reading-stats` and `probe-fail` cover
   absence/probe-failure. Docs: root README/AGENTS, Bento README/CHANGELOG/
   PRD/TECH-SPEC/QA-REPORT addenda and `bento-stats/README.md` + CHANGELOG.
+- **Bento Shortcuts Boxed / settings tabs:** Bento Home's Shortcuts settings
+  level (Shortcuts row gear) has segmented **Shortcuts | Settings** tabs;
+  Settings holds a ≥56 px **Boxed** checkbox (default off) persisted in BENT
+  v3 byte 13 bit 6 (legacy v1/v2/v3 decode off). Boxed is a paper-filled 2 px
+  rounded outer outline (radius 15) with 2 px internal tile/row dividers and
+  compact interior rows, balanced rows/equal widths, focused tiles solid
+  black/white (not a black card); `layout::shortcut_box_geometry` drives
+  Home/Preview/skeleton/hit-testing and shortens the module total. Tabs use
+  shared segmented pills; touch taps and keyboard Left/Right/Confirm + Up/Down
+  work from both tabs, Back/Done close from either.

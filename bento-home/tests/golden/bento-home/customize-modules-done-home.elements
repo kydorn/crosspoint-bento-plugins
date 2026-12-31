@@ -1,16 +1,15 @@
-text 271,166 15x18 | #1
-text 404,110 48x34 | 37%
-text 35,381 73x18 | File Explorer
-text 260,309 72x18 | File Transfer
-text 20,31 182x34 | Good afternoon
-text 51,309 42x18 | Library
-text 20,67 73x18 | Mon 24 Nov
-text 132,110 77x18 | Now reading
-text 162,381 44x18 | Plugins
-text 367,309 82x18 | Reading Stats
-text 132,166 71x18 | Rowan Hale
-text 159,309 49x18 | Settings
-text 264,381 63x18 | Sketchpad
-text 385,381 46x18 | Sudoku
-text 132,130 162x34 | The Glass Tide
-text 216,166 42x18 | Tidefall
+text 201,142 15x18 | #1
+text 310,252 25x18 | 37%
+text 35,411 73x18 | File Explorer
+text 260,339 72x18 | File Transfer
+text 51,339 42x18 | Library
+text 201,42 73x18 | Mon 24 Nov
+text 201,70 77x18 | Now reading
+text 162,411 44x18 | Plugins
+text 367,339 82x18 | Reading Stats
+text 201,162 71x18 | Rowan Hale
+text 159,339 49x18 | Settings
+text 264,411 63x18 | Sketchpad
+text 385,411 46x18 | Sudoku
+text 201,106 162x34 | The Glass Tide
+text 229,142 42x18 | Tidefall

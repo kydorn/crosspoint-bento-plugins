@@ -148,14 +148,20 @@ fn recent_index_for(recents: &[library::RecentEntry], path: &str) -> Option<usiz
 }
 
 fn recent_progress(
-    io: &mut impl CacheIo,
     cache: &mut [i32; library::MAX_RECENTS],
     recents: &[library::RecentEntry],
     index: usize,
 ) -> i32 {
     if cache[index] == PROGRESS_UNSET {
-        let entry = &recents[index];
-        cache[index] = progress_for(io, &entry.path, entry.percent);
+        // `dsn_recents` already called loadBookProgress for every recent row
+        // while building this response; reuse that live percent instead of
+        // opening progress.bin a second time in Home.
+        let percent = recents[index].percent;
+        cache[index] = if (0..=100).contains(&percent) {
+            percent
+        } else {
+            -1
+        };
     }
     cache[index]
 }
@@ -306,7 +312,7 @@ pub fn load_home_data(io: &mut impl CacheIo, library_present: bool) -> HomeData 
         if index >= library::MAX_RECENTS || !recent_valid[index] {
             continue;
         }
-        let percent = recent_progress(io, &mut recent_percent, &recents, index);
+        let percent = recent_progress(&mut recent_percent, &recents, index);
         if let Some(book) = make_current(entry, percent) {
             current = Some(book);
             break;
@@ -472,7 +478,7 @@ pub fn load_home_data(io: &mut impl CacheIo, library_present: bool) -> HomeData 
                 continue;
             }
             let percent = match recent_index_for(&recents, path) {
-                Some(index) => recent_progress(io, &mut recent_percent, &recents, index),
+                Some(index) => recent_progress(&mut recent_percent, &recents, index),
                 None => progress_for(io, path, recent_percent_for(&recents, path)),
             };
             let series =
@@ -542,7 +548,7 @@ pub fn load_home_data(io: &mut impl CacheIo, library_present: bool) -> HomeData 
             } else {
                 String::new()
             };
-            let percent = recent_progress(io, &mut recent_percent, &recents, index);
+            let percent = recent_progress(&mut recent_percent, &recents, index);
             let row = ShelfRow {
                 path,
                 title,
@@ -1363,10 +1369,40 @@ mod tests {
         fixture(&mut io);
         let data = load_home_data(&mut io, true);
         assert_eq!(data.current.unwrap().title, "B Recent");
-        // Unique paths: current/recent b and pinned a; c is deleted and
-        // missing is absent, so neither calls book_progress. Repeated
-        // current/recent/pinned references to b are cached.
-        assert_eq!(io.progress_calls, 2);
+        // Recents percent comes from dsn_recents (no Home book_progress call
+        // for current/recent b); only pinned a, absent from recents, calls
+        // book_progress. c is deleted and missing is absent.
+        assert_eq!(io.progress_calls, 1);
+    }
+
+    #[test]
+    fn recent_progress_reuses_dsn_recents_without_book_progress_calls() {
+        let mut io = MemCache::new();
+        fixture(&mut io);
+        // Only recent rows: no pins/added lookups need progress_for at all.
+        io.files.insert(String::from("pins"), Vec::new());
+        io.files.insert(String::from("deleted"), Vec::new());
+        io.files.insert(String::from("cat-recent-desc"), Vec::new());
+        io.recents = b"/books/a.epub\tA Recent\tWriter A\t33\n/books/b.epub\tB Recent\tWriter B\t77\n/books/d.epub\tD Recent\tWriter D\t-1\n".to_vec();
+        let data = load_home_data(&mut io, true);
+        let current = data.current.unwrap();
+        assert_eq!(current.path, "/books/a.epub");
+        assert_eq!(current.percent, 33);
+        let recent: Vec<(&str, &str)> = data
+            .shelves
+            .recent
+            .iter()
+            .map(|row| (row.title.as_str(), row.badge.as_str()))
+            .collect();
+        assert_eq!(
+            recent,
+            [
+                ("A Recent", "33%"),
+                ("B Recent", "77%"),
+                ("D Recent", "") // invalid -1 percent clamps to unknown
+            ]
+        );
+        assert_eq!(io.progress_calls, 0);
     }
 
     #[test]

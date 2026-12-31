@@ -8,9 +8,14 @@ use alloc::vec::Vec;
 
 use crate::discovery::{Discovery, PluginCandidate, PluginKind, id_hash};
 use crate::icon::IconImage;
-use crate::layout::{MODULE_BOOK, MODULE_LIBRARY, MODULE_STATS};
+use crate::layout::{MODULE_LIBRARY, MODULE_STATS};
 use crate::settings::{EntryFlag, LabelEntry, MAX_ENTRIES};
 use crate::text;
+
+/// Movable Home module ids in the persisted permutation order after the
+/// fixed-first Hero. Index 0 is Reading pulse, 1 is Library, 2 is Shortcuts.
+pub const MODULE_READING_PULSE: u8 = 0;
+pub const MODULE_LIBRARY_ROW: u8 = 1;
 
 pub const NATIVE_FILES: u8 = 0;
 pub const NATIVE_PLUGINS: u8 = 2;
@@ -30,11 +35,13 @@ pub enum Glyph {
     Library,
     Stats,
     Plugin,
+    Customize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Native(u8),
+    Customize,
     PluginApp(String),
     /// A `device.json` catalog plugin: opens the native Plugins picker
     /// (the dessen ABI has no direct catalog-launch call), with a pre-launch
@@ -127,6 +134,7 @@ fn clone_entry(entry: &Entry) -> Option<Entry> {
         default_label: text::copy_string(&entry.default_label)?,
         target: match &entry.target {
             Target::Native(dest) => Target::Native(*dest),
+            Target::Customize => Target::Customize,
             Target::PluginApp(dir) => Target::PluginApp(text::copy_string(dir)?),
             Target::NativePluginsCatalog(dir) => {
                 Target::NativePluginsCatalog(text::copy_string(dir)?)
@@ -164,7 +172,7 @@ fn try_push_entry(out: &mut Vec<Entry>, entry: Entry) -> bool {
 /// Settings and File Transfer are fixed.
 pub fn default_entries(discovery: &Discovery) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
-    if out.try_reserve_exact(6 + discovery.plugins.len()).is_err() {
+    if out.try_reserve_exact(7 + discovery.plugins.len()).is_err() {
         return out;
     }
     if let Some(library) = discovery.library.as_ref()
@@ -212,6 +220,18 @@ pub fn default_entries(discovery: &Discovery) -> Vec<Entry> {
         if let Some(entry) = basic_entry(id, label, target, false, glyph) {
             out.push(entry);
         }
+    }
+    if let Some(mut entry) = basic_entry(
+        "customize",
+        "Customize",
+        Target::Customize,
+        false,
+        Glyph::Customize,
+    ) {
+        // The Customize shortcut is toggled out of Shortcuts by default so
+        // the Hero corner button is the visible entry point.
+        entry.visible = false;
+        out.push(entry);
     }
     for plugin in &discovery.plugins {
         if let Some(entry) = plugin_entry(plugin, Glyph::Plugin) {
@@ -312,7 +332,8 @@ pub fn merge_entries(discovery: &Discovery, stored: Option<&[EntryFlag]>) -> Mer
                         omitted = true;
                         continue;
                     };
-                    if want_fixed || visible_now < MAX_SHORTCUTS {
+                    let hidden_by_default = entry.id == "customize";
+                    if want_fixed || (visible_now < MAX_SHORTCUTS && !hidden_by_default) {
                         entry.visible = true;
                         visible_now += 1;
                     } else {
@@ -460,20 +481,49 @@ pub fn move_entry(entries: &mut [Entry], from: usize, to: usize) -> bool {
     true
 }
 
+/// Number of optional Home modules shown (Reading pulse + Library; Hero and
+/// Shortcuts are always shown).
 pub fn optional_modules_shown(modules: u8) -> usize {
-    modules.count_ones() as usize & 0x07
+    (modules & (MODULE_STATS | MODULE_LIBRARY)).count_ones() as usize
 }
 
-/// Toggles one of the three optional Home modules (0 book, 1 stats strip,
-/// 2 library). Shortcuts is fixed and never indexed here.
-pub fn toggle_module(modules: u8, index: usize) -> u8 {
-    let bit = match index {
-        0 => MODULE_BOOK,
-        1 => MODULE_STATS,
-        2 => MODULE_LIBRARY,
-        _ => return modules,
+/// Toggles an optional Home module by movable-module id (0 Reading pulse,
+/// 1 Library). Hero is mandatory and Shortcuts is always shown.
+pub fn toggle_module(modules: u8, module_id: u8) -> u8 {
+    match module_id {
+        MODULE_READING_PULSE => modules ^ MODULE_STATS,
+        MODULE_LIBRARY_ROW => modules ^ MODULE_LIBRARY,
+        _ => modules,
+    }
+}
+
+/// Moves a module one slot up/down in the three-module order; boundary moves
+/// are rejected. Hero is fixed first and never part of this order.
+pub fn move_module(order: &mut [u8; 3], index: usize, up: bool) -> bool {
+    if index >= 3 {
+        return false;
+    }
+    let target = if up {
+        if index == 0 {
+            return false;
+        }
+        index - 1
+    } else {
+        if index + 1 >= 3 {
+            return false;
+        }
+        index + 1
     };
-    modules ^ bit
+    order.swap(index, target);
+    true
+}
+
+/// True when the Customize shortcut tile is shown in the Shortcuts grid, which
+/// hides the Hero corner button so exactly one entry point is visible.
+pub fn customize_shortcut_visible(entries: &[Entry]) -> bool {
+    entries
+        .iter()
+        .any(|entry| entry.id == "customize" && entry.visible)
 }
 
 #[cfg(test)]
@@ -534,6 +584,7 @@ mod tests {
                 "Reading Stats",
                 "File Explorer",
                 "Plugins",
+                "Customize",
                 "sketchpad",
                 "sudoku"
             ]
@@ -557,7 +608,17 @@ mod tests {
                 .iter()
                 .any(|e| e.id == "file-explorer" && !e.fixed && e.visible)
         );
-        assert!(merged.entries.iter().all(|e| e.visible));
+        assert!(
+            merged
+                .entries
+                .iter()
+                .filter(|e| e.id != "customize")
+                .all(|e| e.visible)
+        );
+        let customize = merged.entries.iter().find(|e| e.id == "customize").unwrap();
+        assert!(!customize.visible);
+        assert!(!customize.fixed);
+        assert!(!customize_shortcut_visible(&merged.entries));
         let stats = merged
             .entries
             .iter()
@@ -574,7 +635,13 @@ mod tests {
         let ids: Vec<&str> = without.entries.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(
             ids,
-            ["settings", "file-transfer", "file-explorer", "plugins"]
+            [
+                "settings",
+                "file-transfer",
+                "file-explorer",
+                "plugins",
+                "customize"
+            ]
         );
     }
 
@@ -774,10 +841,21 @@ mod tests {
         assert_eq!(entries[0].label, "Settings");
         assert_eq!(entries[2].label, "Library");
         assert!(!move_entry(&mut entries, 0, 0));
-        assert_eq!(optional_modules_shown(7), 3);
-        assert_eq!(optional_modules_shown(1), 1);
-        assert_eq!(toggle_module(7, 2), 3);
-        assert_eq!(toggle_module(7, 9), 7);
+        assert_eq!(optional_modules_shown(MODULE_STATS | MODULE_LIBRARY), 2);
+        assert_eq!(optional_modules_shown(0x0f), 2);
+        assert_eq!(optional_modules_shown(1), 0);
+        assert_eq!(
+            toggle_module(MODULE_STATS | MODULE_LIBRARY, MODULE_LIBRARY_ROW),
+            MODULE_STATS
+        );
+        assert_eq!(toggle_module(6, 9), 6);
+        let mut order = [0, 1, 2];
+        assert!(!move_module(&mut order, 0, true));
+        assert!(move_module(&mut order, 2, true));
+        assert_eq!(order, [0, 2, 1]);
+        assert!(!move_module(&mut order, 2, false));
+        assert!(move_module(&mut order, 0, false));
+        assert_eq!(order, [2, 0, 1]);
     }
 
     #[test]
@@ -873,5 +951,52 @@ mod tests {
             ])
         ));
         assert_eq!(label_of(&with_dupe, "library"), "First");
+    }
+    #[test]
+    fn customize_shortcut_defaults_off_and_roundtrips_visibility() {
+        let d = discovery(true, true, &["sketchpad"]);
+        // Even when fewer than 8 slots are visible, a stored record missing
+        // Customize appends it hidden (default off), preserving old order.
+        let stored = alloc::vec![
+            EntryFlag {
+                id_hash: id_hash("settings"),
+                visible: true,
+            },
+            EntryFlag {
+                id_hash: id_hash("file-transfer"),
+                visible: true,
+            },
+        ];
+        let merged = merge_entries(&d, Some(&stored));
+        let customize = merged.entries.iter().find(|e| e.id == "customize").unwrap();
+        assert!(!customize.visible);
+        assert!(!customize_shortcut_visible(&merged.entries));
+        let flags = flags_from_entries(&merged.entries);
+        let shown: Vec<EntryFlag> = merged
+            .entries
+            .iter()
+            .map(|e| EntryFlag {
+                id_hash: e.id_hash,
+                visible: if e.id == "customize" { true } else { e.visible },
+            })
+            .collect();
+        let toggled = merge_entries(&d, Some(&shown));
+        assert!(customize_shortcut_visible(&toggled.entries));
+        assert!(flags.iter().any(|f| !f.visible));
+        // Toggling it back off restores the corner-button entry point.
+        let off: Vec<EntryFlag> = toggled
+            .entries
+            .iter()
+            .map(|e| EntryFlag {
+                id_hash: e.id_hash,
+                visible: if e.id == "customize" {
+                    false
+                } else {
+                    e.visible
+                },
+            })
+            .collect();
+        let restored = merge_entries(&d, Some(&off));
+        assert!(!customize_shortcut_visible(&restored.entries));
     }
 }

@@ -1,32 +1,31 @@
-text 199,270 15x18 | #1
-text 234,386 15x18 | #2
-text 173,328 15x18 | #3
-text 74,108 14x34 | 4
-text 201,108 77x34 | 45 min
-text 348,108 77x34 | 45 min
-text 274,67 122x18 | Couldn't save layout
-text 35,535 73x18 | File Explorer
-text 260,463 72x18 | File Transfer
-text 118,270 68x18 | Glasshouse
-text 54,236 235x34 | Glasshouse Morning
-text 20,31 182x34 | Good afternoon
-text 138,386 83x18 | Harbor Lights
-text 54,352 244x34 | Lantern Coast Stories
-text 51,463 42x18 | Library
-text 54,270 51x18 | Mira Vell
-text 54,328 51x18 | Mira Vell
-text 20,67 73x18 | Mon 24 Nov
-text 82,193 27x18 | New
-text 363,193 42x18 | Pinned
-text 162,535 44x18 | Plugins
-text 367,463 82x18 | Reading Stats
-text 219,193 41x18 | Recent
-text 54,386 71x18 | Rowan Hale
-text 70,142 45x18 | STREAK
-text 159,463 49x18 | Settings
-text 264,535 63x18 | Sketchpad
-text 385,535 46x18 | Sudoku
-text 219,142 41x18 | TODAY
-text 118,328 42x18 | Tidefall
-text 54,294 122x34 | Tidewright
-text 369,142 34x18 | WEEK
+text 201,142 15x18 | #1
+text 118,384 15x18 | #1
+text 138,500 15x18 | #2
+text 118,442 15x18 | #3
+text 310,252 25x18 | 37%
+text 330,184 122x18 | Couldn't save layout
+text 35,643 73x18 | File Explorer
+text 260,571 72x18 | File Transfer
+text 146,384 68x18 | Glasshouse
+text 54,350 235x34 | Glasshouse Morning
+text 166,500 83x18 | Harbor Lights
+text 54,466 244x34 | Lantern Coast Stories
+text 51,571 42x18 | Library
+text 54,384 51x18 | Mira Vell
+text 54,442 51x18 | Mira Vell
+text 201,42 73x18 | Mon 24 Nov
+text 82,311 27x18 | New
+text 201,70 77x18 | Now reading
+text 363,311 42x18 | Pinned
+text 162,643 44x18 | Plugins
+text 367,571 82x18 | Reading Stats
+text 219,311 41x18 | Recent
+text 201,162 71x18 | Rowan Hale
+text 54,500 71x18 | Rowan Hale
+text 159,571 49x18 | Settings
+text 264,643 63x18 | Sketchpad
+text 385,643 46x18 | Sudoku
+text 201,106 162x34 | The Glass Tide
+text 229,142 42x18 | Tidefall
+text 146,442 42x18 | Tidefall
+text 54,408 122x34 | Tidewright

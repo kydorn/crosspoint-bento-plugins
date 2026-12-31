@@ -1,15 +1,13 @@
-text 20,158 128x18 | 1 of 3 optional shown
-text 364,401 84x18 | Always shown
-text 74,318 159x34 | Built-in library
-text 74,186 152x34 | Current book
+text 20,98 128x18 | 0 of 2 optional shown
+text 74,292 204x18 | Added, Recent and Pinned shelves
+text 74,160 84x18 | Always shown
+text 74,358 84x18 | Always shown
 text 84,32 119x34 | Customize
 text 396,49 32x18 | Done
-text 106,113 52x18 | Modules
+text 74,126 57x34 | Hero
+text 74,258 79x34 | Library
 text 84,66 125x18 | Modules & shortcuts
-text 74,352 145x18 | New, Recent and Pinned
-text 74,220 160x18 | Now reading tile and cover
-text 216,467 47x18 | Preview
-text 74,252 212x34 | Reading stats strip
-text 319,113 58x18 | Shortcuts
-text 74,393 110x34 | Shortcuts
-text 74,286 164x18 | Streak, today and this week
+text 216,407 47x18 | Preview
+text 74,192 161x34 | Reading pulse
+text 74,324 110x34 | Shortcuts
+text 74,226 169x18 | Streak, today and week strip

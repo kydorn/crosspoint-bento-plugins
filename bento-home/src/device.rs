@@ -22,9 +22,11 @@ use crate::layout;
 use crate::settings::{
     self, LABEL_READ_BUFFER_BYTES, LabelRecord, READ_BUFFER_BYTES, Record, Slot,
 };
+use crate::snapshot;
 use crate::text::Clock;
 
 pub const LOG_PATH: &[u8] = b"/.crosspoint/reading_sessions.jsonl";
+pub const CORE_CACHE_PATH: &[u8] = b"/core.cache";
 pub const ICON_BMP_CAP: usize = 2048;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -195,6 +197,13 @@ pub fn device_facts() -> DeviceFacts {
 }
 
 pub fn load_clock() -> Option<Clock> {
+    #[cfg(feature = "inspect")]
+    {
+        let mut byte = [0u8; 1];
+        if read_app_file(b"/.no-clock", &mut byte) >= 0 {
+            return None;
+        }
+    }
     let mut bytes = [0u8; 8];
     let ok = dsn_clock(&mut bytes) >= 0;
     Clock::from_bytes(&bytes, ok)
@@ -238,6 +247,24 @@ pub fn stage_hold_requested() -> bool {
 pub fn boot_hold_requested() -> bool {
     let mut byte = [0u8; 1];
     read_app_file(b"/.boot-hold", &mut byte) >= 0
+}
+
+/// Inspect-build-only snapshot hold: `<app>/.snapshot-hold` paints the valid
+/// cached snapshot and skips the post-frame fresh comparison, so a walk can
+/// verify the cached first frame itself.
+#[cfg(feature = "inspect")]
+pub fn snapshot_hold_requested() -> bool {
+    let mut byte = [0u8; 1];
+    read_app_file(b"/.snapshot-hold", &mut byte) >= 0
+}
+
+/// Inspect-build-only probe marker: `<app>/.snapshot-probe` adds a
+/// non-interactive "Snapshot probe" image element reporting the startup
+/// snapshot decision (miss/pending/hold/equal/changed) for scenario checks.
+#[cfg(feature = "inspect")]
+pub fn snapshot_probe_requested() -> bool {
+    let mut byte = [0u8; 1];
+    read_app_file(b"/.snapshot-probe", &mut byte) >= 0
 }
 
 /// The plugin discovery storage over real system calls.
@@ -312,8 +339,29 @@ pub fn load_stats(today: Option<i32>) -> LogLoad {
     )
 }
 
-/// Loads the current book's cover at `height` (132 hero, 96 stats/preview)
-/// through the firmware pipeline, fallibly allocated and inverted to XPUI's
+/// Reads the bounded startup snapshot from Home's app folder. A missing,
+/// oversized or corrupt file is handled by the caller's decode/fallback.
+pub fn load_core_snapshot() -> Option<Vec<u8>> {
+    let mut data = alloc_bytes(snapshot::MAX_SNAPSHOT_BYTES + 1)?;
+    let got = read_app_file(CORE_CACHE_PATH, &mut data);
+    if got <= 0 {
+        return None;
+    }
+    let len = (got as usize).min(data.len());
+    data.truncate(len);
+    Some(data)
+}
+
+/// Writes the startup snapshot to Home's app folder; failures are ignored so
+/// the next launch simply rebuilds it synchronously.
+pub fn save_core_snapshot(bytes: &[u8]) -> bool {
+    !bytes.is_empty()
+        && bytes.len() <= snapshot::MAX_SNAPSHOT_BYTES
+        && write_app_file(CORE_CACHE_PATH, bytes)
+}
+
+/// Loads the current book's cover at `height` (236 Home/Preview Hero) through
+/// the firmware pipeline, fallibly allocated and inverted to XPUI's
 /// clear-bit-is-ink layout.
 pub fn load_cover(path: &str, height: i32) -> Option<Cover> {
     if !(16..=512).contains(&height) {
