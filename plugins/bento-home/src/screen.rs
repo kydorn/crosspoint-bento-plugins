@@ -859,14 +859,28 @@ impl Home {
         }
     }
 
-    fn open_customize(&mut self) {
+    fn open_customize(&mut self, keyboard: bool) {
         self.customize_open = true;
         self.hero_settings_open = false;
         self.shortcuts_settings_open = false;
         self.shortcuts_tab = 0;
         self.preview_open = false;
         self.entries_scroll = 0;
-        self.focus = Some(Focus::HeroSettings);
+        self.focus = if keyboard {
+            Some(Focus::HeroSettings)
+        } else {
+            None
+        };
+        self.launch_notice = None;
+    }
+
+    fn open_hero_settings(&mut self, keyboard: bool) {
+        self.hero_settings_open = true;
+        self.focus = if keyboard {
+            Some(Focus::HeroSetting(0))
+        } else {
+            None
+        };
         self.launch_notice = None;
     }
 
@@ -982,6 +996,39 @@ impl Home {
         }
     }
 
+    /// First content focus stop for the active Shortcuts settings tab: the
+    /// first entry's toggle when enabled (else its Rename), or Boxed on the
+    /// Settings tab. Tabs stay in the stop list for explicit keyboard nav.
+    fn shortcuts_tab_content_focus(&self, tab: u8) -> Option<Focus> {
+        if tab == 0 {
+            if let Some((index, entry)) = self.entries.iter().enumerate().next() {
+                let full = entries::visible_count(&self.entries) >= entries::MAX_SHORTCUTS;
+                if !entry.fixed && (entry.visible || !full) {
+                    Some(Focus::EntryToggle(index))
+                } else {
+                    Some(Focus::EntryRename(index))
+                }
+            } else {
+                Some(Focus::ShortcutsSettingsDone)
+            }
+        } else {
+            Some(Focus::ShortcutsSetting(0))
+        }
+    }
+
+    fn open_shortcuts_settings(&mut self, keyboard: bool) {
+        self.shortcuts_settings_open = true;
+        self.shortcuts_tab = 0;
+        self.entries_scroll = 0;
+        self.focus = if keyboard {
+            self.shortcuts_tab_content_focus(0)
+        } else {
+            None
+        };
+        self.launch_notice = None;
+        self.clamp_entries_scroll();
+    }
+
     fn select_shortcuts_tab(&mut self, id: u8, keep_tab_focus: bool) {
         if id > 1 {
             return;
@@ -1084,7 +1131,7 @@ impl Home {
         out
     }
 
-    fn launch_entry(&mut self, index: usize) {
+    fn launch_entry(&mut self, index: usize, keyboard: bool) {
         let Some(entry) = self.entries.get(index) else {
             return;
         };
@@ -1093,7 +1140,7 @@ impl Home {
         let target = entry.target.clone();
         self.launch_notice = None;
         match target {
-            Target::Customize => self.open_customize(),
+            Target::Customize => self.open_customize(keyboard),
             Target::Native(dest) => {
                 let result = device::open_home(dest);
                 if result != 0 {
@@ -1144,7 +1191,7 @@ impl Home {
 
     fn handle_deck_cell(&mut self, visible_index: usize) {
         if let Some(&entry_index) = self.visible.get(visible_index) {
-            self.launch_entry(entry_index);
+            self.launch_entry(entry_index, false);
         }
     }
 
@@ -1153,13 +1200,10 @@ impl Home {
             return;
         };
         match focus {
-            Focus::Customize => self.open_customize(),
+            Focus::Customize => self.open_customize(true),
             Focus::Preview => self.open_preview(),
             Focus::Done => self.close_customize(),
-            Focus::HeroSettings => {
-                self.hero_settings_open = true;
-                self.focus = Some(Focus::HeroSetting(0));
-            }
+            Focus::HeroSettings => self.open_hero_settings(true),
             Focus::HeroSetting(index) => self.toggle_hero_setting(index),
             Focus::HeroSettingsDone => {
                 self.hero_settings_open = false;
@@ -1186,16 +1230,10 @@ impl Home {
             }
             Focus::DeckEntry(vis) => {
                 if let Some(&entry_index) = self.visible.get(vis) {
-                    self.launch_entry(entry_index);
+                    self.launch_entry(entry_index, true);
                 }
             }
-            Focus::ShortcutsSettings => {
-                self.shortcuts_settings_open = true;
-                self.shortcuts_tab = 0;
-                self.entries_scroll = 0;
-                self.focus = Some(Focus::ShortcutsTab(0));
-                self.clamp_entries_scroll();
-            }
+            Focus::ShortcutsSettings => self.open_shortcuts_settings(true),
             Focus::ShortcutsSettingsDone => {
                 self.shortcuts_settings_open = false;
                 self.shortcuts_tab = 0;
@@ -1446,7 +1484,7 @@ impl Screen for Home {
     fn update(&mut self, message: Msg) {
         match message {
             Msg::Key(key) => self.on_key_update(key),
-            Msg::CustomizeTap => self.open_customize(),
+            Msg::CustomizeTap => self.open_customize(false),
             Msg::DoneTap => self.close_customize(),
             Msg::ShelfTabTap(id) => self.select_shelf_tab(id, false),
             Msg::HeroTap => {
@@ -1469,9 +1507,7 @@ impl Screen for Home {
             Msg::DeckTap(cell) => self.handle_deck_cell(cell),
             Msg::HeroSettingsTap => {
                 if self.customize_open && !self.shortcuts_settings_open {
-                    self.hero_settings_open = true;
-                    self.focus = Some(Focus::HeroSetting(0));
-                    self.launch_notice = None;
+                    self.open_hero_settings(false);
                 }
             }
             Msg::HeroSettingTap(index) => {
@@ -1483,7 +1519,7 @@ impl Screen for Home {
             Msg::HeroSettingsBackTap | Msg::HeroSettingsDoneTap => {
                 if self.customize_open && self.hero_settings_open {
                     self.hero_settings_open = false;
-                    self.focus = Some(Focus::HeroSettings);
+                    self.focus = None;
                     self.clamp_focus();
                 }
             }
@@ -1493,19 +1529,14 @@ impl Screen for Home {
                     && !self.shortcuts_settings_open
                     && !self.preview_open
                 {
-                    self.shortcuts_settings_open = true;
-                    self.shortcuts_tab = 0;
-                    self.entries_scroll = 0;
-                    self.focus = Some(Focus::ShortcutsTab(0));
-                    self.launch_notice = None;
-                    self.clamp_entries_scroll();
+                    self.open_shortcuts_settings(false);
                 }
             }
             Msg::ShortcutsSettingsBackTap | Msg::ShortcutsSettingsDoneTap => {
                 if self.customize_open && self.shortcuts_settings_open {
                     self.shortcuts_settings_open = false;
                     self.shortcuts_tab = 0;
-                    self.focus = Some(Focus::ShortcutsSettings);
+                    self.focus = None;
                     self.clamp_focus();
                 }
             }
@@ -1577,7 +1608,10 @@ impl Screen for Home {
                 }
             }
             Msg::PreviewTap => self.open_preview(),
-            Msg::PreviewBackTap => self.close_preview(),
+            Msg::PreviewBackTap => {
+                self.focus = None;
+                self.close_preview();
+            }
             Msg::BackTap => {
                 if self.customize_open {
                     self.close_customize();

@@ -1,3 +1,26 @@
+## 0.4.1
+
+- **Second-level Done height and focus semantics.** Done is a 44 px radius-20
+  solid-black primary pill centered in its 56×56 px header touch target (6 px
+  clear of the 1 px title rule) at all times; focus only adds the white inset
+  ring. Focus styling now separates importance/state from focus: checked
+  boxes, on toggles, the active tab and primary Done stay solid black
+  independent of focus, while focused outlined rows/buttons/icon buttons keep
+  their paper fill and black content and gain a 2 px inner focus ring inset
+  4 px (2 px paper gap) inside the normal 2 px outline — no focus inversion.
+  Preview stays outlined with a focus ring. Focus is input-aware: touch entry
+  to Customize/Hero settings/Shortcuts settings (and touch Back/Done returns)
+  shows no focus ring, keeping only active-tab/check/toggle states; keyboard
+  entry/navigation focuses the first content control and shows the ring, with
+  tabs remaining explicit keyboard stops. Scenarios/checks updated, 42
+  second-level goldens changed (`keys-open-customize` added; two duplicate
+  touch-return goldens dropped; 147 PNG + 147 `.elements` total), all 6
+  eink-qemu second-level screenshots refreshed, README/PRD/TECH-SPEC updated.
+  Current: 227 walks / 147 goldens / 72 unit tests, `dsn check` 0 problems /
+  0 warnings, `dsn test` 0 failed, asks **221,632 B**, code **168,536 B**,
+  heap 37,432 B, stack 5,620 B, release `app.bin` **173,668 B**, card
+  174,068 B.
+
 ## 0.4.0
 
 - **Second-level chrome consistency (Customize / Hero settings / Shortcuts

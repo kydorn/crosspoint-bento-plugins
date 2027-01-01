@@ -1,17 +1,30 @@
 # Bento Home — Product Requirements Document
 
-**0.4.0 second-level chrome addendum (current):** Customize, Hero
+**0.4.1 second-level chrome addendum (current):** Customize, Hero
 settings, Shortcuts settings and Home Preview now use the shared
 `dessen_ui::header` geometry (status strip, 20 px margins, 30 px plain black
 back arrow in a 56 px tap target, bold title, 1 px edge-to-edge rule at
 `header.bottom()`, content at `content_top = rule + 12`). Subtitles
 (“Modules & shortcuts”, “Module settings”, “Couldn't save layout”) stay as
-the first small content subline at the 20 px margin below the rule; Done and
-Preview share the standard radius-20 body-bold action-button style (Done
-reserves the trailing header slot). Back is plain/touch-only and never a
-keyboard focus stop; initial focus is the first content stop (Customize Hero
-settings gear, Hero Greeting, Shortcuts settings Shortcuts tab) while
-Preview has no focus stops. Lists use 6 px row gaps; the Shortcuts | Settings
+the first small content subline at the 20 px margin below the rule.
+Inversion means importance/state, independent of focus: Done is the primary
+action (solid black/white radius-20 body-bold label, 44 px visual pill
+centered in its 96×56 px trailing target 6 px above the rule, inspect style
+always prominent; focus adds only the white inset ring) and Preview is the
+secondary action (outlined paper/black at all times, inspect style always
+bordered; focus adds only the black inset ring). Focus on outlined
+rows/buttons/icon buttons is a distinct ink-only ring (2 px black inner ring
+inset 4 px inside the normal 2 px outer outline, radius outer−4); row text,
+icons, checkboxes, toggles and active-tab fills never invert on focus. Back is plain/touch-only and never a
+keyboard focus stop. Focus is input-aware: touch entry to Customize, Hero
+settings or Shortcuts settings (and touch Back/Done returning to Customize)
+clears focus (`focus=None`) so no row/gear/control is highlighted; keyboard
+entry focuses the first content stop (Customize Hero settings gear, Hero
+Greeting, Shortcuts settings active-tab first content control — first entry
+toggle/rename on Shortcuts, Boxed on Settings) while Preview has no focus
+stops. Tabs remain keyboard focus stops for explicit navigation and draw the
+focus ring only when keyboard focus is on a tab; touch tab taps clear focus.
+Touch toggle taps keep post-tap focus feedback. Lists use 6 px row gaps; the Shortcuts | Settings
 Boxed row starts 8 px under the tabs. Inspect reports `bar <title>
 pushed=yes` and `button <title> role=back` on all four screens (Preview back
 label “Home preview”).
@@ -86,7 +99,7 @@ differ.
   `DSN_HOME_LIBRARY=1`, with label Library and `Glyph::Library`. Both states
   share the same `library` id/hash so stored order, visibility and custom
   rename labels persist across install/remove; launch failure shows inline
-  `Couldn't open Library`. Current 0.4.0 tree: 227 walks / 148 goldens
+  `Couldn't open Library`. Current 0.4.1 tree: 227 walks / 147 goldens
   (148 PNG + `.elements`), 72 app unit tests; memory/code measurements above
   are updated (Cargo budget refreshed).
 
@@ -252,7 +265,7 @@ The design follows the approved **Bento** proposal: black hero book tile with a 
 
 ### 7.6 Customize sheet
 
-- **Trigger and chrome:** top-right sliders 56×56 button opens an opaque white full-screen sheet (no grey/dim scrim, no animation) with the shared native status strip topmost. Header has a 56×56 back arrow, “Customize” title/eyebrow and solid **Done** button (56+ px); back arrow, Done and Back all close to Home. **Modules / Shortcuts** use the same segmented style as shelf tabs: one 40 px 2 px-outlined outer pill centered inside the 56 px touch row, 4 px inner inset equal segments, active segment solid black/white, inactive paper/black, active focus = white inset ring, inactive focus = ink inset ring; hit rects keep full 56 px row height. Changes apply immediately; Done/Back only dismiss.
+- **Trigger and chrome:** top-right sliders 56×56 button opens an opaque white full-screen sheet (no grey/dim scrim, no animation) with the shared native status strip topmost. Header has a 56×56 back arrow, “Customize” title/eyebrow and primary **Done** action (56 px touch target, solid black 44 px visual pill clearing the rule; focus adds only a white inset ring); back arrow, Done and Back all close to Home. **Modules / Shortcuts** use the same segmented style as shelf tabs: one 40 px 2 px-outlined outer pill centered inside the 56 px touch row, 4 px inner inset equal segments, active segment solid black/white, inactive paper/black, active focus = white inset ring, inactive focus = ink inset ring; hit rects keep full 56 px row height. Changes apply immediately; Done/Back only dismiss.
 - **Modules tab:** rows in fixed order: Current book, Reading stats strip, Built-in library (each optional: checkbox + label + short hint; on = solid black box/white check); Shortcuts row is fixed and shows lock + **“Always shown”** with no toggle/switch role. Count line reads “X of 3 optional shown” (no decorative always-shown suffix). Below sits a 56 px full-width **Preview** button. There is no inline live preview card/chip list: Preview pushes the separate third-level **Home Preview** screen.
 - **Home Preview (third level):** opaque full-screen screen with shared status strip topmost, then a 56 px header with 3-stroke back arrow, bold **Home preview** title and full-width rule; inspect reports `bar "Home preview" pushed=yes` and `button "Home preview" role=back` (current shared-header contract; see top addendum). Back arrow tap and Back key return to Customize with prior tab/scroll/focus state intact. Content is roomy and full-size in Home order (book, 67 px strip, library, shortcuts): every module slot is always shown — hidden modules as dashed placeholders with explicit labels “Current book hidden”, “Reading stats hidden”, “Built-in library hidden”; no book as “No current book yet / Open a book to see it here”; visible modules use real text, the 88×132 cover/placeholder, segmented shelf tabs and unified 3-zone strip. Shortcuts render the current visible count/order in the balanced tile grid (no visible heading; bold labels, real icons/fallbacks, custom names); hidden optional entries appear below as dashed label placeholders (up to 8 shown, then `+N hidden`). Only Back is active.
 - **Shortcuts tab:** count line “X of N optional shown” + minimal inline hint “Up to 8 shortcuts” (or **“Maximum 8 shortcuts”** at the cap; device font may compact count to “X of N shown” without clipping). One row per entry in current order, 60–64 px rows in a clipped scroll viewport with auto-scroll whenever measured content exceeds it. Fixed rows = lock + icon + label + “Always shown” (no checkbox/switch role). Optional rows = checkbox + icon + label. Every row has a 56×56 pencil **Rename `<label>`** action and only the reorder arrows that exist: first row only **Down** (no Up), last row only **Up** (no Down), middle rows both, single-entry row neither; **missing end arrows are omitted** (no dashed/non-interactive placeholder, no placeholder touch/focus stop). At 8 visible, unchecked optional rows show a dashed disabled checkbox and are skipped by focus/touch; hiding a visible optional re-enables them. Reorder moves one slot across fixed/optional; after a move focus goes to the opposite valid arrow if the original arrow no longer exists (otherwise the same arrow). Rename opens the firmware blocking keyboard (`dsn_text_input`) as in §7.5; updated label applies immediately on Customize, Home, Home Preview and inspect descriptions and saves immediately.

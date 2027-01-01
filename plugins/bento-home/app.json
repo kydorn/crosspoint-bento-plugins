@@ -3,7 +3,7 @@
   "title": "Bento Home",
   "description": "Calm e-ink home dashboard for books, reading and plugins",
   "id": "org.example.bento-home",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "authors": [
     "Dessen Plugins <plugins@example.org>"
   ],

@@ -49,15 +49,15 @@ BENT **v3** adds module order, Hero settings bits and the Shortcuts Boxed bit
 records decode and migrate without loss (legacy Hero-hidden bit is ignored)
 and old shortcut records keep their order/labels/pins while Customize appends
 hidden. Measured
-0.4.0 build: 227 walks / 148 480×800 goldens (148 PNG + 148 `.elements`),
+0.4.1 build: 227 walks / 147 480×800 goldens (147 PNG + 147 `.elements`),
 72 app unit tests; heap **37,432 B** of `heap!(41216)` (+10.2%), stack
-**5,620 B** of `stack!(6400)` (+13.9%); asks/code **222,160 / 169,064 B**
-(Cargo budget updated), release `app.bin` **174,196 B**, card 174,596 B,
-`APP_MEM=266240`, `APP_STACK=6400`, manifest 0.4.0; standard device Home
+**5,620 B** of `stack!(6400)` (+13.9%); asks/code **221,632 / 168,536 B**
+(Cargo budget updated), release `app.bin` **173,668 B**, card 174,068 B,
+`APP_MEM=266240`, `APP_STACK=6400`, manifest 0.4.1; standard device Home
 fits **761/788 px** at base spacing (golden 754) and compact levels plus
 degraded note and 3→2 shelf fallback remain.
 
-**0.4.0 second-level chrome consistency (current):** Customize, Hero
+**0.4.1 second-level chrome consistency (current):** Customize, Hero
 settings, Shortcuts settings and Home Preview now all draw the shared
 `dessen_ui::header` chrome: status strip, 30 px plain black back arrow in a
 56 px `Trigger::Back` target, bold title, 1 px edge-to-edge rule at
@@ -69,20 +69,36 @@ px below it (`SUBLINE_GAP=8`), so the shared 56 px header geometry is never
 stretched. Back is plain and touch-only on every second-level screen (never a
 keyboard focus stop or black focus square); shared `draw_header` supplies
 `bar <title> pushed=yes detail="" title=shown` and `button <title> role=back`
-descriptions (Preview now reports `button "Home preview" role=back`). Done
-and Preview use the common action-button look (radius 20, body-bold centered
-label with 8 px side padding, primary black + white inset focus ring /
-secondary outlined, `Preview` described `bordered`/`prominent` with focus);
-Done keeps its 96 px trailing slot reserved through
-`header_layout_with_trailing`. Lists share the default 6 px row gap (Hero
+descriptions (Preview now reports `button "Home preview" role=back`). Second-level
+styling separates **importance/state from focus**: inversion means importance
+or state, never keyboard focus. Done is the primary action (solid black
+fill + white body-bold label/radius 20 at all times; 44 px visual pill
+centered in its 96×56 px trailing touch target with 6 px clearance above the
+1 px rule; focus only adds a white inset ring, inspect style always
+`prominent` with focus=yes/no). Preview is the secondary action (outlined
+paper/ink at all times; focus only adds a black inset ring, inspect style
+always `bordered`). Focus on outlined rows/buttons/icon buttons is a distinct
+ink-only ring: normal 2 px outer outline plus a 2 px black inner ring inset 4
+px (2 px paper gap), radius reduced by 4 to stay concentric; fill/text/icons
+and checkbox/toggle/active-tab states do not invert. Lists share the default 6 px row gap (Hero
 settings rows 8→6, Shortcuts entry list 4→6, Preview button gap 8→6),
 Shortcuts fixed-row “Always shown” uses regular small text, and the
 Shortcuts | Settings **Settings** tab starts its Boxed row 8 px under the tabs
-instead of reserving an empty count line. Default focus is now consistent
-with the first content focus stop on open: Customize → Hero settings gear,
-Hero settings → Greeting, Shortcuts settings → Shortcuts tab; Preview keeps
-no focus stops (Back key/touch only), and touch tab taps clear focus as
-before. Goldens refreshed (43 PNG + `.elements` changed, `hero-settings-back`
+instead of reserving an empty count line. Focus is input-aware. **Touch entry** to Customize (Hero corner button or
+Customize shortcut tile), Hero settings (gear tap) and Shortcuts settings
+(gear tap) sets `focus = None`: no row, gear, or control is ringed; Shortcuts
+shows only the active solid-black tab pill (no focus ring)
+and checked/on states. Touch Back/Done from Hero/Shortcuts settings returns
+to Customize with `focus = None` (no stray gear highlight), and touch tab
+taps/preview-back clear focus too; touch toggle taps keep their post-tap
+focus feedback. **Keyboard entry** (`activate_focus`/key navigation) focuses
+the first content focus stop: Customize → Hero settings gear, Hero settings
+→ Greeting, Shortcuts settings → the active tab's first content control
+(Shortcuts tab: first entry toggle when enabled, else first entry
+Rename/pencil — e.g. Library on the default fixture; Settings tab: Boxed).
+Preview keeps no focus stops (Back key/touch only). Tabs remain in the
+keyboard stop list so Up/Down/Left/Right/Confirm can explicitly navigate and
+focus them (focus ring only while keyboard focus is actually on a tab). Goldens refreshed (43 PNG + `.elements` changed, `hero-settings-back`
 golden dropped because it now renders identically to `customize-modules`) and
 6 second-level eink-qemu screenshots refreshed; Preview's device capture is
 unchanged because its shared-header geometry was already identical.
@@ -128,7 +144,7 @@ tests pass.
   `no-library-pinned` walks/goldens and the old `pulse-missing-stats` golden;
   `catalog-*` fixtures drop the Reading Stats stub to stay within the shortcut
   cap, and snapshot fixtures include Library/Reading Stats candidates. Current
-  0.4.0 tree: **227 walks / 148 480×800 goldens** (148 PNG + 148 `.elements`),
+  0.4.1 tree: **227 walks / 147 480×800 goldens** (147 PNG + 147 `.elements`),
   **72 app unit tests**; memory/code measurements above are unchanged.
 
 - **Launcher, not a tab bar:** Home is root and the only launcher (no bottom
@@ -205,13 +221,13 @@ tests pass.
   cap) stay in Customize for swapping, and at 8 visible any unchecked optional
   is disabled until another is hidden. All tile/customize/preview labels keep
   the same bold weight when compacted, fitted or ellipsized.
-- **Fabricated-data tests, measured budget (0.3.0):** 227 screen walks / 148
-  goldens (148 PNG + 148 `.elements`), 72 app unit tests + 28 `dessen-data`
+- **Fabricated-data tests, measured budget (0.3.0):** 227 screen walks / 147
+  goldens (147 PNG + 147 `.elements`), 72 app unit tests + 28 `dessen-data`
   unit + 3 guard + 17 `dessen-ui` unit + 12 `reading-stats` unit; heap 37,432 B
-  of 41,216 B, stack 5,620 B of 6,400 B; measured asks/code 222,160 B /
-  169,064 B within the updated Cargo budget (`asks=222160`, `code=169064`,
+  of 41,216 B, stack 5,620 B of 6,400 B; measured asks/code 221,632 B /
+  168,536 B within the updated Cargo budget (`asks=221632`, `code=168536`,
   `heap_peak=37432`, `stack_peak=5620`, slack 256 B); release `app.bin`
-  174,196 B, card 174,596 B. New Shortcuts settings tab/boxed-grid and
+  173,668 B, card 174,068 B. New Shortcuts settings tab/boxed-grid and
   startup-snapshot cached/unchanged/changed/corrupt/absent walks cover both
   tabs, touch/keyboard tab switching, Boxed on/off, boxed Home/Preview,
   boxed geometry/compaction and snapshot-cache fallback/update unit tests.
@@ -634,9 +650,10 @@ The Hero corner 56×56 **sliders** button (or the Customize shortcut tile when
 shown) opens an opaque white full-screen sheet (no scrim, no animation): the
 shared structured status bar topmost, then the shared `dessen_ui::header`
 56 px header row: 20 px margins, 30 px plain black **back arrow** in a 56 px
-tap target, bold **Customize** title, 1 px edge-to-edge rule and a solid
-primary **Done** button (56 px, radius 20, body-bold label) in the reserved
-trailing slot. Content starts 12 px below the rule; the subtitle
+tap target, bold **Customize** title, 1 px edge-to-edge rule and an outlined
+**Done** action (56 px touch target, solid black 44 px radius-20 body-bold
+visual pill centered with 6 px clearance above the rule; focus adds only a
+white inset ring) in the reserved trailing slot. Content starts 12 px below the rule; the subtitle
 “Modules & shortcuts” (or “Couldn't save layout” on a failed save) is the
 first small content subline at the 20 px margin, with the count and rows 8/6
 px below it. There are **no tabs**: Customize shows the Modules list only;
@@ -821,12 +838,17 @@ in plugin code.
   segment wears a white inset ring on its solid-black pill, while a focused
   inactive segment draws a 2 px ink inset ring on paper (so the active segment
   stays the only solid-black pill).
-  Customize: opening focuses the first content control (Hero settings gear;
-  Hero settings opens on Greeting; Shortcuts settings opens on the Shortcuts
-  tab) and Up/Down walk Hero settings gear, module toggles/reorder arrows +
+  Touch entry opens Customize/Hero settings/Shortcuts settings with no focus
+  highlight (`focus=None`; touch Back/Done clears focus when returning to
+  Customize); keyboard entry focuses the first content control (Customize
+  Hero settings gear; Hero settings Greeting; Shortcuts settings active-tab
+  first content control — first entry toggle/pencil on Shortcuts, Boxed on
+  Settings). Up/Down walk Hero settings gear, module toggles/reorder arrows +
   Shortcuts settings gear + Preview (Modules), Hero settings rows + Done (Hero
-  screen), or tabs, entry toggle/rename/available up/down arrows, Settings
-  tab Boxed row + Done (Shortcuts settings). Header Back is plain/touch-only
+  screen), or tabs (reachable by keyboard for explicit switching), entry
+  toggle/rename/available up/down arrows, Settings tab Boxed row + Done
+  (Shortcuts settings); touch tab taps clear focus and tabs only draw a focus
+  ring when keyboard focus is on a tab. Header Back is plain/touch-only
   and never a focus stop;
   Confirm activates (Done closes to the parent level; Preview opens
   Home Preview; settings gears open Hero/Shortcuts levels; rename opens the
@@ -835,10 +857,15 @@ in plugin code.
   Customize/Preview level. Home
   Preview: Back arrow tap/Back key returns to Customize with no focus stops.
   Reading Stats is its own root plugin: its back arrow/Back exits the plugin.
-- Focus indicator is solid black with white text/icons for white controls, or
-  a 2 px white inset ring on already-black tiles/tabs; Back arrows stay plain
-  black on paper and header controls are touch-only. There are no
-  dashed-disabled arrows. No grey, dither or scrim anywhere.
+- Inversion means importance/state (primary Done, active tab, checked
+  checkbox, toggle on, selected tile), independent of focus. Focus is a
+  distinct ink-only ring: focused outlined rows/buttons/icon buttons keep
+  paper fill + black content and keep their 2 px outer outline plus a 2 px
+  black inner ring inset 4 px (2 px paper gap, radius outer−4); focused
+  inactive tabs use the black inset ring and focused active tabs/Done use the
+  white inset ring on black. Checkboxes/toggles/rows never invert on focus.
+  Back arrows stay plain black on paper and header controls are touch-only.
+  There are no dashed-disabled arrows. No grey, dither or scrim anywhere.
 - Targets: 56 px sliders/back/Done/Preview/tabs/rename/arrows/shelf-tabs; rows
   and tiles ≥56 px.
 - `inspect` builds report buttons, tabs, checkboxes, rows, icons, images,
@@ -884,20 +911,20 @@ Cover buffer cap is **5,432 B** for height 236 (`4 +
 ceil((236*3/4)/8)*236`). Hero settings/Modules/Preview and the Shortcuts list
 fit the 480×800 safe area in goldens and real captures.
 
-Measured with `dsn test --peaks` (release build, 0.4.0 tree, 227 walks,
+Measured with `dsn test --peaks` (release build, 0.4.1 tree, 227 walks,
 including `stress48` with 43 non-Library plugins + Library + the discovered
 Reading Stats stub, cached icons and missing `cat-hashes`, plus snapshot cache
 fixtures): `heap_peak = 37,432 B` of `heap!(41216)` (+10%), `stack_peak =
 5,620 B` of `stack!(6400)` (+14%); both multiples of 256 and within
-peak+10%..+50%. Current `dsn report` measures asks **222,160 B** and code
-**169,064 B**, matching the updated `Cargo.toml` budget (`asks = 222160`,
-`code = 169064`, `heap_peak = 37432`, `stack_peak = 5620`, slack 256 B), with
+peak+10%..+50%. Current `dsn report` measures asks **221,632 B** and code
+**168,536 B**, matching the updated `Cargo.toml` budget (`asks = 221632`,
+`code = 168536`, `heap_peak = 37432`, `stack_peak = 5620`, slack 256 B), with
 `APP_MEM=266240` (260 KiB link cap; PSRAM ceiling 4 MiB) and `stack!(6400)`
 matching `.cargo/config.toml` `APP_STACK=6400`. Release `app.bin` is
-**174,196 B**, card 174,596 B, manifest 0.4.0 (400 B source `app.json`). The
+**173,668 B**, card 174,068 B, manifest 0.4.1 (400 B source `app.json`). The
 0.1.0 QA Round 12 historical image was `158,612 B`; the 0.2.0 split removed
-the built-in Stats views/cover code. The 0.4.0 screen suite is **227 walks
-over 148 480×800 goldens** (`tests/golden/bento-home/`, 148 PNG + 148
+the built-in Stats views/cover code. The 0.4.1 screen suite is **227 walks
+over 147 480×800 goldens** (`tests/golden/bento-home/`, 147 PNG + 147
 `.elements`); obsolete built-in
 Stats-screen walks/goldens and stale `stats.png`/`device-stats-*.png` were
 removed and not re-added. `overflow` stores an old/corrupt record with 12 visible entries to
@@ -1256,7 +1283,7 @@ sibling `../../crates/dessen-data` and `../../crates/dessen-ui` path deps; a bui
 ```sh
 dsn check                          # 0 problems, 0 warnings
 dsn build                          # release app.bin + build/plugin/bento-home/
-dsn test                           # all 227 walks (checks, standards, 148 goldens)
+dsn test                           # all 227 walks (checks, standards, 147 goldens)
 dsn test --peaks                   # release heap/stack peaks
 dsn report                         # bytes on card, memory, boards, largest code
 dsn report --update-budget         # budget fields in Cargo.toml
@@ -1270,17 +1297,17 @@ cargo clippy --release --features inspect -- -D warnings
 (cd ../../crates/dessen-ui && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo fmt --check)
 ```
 
-Current release gates (0.4.0 tree, 2027-01-01): `dsn check` 0 problems / 0
-warnings; `dsn test` 227 walks, 0 failed (148 PNG + 148 `.elements` goldens);
+Current release gates (0.4.1 tree, 2027-01-02): `dsn check` 0 problems / 0
+warnings; `dsn test` 227 walks, 0 failed (147 PNG + 147 `.elements` goldens);
 `tests/unit` **72 passed**; `crates/dessen-data` **28 unit + 3 guard passed**;
 `crates/dessen-ui` **17 unit passed**; standalone `reading-stats` 33 walks / 18
 goldens and 12 unit tests; `cargo fmt --check` and clippy (release and inspect,
 plugin/tests/shared crates) clean; fixture generator deterministic and fixture
 tree unmutated by tests; shipped-binary scan clean (no inspect markers). Heap
 peak 37,432 B of `heap!(41216)` (+10%), stack 5,620 B of `stack!(6400)`
-(+14%); measured asks/code 222,160 B / 169,064 B match the updated Cargo
-budget (`asks=222160`, `code=169064`, `heap_peak=37432`, `stack_peak=5620`,
-slack 256 B); release `app.bin` 174,196 B, card 174,596 B. Independent eink-qemu QA in
+(+14%); measured asks/code 221,632 B / 168,536 B match the updated Cargo
+budget (`asks=221632`, `code=168536`, `heap_peak=37432`, `stack_peak=5620`,
+slack 256 B); release `app.bin` 173,668 B, card 174,068 B. Independent eink-qemu QA in
 [`docs/QA-REPORT.md`](docs/QA-REPORT.md) is the historical 0.1.0 Round 12
 report on the 158,612 B build **READY FOR DEVICE INSTALL/DOCS** (12/12 PRD
 criteria PASS, 0 FAIL, 0 BLOCKED; all 42 0.1.0 device captures); the 0.2.0

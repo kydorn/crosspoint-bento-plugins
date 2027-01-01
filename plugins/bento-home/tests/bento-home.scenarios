@@ -112,13 +112,13 @@ check text "16:00" above bar "Customize"
 check text "72%" above bar "Customize"
 check not "One launcher" is shown
 check bar "Customize" is pushed=yes
-check button "Done" is style=prominent
+check button "Done" is style=prominent focus=no
 check text "2 of 2 optional shown" is shown
 check checkbox "Reading pulse" is state=checked
 check checkbox "Library" is state=checked
 check row "Hero" is policy="always shown"
 check row "Shortcuts" is policy="always shown"
-check button "Hero settings" is style=icon focus=yes
+check button "Hero settings" is style=icon focus=no
 check not checkbox "Hero" is shown
 check not checkbox "Shortcuts" is shown
 check not button "Move Hero up" is shown
@@ -385,14 +385,14 @@ check not text "Shortcuts" is shown
 
 walk customize-modules fs=fixtures/full expect="Customize" : @Customize
 check not tabs "Modules" is shown
-check button "Done" is style=prominent
+check button "Done" is style=prominent focus=no
 check text "Modules & shortcuts" is shown
 check text "2 of 2 optional shown" is shown
 check checkbox "Reading pulse" is state=checked
 check checkbox "Library" is state=checked
 check row "Hero" is policy="always shown"
 check row "Shortcuts" is policy="always shown"
-check button "Hero settings" is style=icon
+check button "Hero settings" is style=icon focus=no
 check not checkbox "Hero" is shown
 check not checkbox "Shortcuts" is shown
 check not button "Move Reading pulse up" is shown
@@ -401,7 +401,7 @@ check button "Move Library up" is shown
 check button "Move Library down" is shown
 check button "Move Shortcuts up" is shown
 check not button "Move Shortcuts down" is shown
-check button "Preview" is style=bordered
+check button "Preview" is style=bordered focus=no
 check bar "Customize" is pushed=yes
 check button "Customize" is role=back
 check text "Hero" is shown
@@ -440,7 +440,7 @@ walk customize-entries fs=fixtures/full expect="Shortcuts" : @Customize @"Shortc
 check text "Shortcuts" is shown
 check text "Module settings" is shown
 check not tabs "Modules" is shown
-check tabs "Shortcuts" is focus=shortcuts
+check tabs "Shortcuts" is focus=none
 check not text "Home layout" is shown
 check text "6 of 7 optional shown" is shown
 check text "Maximum 8 shortcuts" is shown
@@ -451,7 +451,7 @@ check not row "File Explorer" is shown
 check not checkbox "Settings" is shown
 check checkbox "Plugins" is state=checked
 check checkbox "File Explorer" is state=checked
-check checkbox "Library" is state=checked
+check checkbox "Library" is state=checked focus=no
 check checkbox "Reading Stats" is state=checked
 check checkbox "Sketchpad" is state=checked
 check checkbox "Sudoku" is state=checked
@@ -758,7 +758,7 @@ check text "6 of 8 optional shown" is shown
 check checkbox "Sudoku" is state=unchecked disabled=yes focus=no
 check text "Maximum 8 shortcuts" is shown
 
-walk max-eight-keys-disabled board=buttons fs=fixtures/max-eight expect="Shortcuts" : n c n n n n n n c n n n
+walk max-eight-keys-disabled board=buttons fs=fixtures/max-eight expect="Shortcuts" : n c n n n n n n c n
 check checkbox "Sudoku" is state=unchecked disabled=yes
 check checkbox "Library" is state=checked
 check button "Move Sudoku down" is focus=yes
@@ -1120,7 +1120,7 @@ walk keys-customize-modules-toggle board=buttons fs=fixtures/full expect="1 of 2
 check checkbox "Reading pulse" is state=unchecked
 check text "1 of 2 optional shown" is shown
 
-walk keys-customize-entries board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n c n n c
+walk keys-customize-entries board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n c c
 check text "Module settings" is shown
 check checkbox "Library" is state=unchecked focus=yes
 check text "5 of 7 optional shown" is shown
@@ -1170,7 +1170,7 @@ check text "Sketchpad" is state="hidden shortcut"
 check text "Sudoku" is state="hidden shortcut"
 check not text "Shortcuts" is shown
 
-walk key-entries-move board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n c n n n n c
+walk key-entries-move board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n c n n c
 check row "Settings" above checkbox "Library"
 check checkbox "Library" is state=checked
 check button "Move Library down" is focus=yes
@@ -1282,7 +1282,7 @@ check text "TODAY" is shown
 walk hero-settings-screen fs=fixtures/full expect="Hero" : @Customize @"Hero settings"
 check bar "Hero" is pushed=yes
 check text "Module settings" is shown
-check checkbox "Greeting" is state=unchecked focus=yes
+check checkbox "Greeting" is state=unchecked focus=no
 check checkbox "Date" is state=checked
 check checkbox "Series" is state=checked
 check not text "Wrap up to 2 lines" is shown
@@ -1294,7 +1294,7 @@ check not checkbox "Show cover" is shown
 check not checkbox "Title max lines" is shown
 check bar "Hero" is pushed=yes
 check button "Hero" is role=back
-check button "Done" is style=prominent
+check button "Done" is style=prominent focus=no
 
 walk hero-settings-toggle-greeting fs=fixtures/full expect="Hero" : @Customize @"Hero settings" @Greeting
 check checkbox "Greeting" is state=checked
@@ -1324,7 +1324,7 @@ check text "Rowan Hale" is shown
 check button "Reading pulse" is shown
 
 walk hero-settings-back fs=fixtures/full expect="Customize" : @Customize @"Hero settings" @back
-check button "Hero settings" is shown
+check button "Hero settings" is style=icon focus=no
 check button "Shortcuts settings" is shown
 check button "Preview" is shown
 
@@ -1411,7 +1411,7 @@ check text "STREAK" above text "Built-in library"
 walk customize-shortcut-tile-opens fs=fixtures/hero-both-off-customize expect="Customize" : @Customize
 check bar "Customize" is pushed=yes
 check not tabs "Modules" is shown
-check button "Hero settings" is shown
+check button "Hero settings" is style=icon focus=no
 check button "Shortcuts settings" is shown
 
 walk keys-hero-settings-toggle board=buttons fs=fixtures/full expect="Hero" : n c c c
@@ -1465,7 +1465,8 @@ check text "Rowan Hale" is shown
 walk shortcuts-settings-tabs fs=fixtures/full expect="Shortcuts" : @Customize @"Shortcuts settings"
 check bar "Shortcuts" is pushed=yes
 check tabs "Shortcuts" is shown
-check tabs "Shortcuts" is focus=shortcuts
+check tabs "Shortcuts" is focus=none
+check checkbox "Library" is state=checked focus=no
 check text "Shortcuts" is shown
 check text "Module settings" is shown
 check text "6 of 7 optional shown" is shown
@@ -1481,7 +1482,7 @@ check checkbox "Boxed" is state=unchecked
 check checkbox "Boxed" is focus=no
 check text "One outline, internal dividers" is shown
 check button "Shortcuts" is role=back
-check button "Done" is style=prominent
+check button "Done" is style=prominent focus=no
 check not text "6 of 7 optional shown" is shown
 check not row "Settings" is shown
 
@@ -1497,11 +1498,13 @@ check tabs "Settings" is shown
 
 walk shortcuts-settings-tabs-back fs=fixtures/full expect="Shortcuts" : @Customize @"Shortcuts settings" t347,156 t132,156
 check tabs "Shortcuts" is shown
+check tabs "Shortcuts" is focus=none
+check checkbox "Library" is state=checked focus=no
 check text "6 of 7 optional shown" is shown
 check not checkbox "Boxed" is shown
 
 walk shortcuts-settings-boxed-back fs=fixtures/full expect="Customize" : @Customize @"Shortcuts settings" t347,156 @Boxed @back
-check button "Shortcuts settings" is shown
+check button "Shortcuts settings" is style=icon focus=no
 
 walk shortcuts-boxed-home fs=fixtures/full expect="The Glass Tide" : @Customize @"Shortcuts settings" t347,156 @Boxed @Done @Done
 check list "Shortcuts" is shown
@@ -1516,12 +1519,12 @@ check list "Shortcuts" is shown
 check list "Shortcuts" is boxed=yes
 check image "Cover" is state=ready
 
-walk shortcuts-settings-keys-toggle board=buttons fs=fixtures/full expect="Boxed" : n c n n n n n n c n c n c
+walk shortcuts-settings-keys-toggle board=buttons fs=fixtures/full expect="Boxed" : n c n n n n n n c p c n c
 check tabs "Settings" is shown
 check checkbox "Boxed" is state=checked
 check checkbox "Boxed" is focus=yes
 
-walk shortcuts-settings-keys-off board=buttons fs=fixtures/full expect="Settings" : n c n n n n n n c n c n c c
+walk shortcuts-settings-keys-off board=buttons fs=fixtures/full expect="Settings" : n c n n n n n n c p c n c c
 check tabs "Settings" is shown
 check checkbox "Boxed" is state=unchecked focus=yes
 

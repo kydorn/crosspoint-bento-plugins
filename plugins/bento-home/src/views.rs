@@ -37,6 +37,9 @@ const DONE_W: i32 = 96;
 const DONE_MIN_W: i32 = 72;
 const ACTION_RADIUS: i32 = 20;
 const ACTION_FOCUS_RADIUS: i32 = 16;
+/// Visual height of the header Done pill inside its 56 px touch target: 44 px
+/// centered in the 56 px header row leaves 6 px clear above the 1 px rule.
+const DONE_PILL_H: i32 = 44;
 
 fn shift_header(mut g: HeaderGeometry, origin: Point) -> HeaderGeometry {
     let shift = |r: RectI| rect_i(r.x + origin.x, r.y + origin.y, r.w, r.h);
@@ -77,10 +80,25 @@ fn done_rect(g: &HeaderGeometry) -> RectI {
     )
 }
 
-/// Shared primary/secondary action button look: radius 20, body-bold label,
-/// solid black/white focus states and an inset focus ring on the primary.
+/// Ink-only focus ring for an outlined on-paper control: keeps the normal
+/// 2 px outer outline and adds a 2 px black inner ring inset 4 px with a 2 px
+/// paper gap, radius reduced by 4 px so the rings stay concentric. Draw before
+/// the control's content so markers/text sit cleanly inside it.
+fn draw_focus_ring(area: RectI, outer_radius: i32) {
+    outline_rounded(
+        inset_rect(area, 4, 4),
+        (outer_radius - 4).max(1),
+        2,
+        Ink::Black,
+        Ink::White,
+    );
+}
+
+/// Action button look: radius 20, body-bold label. Primary (Done) is solid
+/// black/white by importance; secondary (Preview) is outlined paper/ink.
+/// Focus only adds an inset ring: white on primary, black on secondary.
 fn draw_action_button(area: RectI, label: &str, primary: bool, focused: bool) {
-    if primary || focused {
+    if primary {
         Renderer::fill_shape(rect(area), Shape::Rounded(ACTION_RADIUS), Ink::Black);
         if focused {
             outline_rounded(
@@ -93,13 +111,32 @@ fn draw_action_button(area: RectI, label: &str, primary: bool, focused: bool) {
         }
     } else {
         outline_rounded(area, ACTION_RADIUS, 2, Ink::Black, Ink::White);
+        if focused {
+            draw_focus_ring(area, ACTION_RADIUS);
+        }
     }
-    let ink = if primary || focused {
-        Ink::White
-    } else {
-        Ink::Black
-    };
+    let ink = if primary { Ink::White } else { Ink::Black };
     draw_centered_padded(area, label, Font::ui().bold(), ink, 8);
+}
+
+/// Header primary Done action: solid black 44 px visual pill centered in the
+/// 56 px touch target (6 px clear above the rule); focus adds the white inset
+/// ring only, never changing the fill or label.
+fn draw_done_button(area: RectI, focused: bool) {
+    let pill = rect_i(
+        area.x,
+        area.y + (area.h - DONE_PILL_H).max(0) / 2,
+        area.w,
+        DONE_PILL_H.min(area.h),
+    );
+    draw_action_button(pill, "Done", true, focused);
+    xpui::describe!(
+        "button",
+        rect(area),
+        "Done",
+        "style" => "prominent",
+        "focus" => if focused { "yes" } else { "no" }
+    );
 }
 
 /// Bento Home's reading-pulse data state (loaded from `dessen-data::reading`).
@@ -945,19 +982,12 @@ fn check_mark(box_rect: RectI, ink: Ink) {
     Renderer::draw_thick_line(b, c, 2, ink);
 }
 
-fn checkbox_box(box_rect: RectI, checked: bool, on_black: bool, disabled: bool) {
+fn checkbox_box(box_rect: RectI, checked: bool, disabled: bool) {
     if disabled {
-        dashed_rounded(box_rect, 6, if on_black { Ink::White } else { Ink::Black });
+        dashed_rounded(box_rect, 6, Ink::Black);
         return;
     }
-    if on_black {
-        if checked {
-            Renderer::fill_shape(rect(box_rect), Shape::Rounded(6), Ink::White);
-            check_mark(box_rect, Ink::Black);
-        } else {
-            outline_rounded(box_rect, 6, 2, Ink::White, Ink::Black);
-        }
-    } else if checked {
+    if checked {
         Renderer::fill_shape(rect(box_rect), Shape::Rounded(6), Ink::Black);
         check_mark(box_rect, Ink::White);
     } else {
@@ -1878,13 +1908,11 @@ impl<'a> CustomizeView<'a> {
             Ink::Black,
         );
         let gear_focused = self.focus == Some(Focus::HeroSettings);
+        outline_rounded(gear, 14, 2, Ink::Black, Ink::White);
         if gear_focused {
-            Renderer::fill_shape(rect(gear), Shape::Rounded(14), Ink::Black);
-            draw_glyph(Glyph::Settings, gear, Ink::White);
-        } else {
-            outline_rounded(gear, 14, 2, Ink::Black, Ink::White);
-            draw_glyph(Glyph::Settings, gear, Ink::Black);
+            draw_focus_ring(gear, 14);
         }
+        draw_glyph(Glyph::Settings, gear, Ink::Black);
         xpui::describe!(
             "button",
             rect(gear),
@@ -1919,11 +1947,10 @@ impl<'a> CustomizeView<'a> {
             };
             let focused =
                 optional && !library_unavailable && self.focus == Some(Focus::ModuleToggle(id));
-            let ink = if focused { Ink::White } else { Ink::Black };
+            let ink = Ink::Black;
+            outline_rounded(row, 16, 2, Ink::Black, Ink::White);
             if focused {
-                Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
-            } else {
-                outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+                draw_focus_ring(row, 16);
             }
             let (up, down, gear) = layout::module_actions_with_settings(row, pos, 3, !optional);
             let action_left = [up, down, gear]
@@ -1936,7 +1963,7 @@ impl<'a> CustomizeView<'a> {
             let text_x = marker.right() + 12;
             let text_w = (action_left - 8 - text_x).max(0);
             if optional {
-                checkbox_box(marker, checked, focused, library_unavailable);
+                checkbox_box(marker, checked, library_unavailable);
                 xpui::describe!(
                     "checkbox",
                     rect(marker),
@@ -1985,13 +2012,11 @@ impl<'a> CustomizeView<'a> {
             }
             if let Some(gear) = gear {
                 let gear_focused = self.focus == Some(Focus::ShortcutsSettings);
+                outline_rounded(gear, 14, 2, Ink::Black, Ink::White);
                 if gear_focused {
-                    Renderer::fill_shape(rect(gear), Shape::Rounded(14), Ink::Black);
-                    draw_glyph(Glyph::Settings, gear, Ink::White);
-                } else {
-                    outline_rounded(gear, 14, 2, Ink::Black, Ink::White);
-                    draw_glyph(Glyph::Settings, gear, Ink::Black);
+                    draw_focus_ring(gear, 14);
                 }
+                draw_glyph(Glyph::Settings, gear, Ink::Black);
                 xpui::describe!(
                     "button",
                     rect(gear),
@@ -2011,13 +2036,11 @@ impl<'a> CustomizeView<'a> {
             Focus::ModuleDown(id)
         };
         let focused = self.focus == Some(focus);
+        outline_rounded(arrow, 14, 2, Ink::Black, Ink::White);
         if focused {
-            Renderer::fill_shape(rect(arrow), Shape::Rounded(14), Ink::Black);
-            chevron_up(arrow, Ink::White, !up);
-        } else {
-            outline_rounded(arrow, 14, 2, Ink::Black, Ink::White);
-            chevron_up(arrow, Ink::Black, !up);
+            draw_focus_ring(arrow, 14);
         }
+        chevron_up(arrow, Ink::Black, !up);
         #[cfg(feature = "inspect")]
         {
             let mut desc = String::new();
@@ -2043,7 +2066,7 @@ impl<'a> CustomizeView<'a> {
             "button",
             rect(button),
             "Preview",
-            "style" => if focused { "prominent" } else { "bordered" },
+            "style" => "bordered",
             "focus" => if focused { "yes" } else { "no" }
         );
     }
@@ -2076,15 +2099,7 @@ impl Node<Msg> for CustomizeView<'_> {
             layout.subline.w,
             Ink::Black,
         );
-        let done_focused = self.focus == Some(Focus::Done);
-        draw_action_button(layout.done, "Done", true, done_focused);
-        xpui::describe!(
-            "button",
-            rect(layout.done),
-            "Done",
-            "style" => "prominent",
-            "focus" => if done_focused { "yes" } else { "no" }
-        );
+        draw_done_button(layout.done, self.focus == Some(Focus::Done));
 
         let shown = crate::entries::optional_modules_shown(crate::entries::effective_modules(
             self.modules,
@@ -2346,15 +2361,10 @@ impl<'a> ShortcutsSettingsView<'a> {
                 continue;
             }
             let focused_toggle = self.focus == Some(Focus::EntryToggle(index));
-            let ink = if focused_toggle {
-                Ink::White
-            } else {
-                Ink::Black
-            };
+            let ink = Ink::Black;
+            outline_rounded(row, 16, 2, Ink::Black, Ink::White);
             if focused_toggle {
-                Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
-            } else {
-                outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+                draw_focus_ring(row, 16);
             }
             let actions = layout::entry_actions(row, index, self.entries.len());
             let marker_x = row.x + 8;
@@ -2365,25 +2375,10 @@ impl<'a> ShortcutsSettingsView<'a> {
                 && !entry.visible
                 && self.visible_count >= crate::entries::MAX_SHORTCUTS;
             if entry.fixed {
-                Renderer::fill_shape(
-                    rect(marker),
-                    Shape::Rounded(9),
-                    if focused_toggle {
-                        Ink::White
-                    } else {
-                        Ink::Black
-                    },
-                );
-                lock_glyph(
-                    marker,
-                    if focused_toggle {
-                        Ink::Black
-                    } else {
-                        Ink::White
-                    },
-                );
+                Renderer::fill_shape(rect(marker), Shape::Rounded(9), Ink::Black);
+                lock_glyph(marker, Ink::White);
             } else {
-                checkbox_box(marker, entry.visible, focused_toggle, toggle_disabled);
+                checkbox_box(marker, entry.visible, toggle_disabled);
                 xpui::describe!(
                     "checkbox",
                     rect(marker),
@@ -2394,13 +2389,6 @@ impl<'a> ShortcutsSettingsView<'a> {
                 );
             }
             if let Some(image) = entry.icon.image.as_ref() {
-                if focused_toggle {
-                    Renderer::fill_shape(
-                        rect(inset_rect(icon_box, -2, -2)),
-                        Shape::Rounded(5),
-                        Ink::White,
-                    );
-                }
                 let x = icon_box.x + (icon_box.w - image.width.min(28)) / 2;
                 let y = icon_box.y + (icon_box.h - image.height.min(28)) / 2;
                 Renderer::clip(rect(inset_rect(icon_box, 0, 0)));
@@ -2475,14 +2463,13 @@ impl<'a> ShortcutsSettingsView<'a> {
             return;
         }
         let focused = self.focus == Some(Focus::ShortcutsSetting(0));
-        let ink = if focused { Ink::White } else { Ink::Black };
+        let ink = Ink::Black;
+        outline_rounded(row, 16, 2, Ink::Black, Ink::White);
         if focused {
-            Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
-        } else {
-            outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+            draw_focus_ring(row, 16);
         }
         let marker = rect_i(row.x + 12, row.y + (row.h - 30) / 2, 30, 30);
-        checkbox_box(marker, self.shortcuts_boxed, focused, false);
+        checkbox_box(marker, self.shortcuts_boxed, false);
         xpui::describe!(
             "checkbox",
             rect(marker),
@@ -2509,13 +2496,11 @@ impl<'a> ShortcutsSettingsView<'a> {
 
     fn draw_rename(&self, action: RectI, index: usize) {
         let focused = self.focus == Some(Focus::EntryRename(index));
+        outline_rounded(action, 14, 2, Ink::Black, Ink::White);
         if focused {
-            Renderer::fill_shape(rect(action), Shape::Rounded(14), Ink::Black);
-            pencil_glyph(action, Ink::White);
-        } else {
-            outline_rounded(action, 14, 2, Ink::Black, Ink::White);
-            pencil_glyph(action, Ink::Black);
+            draw_focus_ring(action, 14);
         }
+        pencil_glyph(action, Ink::Black);
         #[cfg(feature = "inspect")]
         {
             let mut label = String::new();
@@ -2540,13 +2525,11 @@ impl<'a> ShortcutsSettingsView<'a> {
             Focus::EntryDown(index)
         };
         let focused = self.focus == Some(focus);
+        outline_rounded(arrow, 14, 2, Ink::Black, Ink::White);
         if focused {
-            Renderer::fill_shape(rect(arrow), Shape::Rounded(14), Ink::Black);
-            chevron_up(arrow, Ink::White, !up);
-        } else {
-            outline_rounded(arrow, 14, 2, Ink::Black, Ink::White);
-            chevron_up(arrow, Ink::Black, !up);
+            draw_focus_ring(arrow, 14);
         }
+        chevron_up(arrow, Ink::Black, !up);
         #[cfg(feature = "inspect")]
         {
             let mut label = String::new();
@@ -2594,14 +2577,9 @@ impl Node<Msg> for ShortcutsSettingsView<'_> {
             layout.subline.w,
             Ink::Black,
         );
-        let done_focused = self.focus == Some(Focus::ShortcutsSettingsDone);
-        draw_action_button(layout.done, "Done", true, done_focused);
-        xpui::describe!(
-            "button",
-            rect(layout.done),
-            "Done",
-            "style" => "prominent",
-            "focus" => if done_focused { "yes" } else { "no" }
+        draw_done_button(
+            layout.done,
+            self.focus == Some(Focus::ShortcutsSettingsDone),
         );
         let tabs = tabs_geometry::<2>(layout.tabs);
         let tab_font = Font::ui_small().bold();
@@ -2841,15 +2819,7 @@ impl Node<Msg> for HeroSettingsView<'_> {
             layout.subline.w,
             Ink::Black,
         );
-        let done_focused = self.focus == Some(Focus::HeroSettingsDone);
-        draw_action_button(layout.done, "Done", true, done_focused);
-        xpui::describe!(
-            "button",
-            rect(layout.done),
-            "Done",
-            "style" => "prominent",
-            "focus" => if done_focused { "yes" } else { "no" }
-        );
+        draw_done_button(layout.done, self.focus == Some(Focus::HeroSettingsDone));
 
         let values = [
             self.hero.greeting,
@@ -2862,11 +2832,10 @@ impl Node<Msg> for HeroSettingsView<'_> {
         for i in 0..6 {
             let row = layout.rows[i];
             let focused = self.focus == Some(Focus::HeroSetting(i));
-            let ink = if focused { Ink::White } else { Ink::Black };
+            let ink = Ink::Black;
+            outline_rounded(row, 16, 2, Ink::Black, Ink::White);
             if focused {
-                Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
-            } else {
-                outline_rounded(row, 16, 2, Ink::Black, Ink::White);
+                draw_focus_ring(row, 16);
             }
             let text_x = row.x + 16;
             let pill = rect_i(row.right() - 16 - 52, row.y + (row.h - 26) / 2, 52, 26);
@@ -2890,33 +2859,12 @@ impl Node<Msg> for HeroSettingsView<'_> {
                     ink,
                 );
             }
-            // Ink-only toggle pill: outlined white/black off, solid on.
+            // Ink-only toggle pill: outlined paper/black off, solid black/white on,
+            // independent of row focus (focus is the row ring).
             let on = values[i];
             let knob_r = 9;
             let cy = pill.y + pill.h / 2;
-            if focused {
-                // Black focused row: invert the pill colors for contrast.
-                if on {
-                    Renderer::fill_shape(rect(pill), Shape::Rounded(13), Ink::White);
-                    Renderer::fill_shape(
-                        Rect::new(
-                            pill.right() - 13 - knob_r,
-                            cy - knob_r,
-                            knob_r * 2,
-                            knob_r * 2,
-                        ),
-                        Shape::Circle,
-                        Ink::Black,
-                    );
-                } else {
-                    outline_rounded(pill, 13, 2, Ink::White, Ink::Black);
-                    Renderer::fill_shape(
-                        Rect::new(pill.x + 13 - knob_r, cy - knob_r, knob_r * 2, knob_r * 2),
-                        Shape::Circle,
-                        Ink::White,
-                    );
-                }
-            } else if on {
+            if on {
                 Renderer::fill_shape(rect(pill), Shape::Rounded(13), Ink::Black);
                 Renderer::fill_shape(
                     Rect::new(

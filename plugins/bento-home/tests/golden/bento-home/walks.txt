@@ -152,7 +152,7 @@ launch-transfer home-full [launch home 4]
 launch-explorer home-full [launch home 0]
 launch-plugins home-full [launch home 2]
 keys-open-library keys-open-library [launch app /plugins/library/app.bin]
-keys-open-customize home-touch-toggle waiting
+keys-open-customize keys-open-customize waiting
 keys-open-pulse-launch keys-open-pulse-launch [launch app /plugins/reading-stats/app.bin]
 home-strip-focus keys-open-pulse-launch waiting
 home-tab-focus home-tab-focus waiting
@@ -214,8 +214,8 @@ shortcuts-settings-tabs customize-entries waiting
 shortcuts-settings-settings-tab shortcuts-settings-settings-tab waiting
 shortcuts-settings-boxed-toggle shortcuts-settings-boxed-toggle waiting
 shortcuts-settings-boxed-off shortcuts-settings-boxed-off waiting
-shortcuts-settings-tabs-back shortcuts-settings-tabs-back waiting
-shortcuts-settings-boxed-back shortcuts-settings-boxed-back waiting
+shortcuts-settings-tabs-back customize-entries waiting
+shortcuts-settings-boxed-back home-touch-toggle waiting
 shortcuts-boxed-home shortcuts-boxed-home waiting
 shortcuts-boxed-preview shortcuts-boxed-preview waiting
 shortcuts-settings-keys-toggle shortcuts-settings-boxed-toggle waiting
