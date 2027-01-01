@@ -26,7 +26,8 @@ corner button; the title's first line always starts at least 8 px below the
 corner button when visible). With no current book the Hero is a compact solid
 black card with the existing empty copy below the header/button and modules
 flow up. **Modules:** Hero (always shown, fixed first), Reading pulse
-(optional), Library (optional), Shortcuts (always shown); Reading pulse,
+(optional), Library (optional; requires Bento Library), Shortcuts (always
+shown); Reading pulse,
 Library and Shortcuts reorder with 56×56 up/down arrows after Hero (boundary
 arrows omitted) and the Modules count is “N of 2 optional shown”. **Hero
 settings:** the gear button on the Hero row (same CrossPoint/lucide settings
@@ -48,13 +49,87 @@ BENT **v3** adds module order, Hero settings bits and the Shortcuts Boxed bit
 records decode and migrate without loss (legacy Hero-hidden bit is ignored)
 and old shortcut records keep their order/labels/pins while Customize appends
 hidden. Measured
-0.3.0 build: 223 walks / 146 480×800 goldens (146 PNG + 146 `.elements`),
-71 app unit tests; heap **37,432 B** of `heap!(41216)` (+10.2%), stack
-**5,604 B** of `stack!(6400)` (+14.1%); asks/code **221,680 / 168,620 B**
-(Cargo budget updated), release `app.bin` **173,724 B**, card 174,124 B,
-`APP_MEM=266240`, `APP_STACK=6400`, manifest 0.3.0; standard device Home
+0.4.0 build: 227 walks / 148 480×800 goldens (148 PNG + 148 `.elements`),
+72 app unit tests; heap **37,432 B** of `heap!(41216)` (+10.2%), stack
+**5,620 B** of `stack!(6400)` (+13.9%); asks/code **222,160 / 169,064 B**
+(Cargo budget updated), release `app.bin` **174,196 B**, card 174,596 B,
+`APP_MEM=266240`, `APP_STACK=6400`, manifest 0.4.0; standard device Home
 fits **761/788 px** at base spacing (golden 754) and compact levels plus
 degraded note and 3→2 shelf fallback remain.
+
+**0.4.0 second-level chrome consistency (current):** Customize, Hero
+settings, Shortcuts settings and Home Preview now all draw the shared
+`dessen_ui::header` chrome: status strip, 30 px plain black back arrow in a
+56 px `Trigger::Back` target, bold title, 1 px edge-to-edge rule at
+`header.bottom()`, and content starting at `content_top = rule + 12` (golden
+102 / device 93). Customize/Hero/Shortcuts keep their screen subtitle
+(“Modules & shortcuts” / “Module settings” / “Couldn't save layout”) as the
+first small content subline left-aligned at the 20 px margin, then content 8
+px below it (`SUBLINE_GAP=8`), so the shared 56 px header geometry is never
+stretched. Back is plain and touch-only on every second-level screen (never a
+keyboard focus stop or black focus square); shared `draw_header` supplies
+`bar <title> pushed=yes detail="" title=shown` and `button <title> role=back`
+descriptions (Preview now reports `button "Home preview" role=back`). Done
+and Preview use the common action-button look (radius 20, body-bold centered
+label with 8 px side padding, primary black + white inset focus ring /
+secondary outlined, `Preview` described `bordered`/`prominent` with focus);
+Done keeps its 96 px trailing slot reserved through
+`header_layout_with_trailing`. Lists share the default 6 px row gap (Hero
+settings rows 8→6, Shortcuts entry list 4→6, Preview button gap 8→6),
+Shortcuts fixed-row “Always shown” uses regular small text, and the
+Shortcuts | Settings **Settings** tab starts its Boxed row 8 px under the tabs
+instead of reserving an empty count line. Default focus is now consistent
+with the first content focus stop on open: Customize → Hero settings gear,
+Hero settings → Greeting, Shortcuts settings → Shortcuts tab; Preview keeps
+no focus stops (Back key/touch only), and touch tab taps clear focus as
+before. Goldens refreshed (43 PNG + `.elements` changed, `hero-settings-back`
+golden dropped because it now renders identically to `customize-modules`) and
+6 second-level eink-qemu screenshots refreshed; Preview's device capture is
+unchanged because its shared-header geometry was already identical.
+`dsn check` 0 problems / 0 warnings; `dsn test` 227 walks 0 failed; 72 unit
+tests pass.
+
+**0.4.0 plugin-availability update (current):**
+- **Reading pulse without Bento Stats:** the pulse strip stays data-driven from
+  `/.crosspoint/reading_sessions.jsonl` (same STREAK/TODAY/WEEK values/states)
+  but is non-interactive when Bento Stats is absent or its pre-launch DSN1
+  probe fails: no right-edge chevron or chevron padding, no tap target or
+  keyboard focus stop, non-button `text` inspect element with no
+  `opens="Reading Stats"` / `Open Reading Stats.` description sentence, and
+  tapping does nothing (no `Couldn't open Reading Stats` notice). With a
+  launchable Bento Stats plugin it keeps the existing chevron, one focus/tap
+  `button "Reading pulse"` (`opens="Reading Stats"`), and launch/probe-failure
+  notice flow. The Reading Stats shortcut is still omitted when the plugin is
+  unavailable.
+- **Library module requires Bento Library:** when Bento Library is absent or
+  invalid (no discovered DSN1-valid plugin), Home effectively hides the
+  Library module (no tabs/box/rows/focus) without clearing the persisted BENT
+  module bit, so reinstalling restores the user's on/off choice. Customize →
+  Modules keeps the Library row in its order slot with an unchecked dashed
+  disabled checkbox (skipped by keyboard focus/tap, reorder arrows still
+  work), the hint **Requires Bento Library** replacing its normal hint, and
+  the count "N of 2 optional shown" counts effective shown optionals (e.g.
+  "1 of 2 optional shown" when only Reading pulse is on). Home Preview keeps
+  the Library slot as a dashed **Requires Bento Library** placeholder. When
+  Bento Library is installed and DSN1-valid but its cache is missing/corrupt/
+  unsupported/rebuild-marked, the module stays available and shows the
+  existing **Library data unavailable** degraded UI/fallback unchanged.
+- **Library shortcut always present:** the optional, default-visible `library`
+  shortcut stays in its default position (first); with a valid Bento Library
+  plugin it opens the plugin app, otherwise it opens the native system library
+  via `Target::Native(NATIVE_LIBRARY)` (`DSN_HOME_LIBRARY=1`) with label
+  **Library** and `Glyph::Library`. Both states share the same `library`
+  id/hash, so order, visibility and custom rename labels persist across
+  install/remove; native launch failure shows the inline
+  `Couldn't open Library` notice.
+- **Tests/fixtures:** added `no-library-customize`, `-customize-tap`,
+  `-customize-keys`, `-reorder`, `-preview`, `library-corrupt-customize` and
+  `probe-fail-pulse-stats`; removed obsolete `no-library-recent`/
+  `no-library-pinned` walks/goldens and the old `pulse-missing-stats` golden;
+  `catalog-*` fixtures drop the Reading Stats stub to stay within the shortcut
+  cap, and snapshot fixtures include Library/Reading Stats candidates. Current
+  0.4.0 tree: **227 walks / 148 480×800 goldens** (148 PNG + 148 `.elements`),
+  **72 app unit tests**; memory/code measurements above are unchanged.
 
 - **Launcher, not a tab bar:** Home is root and the only launcher (no bottom
   tabs). Back on Home is a no-op; firmware long-Back (1 s) or the top-left
@@ -67,9 +142,11 @@ degraded note and 3→2 shelf fallback remain.
   square battery glyph + 2×6 nub top-right, with native floored fill and a
   charging bolt while external power is connected. Unknown battery hides both,
   unset clock leaves their Hero header below it; the full-screen Home Preview
-  puts the same strip topmost with a back-arrow + title row below (56 px
-  target; tap and Back key both return). Customize's header also carries a
-  56×56 back arrow + "Customize" title + Done button. Greetings are **Good
+  puts the same strip topmost with the shared 56 px back-arrow + title + rule
+  header below (56 px target; tap and Back key both return). Customize, Hero
+  settings and Shortcuts settings use the same shared status/header/rule with
+  their Done button in the reserved trailing slot; Back is plain and
+  touch-only everywhere (not a keyboard focus stop). Greetings are **Good
   morning 05..=11**, **Good afternoon 12..=17**, **Good evening 18..=20** and
   **Good night 21..=04** (23:51 shows Good night); Greeting defaults off and
   Date defaults on, both configurable in Hero settings (no-date omits the date
@@ -104,16 +181,20 @@ degraded note and 3→2 shelf fallback remain.
   + series when catalogue metadata is available (indices as ` · #N`; empty or
   `Standalone` series omitted cleanly). The Home **reading-pulse strip** still
   streams `/.crosspoint/reading_sessions.jsonl` with the shared BTS1 cache for
-  streak/today/week glance data; its tap launches the standalone **Reading
-  Stats** plugin (or shows `Couldn't open Reading Stats` when that plugin is
-  absent or fails its pre-launch probe). See
-  [Reading Stats pulse strip and standalone plugin](#reading-stats-pulse-strip-and-standalone-plugin).
+  streak/today/week glance data even without Bento Stats, but only draws the
+  chevron and acts as one focus/tap `button "Reading pulse"` launching the
+  standalone **Bento Stats** plugin when a launchable plugin is present (failed
+  launch shows `Couldn't open Reading Stats`); when absent/probe-failed it
+  stays a static text card with no chevron/tap/focus/stats link and no notice.
+  See [Reading Stats pulse strip and standalone plugin](#reading-stats-pulse-strip-and-standalone-plugin).
 - **Agnostic shortcut grid:** two fixed mandatory native shortcuts (Settings,
   File Transfer) are always present and reorder-only; optional shortcuts
-  (Library plugin, discovered Reading Stats standalone plugin, Files, Plugins,
-  the toggleable **Customize** entry default **hidden/off**, other installed
-  apps and CrossPoint `device.json` catalog plugins; all others default
-  visible) toggle and reorder. Showing Customize in the grid hides the Hero
+  (the always-present Library shortcut — Bento Library app when valid, native
+  `DSN_HOME_LIBRARY=1` fallback otherwise — discovered Reading Stats standalone
+  plugin only when installed/valid, Files, Plugins, the toggleable
+  **Customize** entry default **hidden/off**, other installed apps and
+  CrossPoint `device.json` catalog plugins; all others default visible) toggle
+  and reorder. Showing Customize in the grid hides the Hero
   corner button; hiding it restores the corner button so exactly one entry
   point is visible. Every shortcut also has a user-editable display name (blank resets
   the default) persisted in a separate checksummed A/B label sidecar. Up to 8
@@ -124,13 +205,13 @@ degraded note and 3→2 shelf fallback remain.
   cap) stay in Customize for swapping, and at 8 visible any unchecked optional
   is disabled until another is hidden. All tile/customize/preview labels keep
   the same bold weight when compacted, fitted or ellipsized.
-- **Fabricated-data tests, measured budget (0.3.0):** 223 screen walks / 146
-  goldens (146 PNG + 146 `.elements`), 71 app unit tests + 28 `dessen-data`
+- **Fabricated-data tests, measured budget (0.3.0):** 227 screen walks / 148
+  goldens (148 PNG + 148 `.elements`), 72 app unit tests + 28 `dessen-data`
   unit + 3 guard + 17 `dessen-ui` unit + 12 `reading-stats` unit; heap 37,432 B
-  of 41,216 B, stack 5,604 B of 6,400 B; measured asks/code 221,680 B /
-  168,620 B within the updated Cargo budget (`asks=221680`, `code=168620`,
-  `heap_peak=37432`, `stack_peak=5604`, slack 256 B); release `app.bin`
-  173,724 B, card 174,124 B. New Shortcuts settings tab/boxed-grid and
+  of 41,216 B, stack 5,620 B of 6,400 B; measured asks/code 222,160 B /
+  169,064 B within the updated Cargo budget (`asks=222160`, `code=169064`,
+  `heap_peak=37432`, `stack_peak=5620`, slack 256 B); release `app.bin`
+  174,196 B, card 174,596 B. New Shortcuts settings tab/boxed-grid and
   startup-snapshot cached/unchanged/changed/corrupt/absent walks cover both
   tabs, touch/keyboard tab switching, Boxed on/off, boxed Home/Preview,
   boxed geometry/compaction and snapshot-cache fallback/update unit tests.
@@ -141,10 +222,14 @@ degraded note and 3→2 shelf fallback remain.
 
 The four images above are fresh 480×800 **eink-qemu X4 Pro captures** from the
 final 0.3.0 build, using fabricated fixture data with a real 37% current-book
-progress and cover. The full 15-image set is in [`screenshots/`](screenshots/)
-(`device-*.png`: boxed/unboxed Home, Hero settings, Customize Modules and
-reordered Preview, Shortcuts settings/Customize on, empty Hero, Recent/Pinned
-shelves). Golden test renders remain in `tests/golden/bento-home/`. The
+progress and cover. The second-level Customize Modules/reordered, Hero settings
+and Shortcuts settings/customize-on captures were refreshed from the current
+shared-header build; Home Preview's existing capture is unchanged because its
+header geometry was already identical. The full 15-image set is in
+[`screenshots/`](screenshots/) (`device-*.png`: boxed/unboxed Home, Hero
+settings, Customize Modules and reordered Preview, Shortcuts
+settings/Customize on, empty Hero, Recent/Pinned shelves). Golden test renders
+remain in `tests/golden/bento-home/`. The
 historical 0.1.0 QA evidence and Round 12 capture notes remain in
 [`docs/QA-REPORT.md`](docs/QA-REPORT.md); the standalone Stats screens are in
 [`bento-stats/screenshots/`](../bento-stats/screenshots/).
@@ -178,9 +263,15 @@ picker and direct `dsn_open_app` do not enforce manifest `requires`; Home
 filters its own discovered plugin entries by `requires` (`psram`, `touch`,
 `buttons` against board facts), which is the enforcement point for this MVP.
 Non-PSRAM boards cannot give the plugin enough memory and are out of scope.
-The Library plugin is optional: install it for Library shelves and the Library
-entry, or leave it out and Home falls back to firmware recents with an honest
-**Library data unavailable** note.
+The Bento Library plugin is optional: install it for Home Library shelves and
+the Library plugin shortcut. Without it (or with an invalid `app.bin`) Home
+hides the Library module (Customize shows the unchecked disabled
+**Requires Bento Library** row and Preview its dashed placeholder) and the
+always-present Library shortcut falls back to the native system library
+(`DSN_HOME_LIBRARY=1`). When Bento Library is installed and DSN1-valid but its
+cache is rejected/missing/corrupt/rebuild-marked, Home keeps the module and
+shows the honest **Library data unavailable** note with firmware recents
+fallback.
 
 Home is the root and the only launcher (no bottom tab bar). Back on Home is a
 no-op; the firmware long-Back (1 s) or top-left hold remains the escape hatch
@@ -196,20 +287,25 @@ with its own icon and label:
 - **Fixed (always present, forced visible, reorder-only):** Settings and File
   Transfer — mapped to the native `dsn_open_home` destinations.
 - **Optional (default visible, toggleable and reorderable in Customize):**
-  Library (only when the Library plugin is installed and its `app.bin` passes
-  validation; opens the full Library plugin), Reading Stats (only when the
-  standalone Reading Stats plugin is installed and its `app.bin` passes
-  validation; discovered by manifest id `org.example.reading-stats` or folder
-  `reading-stats`; opens its plugin app), Files (CrossPoint's native File
-  Explorer), Plugins (CrossPoint's native Plugins picker), other installed
-  dessen apps found in the three firmware plugin roots
+  Library (always present; opens the full Bento Library plugin when it is
+  installed and its `app.bin` passes validation, otherwise falls back to the
+  native system library via `DSN_HOME_LIBRARY=1` with label Library and the
+  Library glyph), Reading Stats (only when the standalone Bento Stats plugin is
+  installed and its `app.bin` passes validation; discovered by manifest id
+  `org.example.bento-stats`/`org.example.reading-stats` or folder
+  `bento-stats`/`reading-stats`; opens its plugin app), Files (CrossPoint's
+  native File Explorer), Plugins (CrossPoint's native Plugins picker), other
+  installed dessen apps found in the three firmware plugin roots
   (`/.crosspoint/plugins`, `/plugins`, `/.plugins`), and CrossPoint
   `device.json` catalog plugins.
 
-Default order: `library` (if present), Settings, File Transfer, the discovered
-`reading-stats` plugin (if present, same `Reading Stats` label and Stats glyph
-fallback), Files, Plugins, then other plugins in deterministic discovery
-order. Tiling:
+Default order: `library` (always present, plugin app or native fallback),
+Settings, File Transfer, the discovered `bento-stats`/`reading-stats` plugin
+(if present, same `Reading Stats`/manifest label and Stats glyph fallback),
+Files, Plugins, then other plugins in deterministic discovery order. The
+`library` entry keeps the same id/hash/label/glyph in both target states, so
+stored order, visibility and custom rename labels survive installing/removing
+Bento Library; a native launch failure shows `Couldn't open Library`. Tiling:
 N≤4 draws one equal-width row of N tiles spanning the full content width;
 5–8 draws two balanced rows with row1=ceil(N/2), row2=floor(N/2) (5→3+2,
 6→3+3, 7→4+3, 8→4+4), equal width per row, equal gaps adjusted to fill the
@@ -344,10 +440,15 @@ platform pipeline exception, not a Home scan or Library write.
 
 ### Built-in library shelves
 
-Home owns three content-filter **segmented** tabs — **New** (added recently),
-**Recent** (opened recently), **Pinned** — showing up to three rows each
-(last-resort layout fallback: two), with no source switch and no pin/delete
-actions. Tapping a row opens that book.
+The Library module requires the Bento Library plugin (installed and its
+`app.bin` DSN1-valid). Without it Home hides the module (its persisted BENT
+module bit is preserved; Customize shows the disabled unchecked
+**Requires Bento Library** row, effective count and Preview dashed
+placeholder — see the availability update above). With Bento Library
+installed, Home owns three content-filter **segmented** tabs — **New** (added
+recently), **Recent** (opened recently), **Pinned** — showing up to three rows
+each (last-resort layout fallback: two), with no source switch and no
+pin/delete actions. Tapping a row opens that book.
 
 - **Boxed shelf list:** the three separate row cards are replaced by one boxed
   list per active shelf: a single 2 px ink rounded outline (radius 15),
@@ -406,14 +507,18 @@ actions. Tapping a row opens that book.
   suffix; when the source is absent/corrupt/not in the catalogue the series is
   omitted while the row still shows its honest recents/progress data.
 
-The Library cache is read only from a discovered Library plugin whose
+The Library cache is read only from a discovered Bento Library plugin whose
 `app.bin` passes DSN1 validation, and is accepted only when `catalog-meta` is
-exactly 32 B `CAT3` version 3 and `cat-rebuild` is absent. Rejected cache
-(missing, corrupt, older/newer version, rebuild marker) disables all private
-cache reads and falls back to firmware recents with the quiet inline note
+exactly 32 B `CAT3` version 3 and `cat-rebuild` is absent. When the plugin
+itself is absent or invalid (`discovery.library` is `None`) the module is
+effectively hidden and no degraded note is shown; the Library shortcut still
+falls back to native `DSN_HOME_LIBRARY=1`. When the plugin is installed and
+DSN1-valid but its cache is rejected (missing, corrupt, older/newer version,
+rebuild marker), the module stays enabled and all private cache reads are
+disabled, falling back to firmware recents with the quiet inline note
 **Library data unavailable**; New/Pinned show honest unavailable/empty
-messages, the Library entry stays if its target itself is valid, and no series
-or pins are invented. A valid cache with `book_count = 0` is a valid empty
+messages, the Library entry opens its valid plugin target, and no series or
+pins are invented. A valid cache with `book_count = 0` is a valid empty
 shelf, not a degraded cache. `deleted` tombstones (same format/cap as `pins`,
 read-only) hide matching paths from every shelf and from the current book;
 paths failing a 1-byte existence probe are skipped. `cat-hashes` is streamed
@@ -461,12 +566,17 @@ legacy alias for existing fixtures/cards.
   through the bounded DSN1 probe. Other plugins in a reserved folder with a
   different id get the `plugin:` prefix like other reserved ids. When the
   plugin is absent, no default stats entry is invented.
-- **Pulse strip tap:** `Focus::StatsStrip` / tap / Confirm launches the
-  installed plugin after re-running its DSN1 probe; a failed probe or launch
-  shows the inline `Couldn't open Reading Stats` notice on the Home header
-  date subline exactly like other failed entries. When the plugin is absent
-  the same `Couldn't open Reading Stats` notice is shown (documented choice;
-  no silent no-op).
+- **Pulse strip link/tap availability:** the pulse strip is clickable/focusable
+  and draws its chevron/link description only when the discovered Bento Stats
+  plugin passes its pre-launch DSN1 probe (`reading_stats_dir` is set after
+  probing). Then `Focus::StatsStrip` / tap / Confirm launches the plugin and a
+  failed launch shows the inline `Couldn't open Reading Stats` notice on the
+  Home header date subline. When the plugin is absent or fails its pre-launch
+  probe, the pulse strip remains data-driven from the reading log with no
+  chevron/chevron padding, no tap target or focus stop, a non-button `text`
+  inspect description without `Open Reading Stats.`, and no launch notice on
+  tap; the discovered Reading Stats shortcut (if present) still re-probes and
+  shows its own `Couldn't open Reading Stats` notice on failure.
 - **Home pulse strip (kept):** one full-width outlined paper card (2 px ink
   border, rounded 15) spanning the content width. Height is derived from real
   font metrics — value line (`max(body_lh, 26 px flame)`) + caption line +
@@ -480,16 +590,22 @@ legacy alias for existing fixtures/cards.
     “day”/“days” wording).
   - **Zone 2 TODAY / Zone 3 WEEK:** bold formatted durations via
     `Buf::duration_minutes` (`45 min`, `5h 18m`/`1h 5m`, exact hours `1h`),
-    captions `TODAY` / `WEEK`; zone 3 reserves symmetric right padding for the
-    overlaid right-edge ink chevron. Accessible description keeps the full
-    words `this week` (`Streak N, today <duration>, this week <duration>. Open
-    Reading Stats.`).
-  - The card is **one** 56+ px interactive entry (`button "Reading pulse"`,
-    `opens="Reading Stats"`) and one keyboard focus stop; focus inverts the
-    whole card to solid black/white, unfocused is paper/ink. No grey/dither.
+    captions `TODAY` / `WEEK`; only with a launchable Bento Stats plugin does
+    zone 3 reserve symmetric right padding for the overlaid right-edge ink
+    chevron (without one WEEK centers in the full zone). Accessible description
+    keeps the full words `this week`, and appends `Open Reading Stats.` only
+    when launchable (`Streak N, today <duration>, this week <duration>.` or
+    `... Open Reading Stats.`).
+  - With a launchable plugin the card is **one** 56+ px interactive entry
+    (`button "Reading pulse"`, `opens="Reading Stats"`) and one keyboard focus
+    stop; focus inverts the whole card to solid black/white, unfocused is
+    paper/ink. Without one it is a non-interactive `text` element with the same
+    drawn values/states, no focus/tap, and never receives the focus inversion.
+    No grey/dither.
   - Non-ready states show honest vector dashes + captions: empty (`No sessions
     yet. Read a book to begin.`), unavailable (`Stats unavailable. Could not
-    read stats.`) and loading (`Loading stats.`) in the accessible description.
+    read stats.`) and loading (`Loading stats.`) in the accessible description
+    (with the optional `Open Reading Stats.` sentence only when launchable).
     Large values (e.g. 123 streak / `5h 18m`) fit without truncation.
 - **Bento's stats data path:** Home still streams
   `/.crosspoint/reading_sessions.jsonl` in 2 KiB ranged reads (2 KB chunk +
@@ -516,17 +632,23 @@ legacy alias for existing fixtures/cards.
 
 The Hero corner 56×56 **sliders** button (or the Customize shortcut tile when
 shown) opens an opaque white full-screen sheet (no scrim, no animation): the
-shared structured status bar topmost, then a 56 px header row with a 56×56
-**back arrow** button + **Customize** title/eyebrow and solid **Done** button on
-the right. There are **no tabs**: Customize shows the Modules list only;
+shared structured status bar topmost, then the shared `dessen_ui::header`
+56 px header row: 20 px margins, 30 px plain black **back arrow** in a 56 px
+tap target, bold **Customize** title, 1 px edge-to-edge rule and a solid
+primary **Done** button (56 px, radius 20, body-bold label) in the reserved
+trailing slot. Content starts 12 px below the rule; the subtitle
+“Modules & shortcuts” (or “Couldn't save layout” on a failed save) is the
+first small content subline at the 20 px margin, with the count and rows 8/6
+px below it. There are **no tabs**: Customize shows the Modules list only;
 module-specific configuration opens as another level via a 56×56 **settings
 gear** button on that module's row, using the same CrossPoint/lucide
 `BuiltinGlyph::Settings` gear (never sliders) as the Settings entry point. The
-back arrow has accessible `button "Back" role=back` and the same 3-stroke
-arrow look as Stats/Preview; arrow tap, Done and Back key close to the
-parent level (Modules back arrow/Done/Back closes Customize to Home). This
-sheet is separate from the shortcut grid's **Settings** entry (native 32×32
-gear bitmap), which launches CrossPoint's native Settings.
+back arrow is plain black on paper (no focus square and not a keyboard focus
+stop), described by the shared header as `button "Customize" role=back` and
+`bar "Customize" pushed=yes`; arrow tap, Done and Back key close to the
+parent level. This sheet is separate from the shortcut grid's **Settings**
+entry (native 32×32 gear bitmap), which launches CrossPoint's native
+Settings.
 
 - **Modules list:** fixed-first Hero row (lock + “Always shown”, 56×56
   `Hero settings` gear, no reorder arrows), then Reading pulse and Library
@@ -537,18 +659,25 @@ gear bitmap), which launches CrossPoint's native Settings.
   Library and Shortcuts reorder with 56×56 up/down arrows after Hero; boundary
   arrows are omitted (no up on the first movable row, no down on the last) and
   missing arrows leave no placeholders. List order equals the Home stack order
-  after fixed-first Hero; hidden rows keep their slot. Left count line “X of 2
+  after fixed-first Hero; hidden rows keep their slot. When Bento Library is
+  unavailable the Library row stays in its order slot as an unchecked dashed
+  **disabled** checkbox skipped by focus/tap (reorder arrows still work), with
+  the hint **Requires Bento Library**; its persisted Home module bit is kept
+  unchanged and the left count uses effective shown optionals (so “1 of 2
+  optional shown” when only Reading pulse is enabled). Left count line “X of 2
   optional shown”, and a 56 px full-width **Preview** button opening the
   separate full-screen Home Preview (third level).
-- **Hero settings level:** Back + Done, 56 px targets: exactly Greeting
+- **Hero settings level:** shared header Subtitle “Module settings” + Done,
+  56 px targets (rows use the shared 6 px row gap): exactly Greeting
   (default off), Date (default on), **Series** (on; no description), Author
   (on; no description), Progress (on) and **Boxed** (default on); changes persist immediately and reflect on
   Home/Preview. Boxed off omits the black rounded Hero container and draws all
   Hero contents (header/rule, cover frame, title/series/author, progress,
   corner button, empty copy) directly on the paper background in dark ink.
   There are no Show cover or Title max lines settings.
-- **Shortcuts settings level** (opened from the Shortcuts row gear; title
-  “Shortcuts”, eyebrow “Module settings”, Back + Done): segmented
+- **Shortcuts settings level** (opened from the Shortcuts row gear; shared
+  header title “Shortcuts”, subline “Module settings” / error, Done; list rows
+  use the shared 6 px row gap): segmented
   **Shortcuts | Settings** tabs (shared 40 px pill in a 56 px hit row; touch
   tab taps, keyboard focus on tabs with Left/Right or Confirm, Up/Down moves
   between stops, Back/Done close from either tab; switching tabs resets the
@@ -562,8 +691,9 @@ gear bitmap), which launches CrossPoint's native Settings.
   single-entry list); optional rows = checkbox + icon + label. The
   **Settings** tab has a full-row ≥56 px **Boxed** toggle (checkbox + label +
   hint “One outline, internal dividers”; inspect checkbox “Boxed” state/
-  focus) that toggles the boxed shortcut grid immediately and persists it;
-  the tab layout leaves room for future shortcut settings. Every row has
+  focus) starting 8 px under the tabs (no empty count-line slot) that toggles
+  the boxed shortcut grid immediately and persists it; the tab layout leaves
+  room for future shortcut settings. Every row has
   a 56×56 pencil **Rename <label>** action and only the reorder arrows that
   exist: first row shows only Down (no Up), last row only Up (no Down), middle
   rows both, single-entry row no arrows; missing arrows have no placeholder
@@ -586,15 +716,19 @@ gear bitmap), which launches CrossPoint's native Settings.
 
 Preview opens a separate opaque white full-screen preview from Customize
 Modules (the Customize sheet stays open underneath with its state intact).
-It uses the same custom chrome as Stats: shared native status strip topmost,
-then a 56 px header with 3-stroke back arrow, bold **Home preview** title and
-full-width rule; inspect reports `bar "Home preview" pushed=yes` and
-`button "Back" role=back`. Back arrow tap and Back key return to Customize
+It uses the shared `dessen_ui::header` chrome: status strip topmost, then a
+56 px header with 30 px plain black back arrow in a 56 px target, bold
+**Home preview** title, 1 px full-width rule and content 12 px below; inspect
+reports `bar "Home preview" pushed=yes` and
+`button "Home preview" role=back` (shared `draw_header` label). Back arrow tap
+and Back key return to Customize
 with the prior scroll/focus state. Content is roomy and full-size in Home
 order after fixed-first Hero (arbitrary movable order): the mandatory Hero is
 always shown (157×236 cover/placeholder, Hero settings reflected), hidden
-Reading pulse/Library modules omitted (their slots collapse and lower modules
-move up, matching Home), no book as the compact empty Hero (“No current
+Reading pulse/Library modules omitted when available (their slots collapse and
+lower modules move up, matching Home); when Bento Library is unavailable the
+Library slot stays as a dashed **Requires Bento Library** placeholder instead.
+No book shows the compact empty Hero (“No current
 book yet / Open a book to see it here”), and visible modules use readable real
 text, the segmented shelf tabs and the unified 3-zone pulse strip. Shortcuts render the current visible count/order in
 the balanced full-width tile grid directly at the slot top (no visible
@@ -610,7 +744,9 @@ Layout persistence is the versioned checksummed `BENT` **v3** record in the
 plugin app folder alternating `settings.a` / `settings.b` (no atomic rename
 API; `dsn_fs_write` truncates in place): `"BENT"`, version 3, `seq: u32`,
 `modules: u8` (bit1 Reading pulse, bit2 Library, bit3 entries-written ignored;
-legacy bit0 Hero/Customize visibility is ignored and Hero is mandatory),
+legacy bit0 Hero/Customize visibility is ignored and Hero is mandatory; the
+Library bit is preserved while Bento Library is unavailable even though the
+module is effectively off),
 `count: u8` ≤ 48, **byte 11 = shelf tab** (0 New, 1 Recent, 2 Pinned;
 sanitized to 0 on any value > 2), **byte 12 = module order** (three 2-bit
 module ids after fixed-first Hero; invalid permutations fall back to Reading
@@ -675,29 +811,34 @@ in plugin code.
 - Touch and keys reach every control; no drag-only or long-press-only action.
 - Home keys: Up/Down/PageBack/PageForward walk focus stops in reading order
   (Hero corner Customize button when shown, Hero card when a book is current,
-  then modules in the saved order: Reading pulse, shelf tabs/active rows,
-  visible shortcut tiles), Left/Right switch shelf tabs when focus is in them
-  (otherwise prev/next), Confirm activates; Back is a root no-op. The pulse strip is one focus stop launching the standalone
-  Reading Stats plugin (or showing its launch notice); a focused active shelf
+  then modules in the saved order: Reading pulse when launchable, shelf
+  tabs/active rows when Bento Library is available, visible shortcut tiles),
+  Left/Right switch shelf tabs when focus is in them (otherwise prev/next),
+  Confirm activates; Back is a root no-op. The pulse strip is one focus stop
+  launching the standalone Bento Stats plugin only when it is launchable (a
+  failed launch shows its notice); without Bento Stats it is not a focus stop
+  and has no tap/chevron/link. A focused active shelf
   segment wears a white inset ring on its solid-black pill, while a focused
   inactive segment draws a 2 px ink inset ring on paper (so the active segment
   stays the only solid-black pill).
-  Customize: Up/Down walk back arrow, Hero settings gear, module
-  toggles/reorder arrows + Shortcuts settings gear + Preview (Modules), Hero
-  settings rows (Hero screen), or entry toggle/rename/available up/down
-  arrows (Shortcuts settings), then Done;
-  Confirm activates (back arrow/Done closes to the parent level; Preview opens
+  Customize: opening focuses the first content control (Hero settings gear;
+  Hero settings opens on Greeting; Shortcuts settings opens on the Shortcuts
+  tab) and Up/Down walk Hero settings gear, module toggles/reorder arrows +
+  Shortcuts settings gear + Preview (Modules), Hero settings rows + Done (Hero
+  screen), or tabs, entry toggle/rename/available up/down arrows, Settings
+  tab Boxed row + Done (Shortcuts settings). Header Back is plain/touch-only
+  and never a focus stop;
+  Confirm activates (Done closes to the parent level; Preview opens
   Home Preview; settings gears open Hero/Shortcuts levels; rename opens the
   blocking keyboard; arrows only exist at valid positions and move focus to the
   opposite valid arrow after reorder). Back key closes the current
   Customize/Preview level. Home
-  Preview: Back arrow/Back returns to Customize. Reading Stats is its own root
-  plugin: its back arrow/Back exits the plugin.
+  Preview: Back arrow tap/Back key returns to Customize with no focus stops.
+  Reading Stats is its own root plugin: its back arrow/Back exits the plugin.
 - Focus indicator is solid black with white text/icons for white controls, or
-  a 2 px white inset ring on already-black tiles/tabs; the Customize back
-  arrow is plain black unfocused and white on a solid black 56×56 target when
-  focused, matching Preview's arrow. There are no dashed-disabled
-  arrows. No grey, dither or scrim anywhere.
+  a 2 px white inset ring on already-black tiles/tabs; Back arrows stay plain
+  black on paper and header controls are touch-only. There are no
+  dashed-disabled arrows. No grey, dither or scrim anywhere.
 - Targets: 56 px sliders/back/Done/Preview/tabs/rename/arrows/shelf-tabs; rows
   and tiles ≥56 px.
 - `inspect` builds report buttons, tabs, checkboxes, rows, icons, images,
@@ -743,20 +884,20 @@ Cover buffer cap is **5,432 B** for height 236 (`4 +
 ceil((236*3/4)/8)*236`). Hero settings/Modules/Preview and the Shortcuts list
 fit the 480×800 safe area in goldens and real captures.
 
-Measured with `dsn test --peaks` (release build, 0.3.0 tree, 223 walks,
+Measured with `dsn test --peaks` (release build, 0.4.0 tree, 227 walks,
 including `stress48` with 43 non-Library plugins + Library + the discovered
 Reading Stats stub, cached icons and missing `cat-hashes`, plus snapshot cache
 fixtures): `heap_peak = 37,432 B` of `heap!(41216)` (+10%), `stack_peak =
-5,604 B` of `stack!(6400)` (+14%); both multiples of 256 and within
-peak+10%..+50%. Current `dsn report` measures asks **221,680 B** and code
-**168,620 B**, matching the updated `Cargo.toml` budget (`asks = 221680`,
-`code = 168620`, `heap_peak = 37432`, `stack_peak = 5604`, slack 256 B), with
+5,620 B` of `stack!(6400)` (+14%); both multiples of 256 and within
+peak+10%..+50%. Current `dsn report` measures asks **222,160 B** and code
+**169,064 B**, matching the updated `Cargo.toml` budget (`asks = 222160`,
+`code = 169064`, `heap_peak = 37432`, `stack_peak = 5620`, slack 256 B), with
 `APP_MEM=266240` (260 KiB link cap; PSRAM ceiling 4 MiB) and `stack!(6400)`
 matching `.cargo/config.toml` `APP_STACK=6400`. Release `app.bin` is
-**173,724 B**, card 174,124 B, manifest 0.3.0 (400 B source `app.json`). The
+**174,196 B**, card 174,596 B, manifest 0.4.0 (400 B source `app.json`). The
 0.1.0 QA Round 12 historical image was `158,612 B`; the 0.2.0 split removed
-the built-in Stats views/cover code. The 0.3.0 screen suite is **223 walks
-over 146 480×800 goldens** (`tests/golden/bento-home/`, 146 PNG + 146
+the built-in Stats views/cover code. The 0.4.0 screen suite is **227 walks
+over 148 480×800 goldens** (`tests/golden/bento-home/`, 148 PNG + 148
 `.elements`); obsolete built-in
 Stats-screen walks/goldens and stale `stats.png`/`device-stats-*.png` were
 removed and not re-added. `overflow` stores an old/corrupt record with 12 visible entries to
@@ -769,9 +910,11 @@ and stable Shortcuts; shelf-tab persistence fixtures (`shelf-recent`,
 `shelf-pinned`, `library-unavailable-pinned`, `empty-library-pinned`,
 `save-fail`) cover cold reload and fallbacks; Preview/rename walks cover the
 third level, label sidecar, reset/cancel/write-fail/corrupt/migration paths and
-omitted end arrows; the new 0.2.0 walks cover the discovered Reading Stats
-entry/glyph, launch via tile and pulse strip, `no-reading-stats` absence +
-notice, and probe failure for both entry and pulse. The rest of this README's
+omitted end arrows; the 0.4.0 availability walks cover the discovered
+Reading Stats entry/glyph, launch via tile and pulse strip, `no-reading-stats`
+absence and `probe-fail-pulse-stats` non-interactive pulse text/strip, plus
+`no-library` module/Customize/Preview/reorder and `corrupt-library` degraded
+module behavior. The rest of this README's
 QA/timing/demo tables are historical 0.1.0 records unless marked current.
 
 Startup has two paths. `Home::new` reads settings/clock/status (the cold
@@ -925,7 +1068,7 @@ tests) supplies the shared UI primitives Bento adopted: status strip
 segmented pill tabs (dynamic count/direction), generic built-in glyphs
 (including the compact 12 px finished checkmark) with attribution, and
 text/date/duration helpers; the dead plugin-local `status_font` shim was
-removed; current tree has 173 Bento walks and 33 Reading Stats walks / 18
+removed; current tree has 227 Bento walks and 33 Reading Stats walks / 18
 goldens, and Reading Stats also consumes the shared header/status/tabs/glyph
 helpers. Also standalone with its own lock/config/toolchain;
 source builds need the sibling crates. CAT3 v3 is frozen: a format bump must
@@ -936,7 +1079,7 @@ code uses the repo-root crates above.
 
 | Data / source | Use | Access and limits |
 |---|---|---|
-| Library plugin folder (`catalog-meta`, `cat-rec-<n>`, `cat-recent-desc`, `cat-hashes`, `pins`, `deleted`) | New / Recent / Pinned series, shelf rows and deleted tombstones | Read-only ranged streaming; only when the Library plugin's `app.bin` passes DSN1 validation and `catalog-meta` is exactly 32 B `CAT3` v3 with no `cat-rebuild`; never writes, prunes or scans Library files; missing/corrupt cache → **Library data unavailable** and firmware recents fallback |
+| Library plugin folder (`catalog-meta`, `cat-rec-<n>`, `cat-recent-desc`, `cat-hashes`, `pins`, `deleted`) | New / Recent / Pinned series, shelf rows and deleted tombstones | Read-only ranged streaming; only when the Library plugin's `app.bin` passes DSN1 validation and `catalog-meta` is exactly 32 B `CAT3` v3 with no `cat-rebuild`; never writes, prunes or scans Library files; missing/corrupt cache with valid plugin → **Library data unavailable** and firmware recents fallback; absent/invalid plugin → Library module effectively hidden (persisted bit kept), shortcut falls back to native `DSN_HOME_LIBRARY=1` |
 | Firmware `dsn_recents`, `dsn_book_progress`, `dsn_book_cover` | Recently-opened current book, Recent shelf fallback, progress, cover | Opened recents only for "Now reading"; cover is 88×132 clipped in the hero and Preview (the standalone Reading Stats plugin has no cover strip); `dsn_book_cover` is a firmware API that may extract the current EPUB and cache a thumbnail under `/.crosspoint` (Home's own code does no EPUB/OPF/card walk) |
 | `/.crosspoint/reading_sessions.jsonl` | Home reading-pulse strip (shared with the standalone Reading Stats plugin) | Streamed in 2 KiB chunks with bounded memory through `dessen_data::reading::load_stats_with_cache`; no whole-log load; append-only incremental `stats.cache` in Home's app folder keyed by offset/prefix/tail hashes + clock day, full-stream fallback on any mismatch/corruption; the log is never written; full Stats screen/calendar reading-days grid live in `bento-stats/` |
 | Plugin roots `/.crosspoint/plugins`, `/plugins`, `/.plugins` | Optional shortcuts, icons and device catalog entries | Bounded discovery (64 dirs/root, 96 total, 43 candidates); manifest and `device.json` each ≤ 8 KiB, manifest ≤ 8 known `requires` tokens; DSN1 RV32IM validation or valid `device.json` `browse.url` catalog; catalog launch opens the native Plugins picker after a bounded re-probe; icons lazily converted to a 32×32 1-bit BMP cache |
@@ -1098,8 +1241,9 @@ cancel), `stats-cache-valid` (matching BTS1 cache), `stats-cache-append` (cache 
 line, proving incremental append), `stats-cache-corrupt` (corrupt cache falls
 back to full parse), plus the discovered standalone `reading-stats` plugin
 stub in `full`/copied fixtures, `no-reading-stats` (absent plugin -> no
-Reading Stats shortcut and pulse tap `Couldn't open Reading Stats` notice), and
-`probe-fail` also failing `reading-stats`.
+Reading Stats shortcut and non-interactive data-driven pulse with no
+chevron/tap/focus/link or notice), and `probe-fail` also failing
+`reading-stats` (shortcut still probes with notice; pulse non-interactive).
 `tools/gen_fixtures.py` also writes the shared data crate's copied guard
 fixtures under `../../crates/dessen-data/tests/fixtures/`. Do not edit goldens by
 hand or raise the 1 px tolerance; open every changed golden PNG before
@@ -1112,7 +1256,7 @@ sibling `../../crates/dessen-data` and `../../crates/dessen-ui` path deps; a bui
 ```sh
 dsn check                          # 0 problems, 0 warnings
 dsn build                          # release app.bin + build/plugin/bento-home/
-dsn test                           # all 173 walks (checks, standards, 113 goldens)
+dsn test                           # all 227 walks (checks, standards, 148 goldens)
 dsn test --peaks                   # release heap/stack peaks
 dsn report                         # bytes on card, memory, boards, largest code
 dsn report --update-budget         # budget fields in Cargo.toml
@@ -1126,17 +1270,17 @@ cargo clippy --release --features inspect -- -D warnings
 (cd ../../crates/dessen-ui && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --locked --features inspect -- -D warnings && cargo fmt --check)
 ```
 
-Current release gates (0.3.0 tree, 2026-12-31): `dsn check` 0 problems / 0
-warnings; `dsn test` 223 walks, 0 failed (146 PNG + 146 `.elements` goldens);
-`tests/unit` **71 passed**; `crates/dessen-data` **28 unit + 3 guard passed**;
+Current release gates (0.4.0 tree, 2027-01-01): `dsn check` 0 problems / 0
+warnings; `dsn test` 227 walks, 0 failed (148 PNG + 148 `.elements` goldens);
+`tests/unit` **72 passed**; `crates/dessen-data` **28 unit + 3 guard passed**;
 `crates/dessen-ui` **17 unit passed**; standalone `reading-stats` 33 walks / 18
 goldens and 12 unit tests; `cargo fmt --check` and clippy (release and inspect,
 plugin/tests/shared crates) clean; fixture generator deterministic and fixture
 tree unmutated by tests; shipped-binary scan clean (no inspect markers). Heap
-peak 37,432 B of `heap!(41216)` (+10%), stack 5,604 B of `stack!(6400)`
-(+14%); measured asks/code 221,680 B / 168,620 B match the updated Cargo
-budget (`asks=221680`, `code=168620`, `heap_peak=37432`, `stack_peak=5604`,
-slack 256 B); release `app.bin` 173,724 B, card 174,124 B. Independent eink-qemu QA in
+peak 37,432 B of `heap!(41216)` (+10%), stack 5,620 B of `stack!(6400)`
+(+14%); measured asks/code 222,160 B / 169,064 B match the updated Cargo
+budget (`asks=222160`, `code=169064`, `heap_peak=37432`, `stack_peak=5620`,
+slack 256 B); release `app.bin` 174,196 B, card 174,596 B. Independent eink-qemu QA in
 [`docs/QA-REPORT.md`](docs/QA-REPORT.md) is the historical 0.1.0 Round 12
 report on the 158,612 B build **READY FOR DEVICE INSTALL/DOCS** (12/12 PRD
 criteria PASS, 0 FAIL, 0 BLOCKED; all 42 0.1.0 device captures); the 0.2.0

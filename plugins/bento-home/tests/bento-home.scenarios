@@ -108,24 +108,24 @@ walk home-touch-toggle board=touch fs=fixtures/full expect="Customize" : @Custom
 check text "16:00" is font=small ink_height=12
 check text "72%" is font=small ink_height=12
 check "72%" right of "16:00"
-check text "16:00" above "Customize"
-check text "72%" above "Customize"
+check text "16:00" above bar "Customize"
+check text "72%" above bar "Customize"
 check not "One launcher" is shown
-check text "Customize" is shown
+check bar "Customize" is pushed=yes
 check button "Done" is style=prominent
 check text "2 of 2 optional shown" is shown
 check checkbox "Reading pulse" is state=checked
 check checkbox "Library" is state=checked
 check row "Hero" is policy="always shown"
 check row "Shortcuts" is policy="always shown"
-check button "Hero settings" is style=icon
+check button "Hero settings" is style=icon focus=yes
 check not checkbox "Hero" is shown
 check not checkbox "Shortcuts" is shown
 check not button "Move Hero up" is shown
 check not button "Move Hero down" is shown
 check button "Shortcuts settings" is style=icon focus=no
 check button "Preview" is shown
-check button "Back" is role=back
+check button "Customize" is role=back
 check text "Hero" is shown
 
 walk shelf-recent fs=fixtures/full expect="The Glass Tide" : @Recent
@@ -204,37 +204,70 @@ walk no-book-pinned fs=fixtures/no-book expect="The Glass Tide" : @Pinned
 check row "The Glass Tide" is badge=""
 
 walk home-no-library fs=fixtures/no-library expect="The Glass Tide" :
-check text "Library data unavailable" is shown
+check not tabs "New" is shown
+check not text "Library data unavailable" is shown
+check not text "Recently Added unavailable" is shown
+check not row "Glasshouse Morning" is shown
 check button "Customize" is shown
-check not button "Library" is shown
+check button "Library" is style=tile
+check icon "Library" is state=glyph
 check not "Tidefall" is shown
 check text "Rowan Hale" is shown
-check text "Recently Added unavailable" is shown
 
-walk no-library-recent fs=fixtures/no-library expect="The Glass Tide" : @Recent
-check row "The Glass Tide" is subtitle="Rowan Hale" badge="37%"
-check row "Night Orchard" is subtitle="Nell Okoro" badge="10%"
-check row "Lantern Coast Stories" is subtitle="Rowan Hale" badge="Read"
-check text "Library data unavailable" is shown
+walk no-library-customize fs=fixtures/no-library expect="Customize" : @Customize
+check text "1 of 2 optional shown" is shown
+check checkbox "Reading pulse" is state=checked
+check checkbox "Library" is state=unchecked disabled=yes
+check text "Requires Bento Library" is shown
+check not text "Added, Recent and Pinned shelves" is shown
+check button "Move Library up" is shown
+check button "Move Library down" is shown
+check button "Preview" is shown
 
-walk no-library-pinned fs=fixtures/no-library expect="Pinned unavailable" : @Pinned
-check text "Pinned unavailable" is shown
-check text "Library data unavailable" is shown
+walk no-library-customize-tap fs=fixtures/no-library expect="Customize" : @Customize @"Library"
+check text "1 of 2 optional shown" is shown
+check checkbox "Library" is state=unchecked disabled=yes focus=no
+check text "Requires Bento Library" is shown
+
+walk no-library-customize-keys board=buttons fs=fixtures/no-library expect="Customize" : n c n n n
+check button "Move Library up" is focus=yes
+check checkbox "Library" is state=unchecked disabled=yes focus=no
+
+walk no-library-reorder fs=fixtures/no-library expect="Customize" : @Customize @"Move Library up"
+check checkbox "Library" above checkbox "Reading pulse"
+check text "1 of 2 optional shown" is shown
+
+walk no-library-preview fs=fixtures/no-library expect="Home preview" : @Customize @Preview
+check text "Requires Bento Library" is shown
+check not text "Built-in library" is shown
+check not text "Built-in library hidden" is shown
+check not text "Shortcuts" is shown
+check text "Now reading" is shown
+
 
 walk library-corrupt fs=fixtures/corrupt-library expect="Library data unavailable" :
 check text "Library data unavailable" is shown
+check tabs "New" is shown
 check button "Library" is shown
+check icon "Library" is state=image
 check not "Tidefall" is shown
 check text "Recently Added unavailable" is shown
 
+walk library-corrupt-customize fs=fixtures/corrupt-library expect="Customize" : @Customize
+check checkbox "Library" is state=checked disabled=no
+check text "2 of 2 optional shown" is shown
+check text "Added, Recent and Pinned shelves" is shown
+
 walk library-newer fs=fixtures/library-newer expect="Library data unavailable" :
 check text "Library data unavailable" is shown
+check tabs "New" is shown
 check button "Library" is shown
 check not text "Pinned unavailable" is shown
 check row "Current book" is series=""
 
 walk library-rebuild fs=fixtures/library-rebuild expect="Library data unavailable" :
 check text "Library data unavailable" is shown
+check tabs "New" is shown
 check button "Library" is shown
 
 walk library-hashes-missing fs=fixtures/library-hashes-missing expect="The Glass Tide" :
@@ -286,9 +319,12 @@ check row "Lantern Coast Stories" is badge="Read"
 check row "Seven Lanterns" is shown
 check not "The Glass Tide" is shown
 
-walk app-corrupt fs=fixtures/app-corrupt expect="Library data unavailable" :
-check not button "Library" is shown
-check text "Library data unavailable" is shown
+walk app-corrupt fs=fixtures/app-corrupt expect="The Glass Tide" :
+check button "Library" is style=tile
+check icon "Library" is state=glyph
+check not text "Library data unavailable" is shown
+check not tabs "New" is shown
+check not text "Recently Added unavailable" is shown
 check text "Rowan Hale" is shown
 check not "Tidefall" is shown
 
@@ -336,6 +372,8 @@ check button "Bad PNG" is shown
 walk probe-fail-book fs=fixtures/probe-fail expect="Couldn't open book" : @"The Glass Tide"
 check text "Couldn't open book" is shown
 check not text "Shortcuts" is shown
+check text "Reading pulse" is style=strip description="Streak 4, today 45 min, this week 45 min."
+check not button "Reading pulse" is shown
 check button "Customize" is shown
 check button "Library" is shown
 
@@ -363,8 +401,9 @@ check button "Move Library up" is shown
 check button "Move Library down" is shown
 check button "Move Shortcuts up" is shown
 check not button "Move Shortcuts down" is shown
-check button "Preview" is style=outline
-check button "Back" is role=back
+check button "Preview" is style=bordered
+check bar "Customize" is pushed=yes
+check button "Customize" is role=back
 check text "Hero" is shown
 
 walk customize-modules-toggle fs=fixtures/full expect="1 of 2 optional shown" : @Customize @"Reading pulse"
@@ -391,7 +430,7 @@ check text "Now reading" is shown
 
 walk customize-preview-covers fs=fixtures/full covers expect="Home preview" : @Customize @Preview
 check bar "Home preview" is pushed=yes
-check button "Back" is role=back
+check button "Home preview" is role=back
 check image "Cover" is state=ready
 check text "Now reading" is shown
 check text "Built-in library" is shown
@@ -401,6 +440,7 @@ walk customize-entries fs=fixtures/full expect="Shortcuts" : @Customize @"Shortc
 check text "Shortcuts" is shown
 check text "Module settings" is shown
 check not tabs "Modules" is shown
+check tabs "Shortcuts" is focus=shortcuts
 check not text "Home layout" is shown
 check text "6 of 7 optional shown" is shown
 check text "Maximum 8 shortcuts" is shown
@@ -684,7 +724,7 @@ check checkbox "Sudoku" is state=unchecked disabled=yes
 check checkbox "Timer" is state=unchecked disabled=yes
 check not button "Move Library up" is shown
 
-walk overflow-entries-keys-scroll board=buttons fs=fixtures/overflow expect="Shortcuts" : n c n n n n n n n n c ^ ^ ^
+walk overflow-entries-keys-scroll board=buttons fs=fixtures/overflow expect="Shortcuts" : n c n n n n n n c ^ ^ ^
 check text "6 of 11 optional shown" is shown
 check checkbox "Timer" is state=unchecked disabled=yes
 
@@ -718,7 +758,7 @@ check text "6 of 8 optional shown" is shown
 check checkbox "Sudoku" is state=unchecked disabled=yes focus=no
 check text "Maximum 8 shortcuts" is shown
 
-walk max-eight-keys-disabled board=buttons fs=fixtures/max-eight expect="Shortcuts" : n c n n n n n n n n c n n n n n
+walk max-eight-keys-disabled board=buttons fs=fixtures/max-eight expect="Shortcuts" : n c n n n n n n c n n n
 check checkbox "Sudoku" is state=unchecked disabled=yes
 check checkbox "Library" is state=checked
 check button "Move Sudoku down" is focus=yes
@@ -830,7 +870,8 @@ check row "File Transfer" is policy="always shown"
 check not row "Plugins" is shown
 check checkbox "Plugins" is state=checked
 check checkbox "File Explorer" is state=checked
-check checkbox "Reading Stats" is state=checked
+check checkbox "Library" is state=checked
+check not checkbox "Reading Stats" is shown
 check checkbox "Catalog One" is state=checked
 check checkbox "Device Catalog" is state=checked
 check checkbox "App Wins" is state=checked
@@ -960,20 +1001,26 @@ check icon "Reading Stats" is state=glyph
 walk launch-reading-stats fs=fixtures/full : @"Reading Stats"
 walk pulse-launch-reading-stats fs=fixtures/full : @"Reading pulse"
 
-# Absent plugin: no Reading Stats shortcut; pulse tap shows a clear notice.
+# Absent plugin: no Reading Stats shortcut; pulse stays data-driven with no
+# chevron, tap target or focus stop and no stats link description.
 walk no-reading-stats-home fs=fixtures/no-reading-stats expect="The Glass Tide" :
 check not button "Reading Stats" is shown
-check button "Reading pulse" is style=strip
-walk pulse-missing-stats fs=fixtures/no-reading-stats expect="Couldn't open Reading Stats" : @"Reading pulse"
-check text "Couldn't open Reading Stats" is shown
-check not text "Shortcuts" is shown
+check text "Reading pulse" is style=strip description="Streak 4, today 45 min, this week 45 min."
+check not button "Reading pulse" is shown
+walk pulse-missing-stats fs=fixtures/no-reading-stats expect="The Glass Tide" : t240,332
+check not text "Couldn't open Reading Stats" is shown
+check text "Reading pulse" is style=strip description="Streak 4, today 45 min, this week 45 min."
+check not button "Reading pulse" is shown
 
-# Probe failure for the discovered plugin entry and pulse launch.
+# Probe failure for the discovered plugin entry and pulse: the entry still
+# shows its launch notice, while the pulse is non-interactive from the start.
 walk probe-fail-reading-stats fs=fixtures/probe-fail expect="Couldn't open Reading Stats" : @"Reading Stats"
 check text "Couldn't open Reading Stats" is shown
 check not text "Shortcuts" is shown
-walk probe-fail-pulse-stats fs=fixtures/probe-fail expect="Couldn't open Reading Stats" : @"Reading pulse"
-check text "Couldn't open Reading Stats" is shown
+walk probe-fail-pulse-stats fs=fixtures/probe-fail expect="The Glass Tide" : t240,332
+check not text "Couldn't open Reading Stats" is shown
+check text "Reading pulse" is style=strip description="Streak 4, today 45 min, this week 45 min."
+check not button "Reading pulse" is shown
 
 # ================================================= Boxed shelf rows / progress ==
 
@@ -1069,17 +1116,17 @@ walk home-settings-focus board=buttons fs=fixtures/full expect="The Glass Tide" 
 check button "Settings" is style=tile focus=yes
 check icon "Settings" is state=glyph
 
-walk keys-customize-modules-toggle board=buttons fs=fixtures/full expect="1 of 2 optional shown" : n c n n n c
+walk keys-customize-modules-toggle board=buttons fs=fixtures/full expect="1 of 2 optional shown" : n c n c
 check checkbox "Reading pulse" is state=unchecked
 check text "1 of 2 optional shown" is shown
 
-walk keys-customize-entries board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n n n c n n n n c
+walk keys-customize-entries board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n c n n c
 check text "Module settings" is shown
 check checkbox "Library" is state=unchecked focus=yes
 check text "5 of 7 optional shown" is shown
 check text "Up to 8 shortcuts" is shown
 
-walk keys-customize-done board=buttons fs=fixtures/full expect="The Glass Tide" : n c n n n n n n n n n n n c
+walk keys-customize-done board=buttons fs=fixtures/full expect="The Glass Tide" : n c n n n n n n n n n c
 check button "Customize" is shown
 check not text "Shortcuts" is shown
 
@@ -1123,7 +1170,7 @@ check text "Sketchpad" is state="hidden shortcut"
 check text "Sudoku" is state="hidden shortcut"
 check not text "Shortcuts" is shown
 
-walk key-entries-move board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n n n c n n n n n n c
+walk key-entries-move board=buttons fs=fixtures/full expect="Shortcuts" : n c n n n n n n c n n n n c
 check row "Settings" above checkbox "Library"
 check checkbox "Library" is state=checked
 check button "Move Library down" is focus=yes
@@ -1233,9 +1280,9 @@ check text "TODAY" is shown
 # ================================================= Hero settings screen ==
 
 walk hero-settings-screen fs=fixtures/full expect="Hero" : @Customize @"Hero settings"
-check text "Hero" is shown
+check bar "Hero" is pushed=yes
 check text "Module settings" is shown
-check checkbox "Greeting" is state=unchecked
+check checkbox "Greeting" is state=unchecked focus=yes
 check checkbox "Date" is state=checked
 check checkbox "Series" is state=checked
 check not text "Wrap up to 2 lines" is shown
@@ -1245,7 +1292,8 @@ check checkbox "Progress" is state=checked
 check checkbox "Boxed" is state=checked
 check not checkbox "Show cover" is shown
 check not checkbox "Title max lines" is shown
-check button "Back" is role=back
+check bar "Hero" is pushed=yes
+check button "Hero" is role=back
 check button "Done" is style=prominent
 
 walk hero-settings-toggle-greeting fs=fixtures/full expect="Hero" : @Customize @"Hero settings" @Greeting
@@ -1335,7 +1383,7 @@ walk modules-reorder-home fs=fixtures/full expect="The Glass Tide" : @Customize 
 check button "Reading pulse" above button "Settings"
 check button "Settings" above tabs "New"
 
-walk modules-reorder-focus board=buttons fs=fixtures/full expect="Customize" : n c n n n c
+walk modules-reorder-focus board=buttons fs=fixtures/full expect="Customize" : n c n c
 check checkbox "Reading pulse" is state=unchecked
 
 
@@ -1361,15 +1409,15 @@ check text "Settings" above text "STREAK"
 check text "STREAK" above text "Built-in library"
 
 walk customize-shortcut-tile-opens fs=fixtures/hero-both-off-customize expect="Customize" : @Customize
-check text "Customize" is shown
+check bar "Customize" is pushed=yes
 check not tabs "Modules" is shown
 check button "Hero settings" is shown
 check button "Shortcuts settings" is shown
 
-walk keys-hero-settings-toggle board=buttons fs=fixtures/full expect="Hero" : n c n n c c
+walk keys-hero-settings-toggle board=buttons fs=fixtures/full expect="Hero" : n c c c
 check checkbox "Greeting" is state=checked
 
-walk keys-modules-reorder board=buttons fs=fixtures/full expect="Customize" : n c n n n n n n n n n c
+walk keys-modules-reorder board=buttons fs=fixtures/full expect="Customize" : n c n n n n n n n c
 check row "Shortcuts" above checkbox "Library"
 check checkbox "Reading pulse" above row "Shortcuts"
 
@@ -1415,8 +1463,9 @@ check text "Rowan Hale" is shown
 # ============================================== Shortcuts settings tabs ==
 
 walk shortcuts-settings-tabs fs=fixtures/full expect="Shortcuts" : @Customize @"Shortcuts settings"
+check bar "Shortcuts" is pushed=yes
 check tabs "Shortcuts" is shown
-check tabs "Shortcuts" is focus=none
+check tabs "Shortcuts" is focus=shortcuts
 check text "Shortcuts" is shown
 check text "Module settings" is shown
 check text "6 of 7 optional shown" is shown
@@ -1425,53 +1474,54 @@ check not checkbox "Boxed" is shown
 check not text "One outline, internal dividers" is shown
 check row "Settings" is policy="always shown"
 
-walk shortcuts-settings-settings-tab fs=fixtures/full expect="Boxed" : @Customize @"Shortcuts settings" t347,122
+walk shortcuts-settings-settings-tab fs=fixtures/full expect="Boxed" : @Customize @"Shortcuts settings" t347,156
 check tabs "Settings" is shown
+check tabs "Settings" is focus=none
 check checkbox "Boxed" is state=unchecked
 check checkbox "Boxed" is focus=no
 check text "One outline, internal dividers" is shown
-check button "Back" is role=back
+check button "Shortcuts" is role=back
 check button "Done" is style=prominent
 check not text "6 of 7 optional shown" is shown
 check not row "Settings" is shown
 
-walk shortcuts-settings-boxed-toggle fs=fixtures/full expect="Boxed" : @Customize @"Shortcuts settings" t347,122 @Boxed
+walk shortcuts-settings-boxed-toggle fs=fixtures/full expect="Boxed" : @Customize @"Shortcuts settings" t347,156 @Boxed
 check checkbox "Boxed" is state=checked
 check checkbox "Boxed" is focus=yes
 check tabs "Settings" is shown
 
-walk shortcuts-settings-boxed-off fs=fixtures/full expect="Boxed" : @Customize @"Shortcuts settings" t347,122 @Boxed @Boxed
+walk shortcuts-settings-boxed-off fs=fixtures/full expect="Boxed" : @Customize @"Shortcuts settings" t347,156 @Boxed @Boxed
 check checkbox "Boxed" is state=unchecked
 check checkbox "Boxed" is focus=yes
 check tabs "Settings" is shown
 
-walk shortcuts-settings-tabs-back fs=fixtures/full expect="Shortcuts" : @Customize @"Shortcuts settings" t347,122 t132,122
+walk shortcuts-settings-tabs-back fs=fixtures/full expect="Shortcuts" : @Customize @"Shortcuts settings" t347,156 t132,156
 check tabs "Shortcuts" is shown
 check text "6 of 7 optional shown" is shown
 check not checkbox "Boxed" is shown
 
-walk shortcuts-settings-boxed-back fs=fixtures/full expect="Customize" : @Customize @"Shortcuts settings" t347,122 @Boxed @back
+walk shortcuts-settings-boxed-back fs=fixtures/full expect="Customize" : @Customize @"Shortcuts settings" t347,156 @Boxed @back
 check button "Shortcuts settings" is shown
 
-walk shortcuts-boxed-home fs=fixtures/full expect="The Glass Tide" : @Customize @"Shortcuts settings" t347,122 @Boxed @Done @Done
+walk shortcuts-boxed-home fs=fixtures/full expect="The Glass Tide" : @Customize @"Shortcuts settings" t347,156 @Boxed @Done @Done
 check list "Shortcuts" is shown
 check list "Shortcuts" is boxed=yes
 check button "Settings" is style=tile
 check button "Library" is style=tile
 check text "Now reading" is shown
 
-walk shortcuts-boxed-preview fs=fixtures/full covers expect="Home preview" : @Customize @"Shortcuts settings" t347,122 @Boxed @Done @Preview
+walk shortcuts-boxed-preview fs=fixtures/full covers expect="Home preview" : @Customize @"Shortcuts settings" t347,156 @Boxed @Done @Preview
 check bar "Home preview" is pushed=yes
 check list "Shortcuts" is shown
 check list "Shortcuts" is boxed=yes
 check image "Cover" is state=ready
 
-walk shortcuts-settings-keys-toggle board=buttons fs=fixtures/full expect="Boxed" : n c n n n n n n n n c n n n c n c
+walk shortcuts-settings-keys-toggle board=buttons fs=fixtures/full expect="Boxed" : n c n n n n n n c n c n c
 check tabs "Settings" is shown
 check checkbox "Boxed" is state=checked
 check checkbox "Boxed" is focus=yes
 
-walk shortcuts-settings-keys-off board=buttons fs=fixtures/full expect="Settings" : n c n n n n n n n n c n n n c n c c
+walk shortcuts-settings-keys-off board=buttons fs=fixtures/full expect="Settings" : n c n n n n n n c n c n c c
 check tabs "Settings" is shown
 check checkbox "Boxed" is state=unchecked focus=yes
 

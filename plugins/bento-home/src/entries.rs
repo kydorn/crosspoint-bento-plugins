@@ -17,6 +17,7 @@ use crate::text;
 pub const MODULE_READING_PULSE: u8 = 0;
 pub const MODULE_LIBRARY_ROW: u8 = 1;
 
+pub const NATIVE_LIBRARY: u8 = 1;
 pub const NATIVE_FILES: u8 = 0;
 pub const NATIVE_PLUGINS: u8 = 2;
 pub const NATIVE_TRANSFER: u8 = 4;
@@ -166,18 +167,30 @@ fn try_push_entry(out: &mut Vec<Entry>, entry: Entry) -> bool {
     true
 }
 
-/// Default discovery order: `library` (if present), `settings`,
-/// `file-transfer`, the discovered Reading Stats plugin (if present),
-/// `file-explorer`, `plugins`, then other plugins in discovery order. Only
-/// Settings and File Transfer are fixed.
+/// Default discovery order: `library` (always present; plugin app when
+/// installed, native fallback otherwise), `settings`, `file-transfer`, the
+/// discovered Reading Stats plugin (if present), `file-explorer`, `plugins`,
+/// then other plugins in discovery order. Only Settings and File Transfer are
+/// fixed.
 pub fn default_entries(discovery: &Discovery) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     if out.try_reserve_exact(7 + discovery.plugins.len()).is_err() {
         return out;
     }
-    if let Some(library) = discovery.library.as_ref()
-        && let Some(entry) = plugin_entry(library, Glyph::Library)
-    {
+    let library_entry = discovery
+        .library
+        .as_ref()
+        .and_then(|library| plugin_entry(library, Glyph::Library))
+        .or_else(|| {
+            basic_entry(
+                "library",
+                "Library",
+                Target::Native(NATIVE_LIBRARY),
+                false,
+                Glyph::Library,
+            )
+        });
+    if let Some(entry) = library_entry {
         out.push(entry);
     }
     for (id, label, target, glyph) in [
@@ -481,6 +494,16 @@ pub fn move_entry(entries: &mut [Entry], from: usize, to: usize) -> bool {
     true
 }
 
+/// Effective Home modules: Library is treated as off while the Bento Library
+/// plugin is unavailable, without clearing its persisted module bit.
+pub fn effective_modules(modules: u8, library_available: bool) -> u8 {
+    if library_available {
+        modules
+    } else {
+        modules & !MODULE_LIBRARY
+    }
+}
+
 /// Number of optional Home modules shown (Reading pulse + Library; Hero and
 /// Shortcuts are always shown).
 pub fn optional_modules_shown(modules: u8) -> usize {
@@ -630,18 +653,112 @@ mod tests {
             Target::PluginApp(String::from("/plugins/reading-stats"))
         );
         // Without an installed Reading Stats plugin no default entry invents
-        // one; the other defaults keep their order and counts.
-        let without = merge_entries(&discovery(false, false, &[]), None);
+        // one, and Library stays present with its native fallback target.
+        let d_without = discovery(false, false, &[]);
+        let without = merge_entries(&d_without, None);
         let ids: Vec<&str> = without.entries.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(
             ids,
             [
+                "library",
                 "settings",
                 "file-transfer",
                 "file-explorer",
                 "plugins",
                 "customize"
             ]
+        );
+        let fallback = without.entries.iter().find(|e| e.id == "library").unwrap();
+        assert_eq!(fallback.label, "Library");
+        assert_eq!(fallback.id_hash, id_hash("library"));
+        assert_eq!(fallback.target, Target::Native(NATIVE_LIBRARY));
+        assert_eq!(fallback.glyph, Glyph::Library);
+        assert!(!fallback.fixed && fallback.visible);
+    }
+
+    #[test]
+    fn library_fallback_keeps_identity_order_visibility_and_custom_label() {
+        let installed = discovery(true, true, &["sketchpad"]);
+        let absent = discovery(false, true, &["sketchpad"]);
+        let mut installed_entries = merge_entries(&installed, None).entries;
+        let plugin_library = installed_entries
+            .iter()
+            .find(|e| e.id == "library")
+            .unwrap()
+            .clone();
+        assert_eq!(
+            plugin_library.target,
+            Target::PluginApp(String::from("/plugins/library"))
+        );
+        assert_eq!(
+            installed_entries
+                .iter()
+                .find(|e| e.id == "library")
+                .unwrap()
+                .id_hash,
+            id_hash("library")
+        );
+        let labels = alloc::vec![LabelEntry {
+            id_hash: id_hash("library"),
+            label: String::from("My Books"),
+        }];
+        assert!(!apply_labels(&mut installed_entries, Some(&labels)));
+        let mut stored: Vec<EntryFlag> = flags_from_entries(&installed_entries);
+        for flag in &mut stored {
+            if flag.id_hash == id_hash("library") {
+                flag.visible = false;
+            }
+        }
+        let installed_again = merge_entries(&installed, Some(&stored));
+        let plugin_entry = installed_again
+            .entries
+            .iter()
+            .find(|e| e.id == "library")
+            .unwrap();
+        assert_eq!(
+            plugin_entry.target,
+            Target::PluginApp(String::from("/plugins/library"))
+        );
+        assert_eq!(plugin_entry.label, "Library");
+        let mut installed_again = installed_again.entries;
+        assert!(!apply_labels(&mut installed_again, Some(&labels)));
+        assert_eq!(
+            installed_again
+                .iter()
+                .find(|e| e.id == "library")
+                .unwrap()
+                .label,
+            "My Books"
+        );
+
+        let absent_merged = merge_entries(&absent, Some(&stored));
+        let fallback = absent_merged
+            .entries
+            .iter()
+            .find(|e| e.id == "library")
+            .unwrap();
+        assert_eq!(fallback.id_hash, id_hash("library"));
+        assert_eq!(fallback.target, Target::Native(NATIVE_LIBRARY));
+        assert_eq!(fallback.glyph, Glyph::Library);
+        assert!(!fallback.visible);
+        assert_eq!(absent_merged.entries[0].id, "library");
+        let mut absent_entries = absent_merged.entries;
+        assert!(!apply_labels(&mut absent_entries, Some(&labels)));
+        assert_eq!(
+            absent_entries
+                .iter()
+                .find(|e| e.id == "library")
+                .unwrap()
+                .label,
+            "My Books"
+        );
+        assert_eq!(
+            flags_from_entries(&absent_entries)
+                .iter()
+                .find(|f| f.id_hash == id_hash("library"))
+                .unwrap()
+                .visible,
+            false
         );
     }
 
@@ -844,6 +961,18 @@ mod tests {
         assert_eq!(optional_modules_shown(MODULE_STATS | MODULE_LIBRARY), 2);
         assert_eq!(optional_modules_shown(0x0f), 2);
         assert_eq!(optional_modules_shown(1), 0);
+        assert_eq!(
+            effective_modules(MODULE_STATS | MODULE_LIBRARY, false),
+            MODULE_STATS
+        );
+        assert_eq!(
+            optional_modules_shown(effective_modules(MODULE_STATS | MODULE_LIBRARY, false)),
+            1
+        );
+        assert_eq!(
+            effective_modules(MODULE_STATS | MODULE_LIBRARY, true),
+            MODULE_STATS | MODULE_LIBRARY
+        );
         assert_eq!(
             toggle_module(MODULE_STATS | MODULE_LIBRARY, MODULE_LIBRARY_ROW),
             MODULE_STATS

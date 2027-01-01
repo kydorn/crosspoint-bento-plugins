@@ -1,13 +1,13 @@
-text 20,98 128x18 | 1 of 2 optional shown
-text 74,292 204x18 | Added, Recent and Pinned shelves
-text 74,160 84x18 | Always shown
-text 74,358 84x18 | Always shown
-text 84,32 119x34 | Customize
-text 396,49 32x18 | Done
-text 74,126 57x34 | Hero
-text 74,258 79x34 | Library
-text 84,66 125x18 | Modules & shortcuts
-text 216,407 47x18 | Preview
-text 74,192 161x34 | Reading pulse
-text 74,324 110x34 | Shortcuts
-text 74,226 169x18 | Streak, today and week strip
+text 20,128 128x18 | 1 of 2 optional shown
+text 74,322 204x18 | Added, Recent and Pinned shelves
+text 74,190 84x18 | Always shown
+text 74,388 84x18 | Always shown
+text 58,45 119x34 | Customize
+text 381,45 62x34 | Done
+text 74,156 57x34 | Hero
+text 74,288 79x34 | Library
+text 20,102 125x18 | Modules & shortcuts
+text 195,427 90x34 | Preview
+text 74,222 161x34 | Reading pulse
+text 74,354 110x34 | Shortcuts
+text 74,256 169x18 | Streak, today and week strip

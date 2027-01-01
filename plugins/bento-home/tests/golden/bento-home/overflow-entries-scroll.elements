@@ -1,16 +1,16 @@
-text 20,158 135x18 | 6 of 11 optional shown
-text 102,387 104x34 | Compass
-text 396,49 32x18 | Done
-text 102,259 140x34 | File Explorer
-text 329,158 131x18 | Maximum 8 shortcuts
-text 84,66 97x18 | Module settings
-text 102,451 68x34 | Notes
-text 102,323 84x34 | Plugins
-text 102,515 64x34 | Radio
-text 102,195 155x34 | Reading Stats
-text 323,113 49x18 | Settings
-text 84,32 110x34 | Shortcuts
-text 103,113 58x18 | Shortcuts
-text 102,579 119x34 | Sketchpad
-text 102,643 86x34 | Sudoku
-text 102,707 65x34 | Timer
+text 20,192 135x18 | 6 of 11 optional shown
+text 102,427 104x34 | Compass
+text 381,45 62x34 | Done
+text 102,295 140x34 | File Explorer
+text 329,192 131x18 | Maximum 8 shortcuts
+text 20,102 97x18 | Module settings
+text 102,493 68x34 | Notes
+text 102,361 84x34 | Plugins
+text 102,559 64x34 | Radio
+text 102,229 155x34 | Reading Stats
+text 323,147 49x18 | Settings
+text 58,45 110x34 | Shortcuts
+text 103,147 58x18 | Shortcuts
+text 102,625 119x34 | Sketchpad
+text 102,691 86x34 | Sudoku
+text 102,757 65x31 | Timer

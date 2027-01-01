@@ -877,8 +877,18 @@ def stale_snapshot() -> bytes:
             ("/books/cached-pinned.epub", "Cached Pinned", "Cached Writer", "", "", 0),
         ],
     }
+    library = snapshot_candidate(
+        "library", "org.example.library", "0.4.0", "library.png",
+        label="Library", id_string="library",
+        dir_path="/plugins/library", icon_src="/plugins/library/library.png",
+        icon_cache=cache_name("library", "org.example.library", "0.4.0", "library.png"),
+    )
+    reading = snapshot_candidate(
+        "reading-stats", "org.example.reading-stats", "0.1.0", "",
+        label="Reading Stats", id_string="reading-stats", dir_path="/plugins/reading-stats",
+    )
     return encode_snapshot(
-        {"library": None, "reading_stats": None, "plugins": [], "truncated": False},
+        {"library": library, "reading_stats": reading, "plugins": [], "truncated": False},
         data,
         ("ready", 9, 12, 12),
         True,
@@ -907,7 +917,7 @@ def build_all() -> None:
     shutil.rmtree(d / "plugins" / "library")
 
     # no-reading-stats: standalone Reading Stats plugin absent -> no shortcut
-    # entry and the Reading pulse strip tap shows a launch notice.
+    # entry and the Reading pulse strip stays non-interactive (no chevron/tap).
     d = copy_full("no-reading-stats")
     shutil.rmtree(d / "plugins" / "reading-stats")
 
@@ -1067,10 +1077,11 @@ def build_all() -> None:
     (d / "plugins" / "installing" / ".installing").write_bytes(b"1")
 
     # catalog-plugins: device.json catalog plugins alongside an app-precedence
-    # folder and inert web/events/corrupt variants. Fixed entries are Settings,
-    # File Transfer and Plugins; the remaining shortcuts fit in 8 (4+4).
+    # folder and inert web/events/corrupt variants. Library is absent (native
+    # fallback still occupies its slot) and Reading Stats is removed so the
+    # remaining shortcuts fit in 8 (4+4).
     d = copy_full("catalog-plugins")
-    for name in ("library", "sketchpad", "sudoku"):
+    for name in ("library", "reading-stats", "sketchpad", "sudoku"):
         shutil.rmtree(d / "plugins" / name)
     add_device_catalog(
         d, "catalog-one",

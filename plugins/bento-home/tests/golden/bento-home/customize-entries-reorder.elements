@@ -1,18 +1,18 @@
-text 20,158 128x18 | 6 of 7 optional shown
-text 102,348 84x18 | Always shown
-text 102,412 84x18 | Always shown
-text 102,579 119x34 | Customize
-text 396,49 32x18 | Done
-text 102,451 140x34 | File Explorer
-text 102,378 139x34 | File Transfer
-text 102,259 79x34 | Library
-text 329,158 131x18 | Maximum 8 shortcuts
-text 84,66 97x18 | Module settings
-text 102,515 84x34 | Plugins
-text 102,195 155x34 | Reading Stats
-text 323,113 49x18 | Settings
-text 102,314 93x34 | Settings
-text 84,32 110x34 | Shortcuts
-text 103,113 58x18 | Shortcuts
-text 102,643 119x34 | Sketchpad
-text 102,707 86x34 | Sudoku
+text 20,192 128x18 | 6 of 7 optional shown
+text 102,386 84x18 | Always shown
+text 102,452 84x18 | Always shown
+text 102,625 119x34 | Customize
+text 381,45 62x34 | Done
+text 102,493 140x34 | File Explorer
+text 102,418 139x34 | File Transfer
+text 102,295 79x34 | Library
+text 329,192 131x18 | Maximum 8 shortcuts
+text 20,102 97x18 | Module settings
+text 102,559 84x34 | Plugins
+text 102,229 155x34 | Reading Stats
+text 323,147 49x18 | Settings
+text 102,352 93x34 | Settings
+text 58,45 110x34 | Shortcuts
+text 103,147 58x18 | Shortcuts
+text 102,691 119x34 | Sketchpad
+text 102,757 86x31 | Sudoku

@@ -1,3 +1,76 @@
+## 0.4.0
+
+- **Second-level chrome consistency (Customize / Hero settings / Shortcuts
+  settings / Home Preview).** Replaced the hand-rolled status/back/title/Done
+  headers on Customize, Hero settings and Shortcuts settings with the shared
+  `dessen_ui::header` layout/drawing (`header_layout_with_trailing`,
+  `draw_header`): 20 px margins, 30 px plain black back arrow, bold title, 1 px
+  edge-to-edge rule at `header.bottom()`, content at `content_top = rule + 12`,
+  and the Done button (56 px, radius 20, body-bold label) in the reserved
+  trailing slot. Subtitles (“Modules & shortcuts”, “Module settings”,
+  “Couldn't save layout”) are kept as the first content subline left-aligned
+  at the content margin below the rule (8 px before the next block) instead of
+  stacking inside the header. Preview now also draws through the shared
+  header, so all four report `bar <title> pushed=yes` and
+  `button <title> role=back` (Preview back is now `button "Home preview"`).
+  Back is plain and touch-only on all second-level screens: removed the
+  `*Back` keyboard focus stops/black focus squares, kept the 56 px tap target,
+  and confirmed Back key/touch still closes. Default focus is consistent with
+  the first content focus stop: Customize opens on the Hero settings gear,
+  Hero settings on Greeting, Shortcuts settings on the Shortcuts tab; Preview
+  has no focus stops (Back key/touch only); touch tab taps still clear focus.
+  Unified the Preview action button (radius 20/body-bold/bordered-or-prominent
+  inspect style), list row gaps to 6 px (Hero settings 8→6, Shortcuts entry
+  list 4→6, Preview button gap 8→6), Shortcuts fixed-row “Always shown” to
+  regular small text, and moved the Shortcuts | Settings tab's Boxed row up to
+  8 px below the tabs (no reserved empty count line). Updated scenarios,
+  43 changed golden PNGs + `.elements` (`hero-settings-back` golden removed as
+  identical to `customize-modules`), 6 refreshed eink-qemu second-level
+  screenshots (Preview capture unchanged), README/TECH-SPEC/PRD addendum.
+  Current: 227 walks / 148 goldens / 72 unit tests, `dsn check` 0 problems /
+  0 warnings, `dsn test` 0 failed, asks **222,160 B**, code **169,064 B**,
+  heap 37,432 B, stack 5,620 B, release `app.bin` **174,196 B**, card
+  174,596 B; code shrank ~730 B by reusing the shared header.
+- **Plugin availability finalized (Reading pulse / Library module / Library
+  shortcut).** The reading-pulse strip remains data-driven from
+  `reading_sessions.jsonl` (same STREAK/TODAY/WEEK values and states) when
+  Bento Stats is absent or fails its pre-launch DSN1 probe, but is now
+  non-interactive without it: no right-edge chevron or chevron padding, no tap
+  interaction or keyboard focus stop, non-button `text` inspect description
+  without `opens="Reading Stats"` / `Open Reading Stats.`, and no launch
+  notice on tap. With a launchable Bento Stats plugin it keeps the existing
+  chevron, one focus/tap `button "Reading pulse"` launching the plugin and
+  probe/launch notice; the Reading Stats shortcut is still omitted when
+  unavailable. The Library module now requires Bento Library (installed +
+  DSN1-valid): when unavailable `entries::effective_modules` treats it off so
+  Home hides tabs/box/rows/focus without clearing the persisted BENT module
+  bit; Customize Modules keeps the Library row in its order slot with an
+  unchecked dashed disabled checkbox (skipped by focus/tap, reorder arrows
+  still work), the hint `Requires Bento Library`, and the "X of 2 optional
+  shown" count counts effective shown optionals; Home Preview shows a dashed
+  `Requires Bento Library` placeholder for the slot. When Bento Library is
+  installed/valid but its CAT3 cache is missing/corrupt/unsupported/rebuild-
+  marked, the module stays enabled and the existing `Library data unavailable`
+  degraded UI/recents fallback remains. The Library shortcut is always present
+  in its default position (optional, default visible): Bento Library app when
+  installed/valid, else native system library via
+  `Target::Native(NATIVE_LIBRARY=1)` (`DSN_HOME_LIBRARY=1`), label Library,
+  `Glyph::Library`; both states
+  share the same `library` id/hash so order/visibility/custom rename labels
+  persist across install/remove, and launch failure shows the inline
+  `Couldn't open Library` notice. Fixtures/tests/goldens updated: added
+  `no-library-customize`, `-customize-tap`, `-customize-keys`, `-reorder`,
+  `-preview`, `library-corrupt-customize`, `probe-fail-pulse-stats`; removed
+  obsolete `no-library-recent`/`no-library-pinned` walks/goldens and old
+  `pulse-missing-stats` golden; `catalog-*` fixtures drop the Reading Stats
+  stub to stay within the shortcut cap; snapshot fixtures include Library and
+  Reading Stats candidates. Current tree: **227 walks / 148 480×800 goldens**
+  (148 PNG + 148 `.elements`), **72 app unit tests**, `dsn check` 0 problems /
+  0 warnings, `dsn test` 0 failed, fmt/clippy clean; heap **37,432 B** of
+  `heap!(41216)` (+10%), stack **5,620 B** of `stack!(6400)` (+14%), asks
+  **222,160 B**, code **169,064 B** (Cargo budget updated), release `app.bin`
+  **174,196 B**, card 174,596 B (supersedes the earlier 0.3.0 figures below).
+
 ## 0.3.0
 
 - **Bento Stats plugin rename compatibility.** The standalone stats plugin is

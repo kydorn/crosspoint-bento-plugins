@@ -14,6 +14,10 @@ use dessen_ui::tabs;
 
 pub const MARGIN: i32 = 20;
 pub const MIN_TOUCH: i32 = 56;
+/// Default list row gap across Home's second-level lists.
+pub const ROW_GAP: i32 = 6;
+/// Gap below a second-level screen's title subline before its content.
+pub const SECOND_LEVEL_SUBLINE_GAP: i32 = 8;
 /// Shortcut grid gaps (row gap 8; minimum horizontal gap 8; a row may widen
 /// its equal gaps by a pixel or two so equal-width tiles fill the width).
 pub const SHORTCUT_GAP: i32 = 8;

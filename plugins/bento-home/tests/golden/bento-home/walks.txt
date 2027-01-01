@@ -18,9 +18,13 @@ home-no-book home-added-only waiting
 no-book-recent added-only-recent waiting
 no-book-pinned added-only-pinned waiting
 home-no-library home-no-library waiting
-no-library-recent no-library-recent waiting
-no-library-pinned no-library-pinned waiting
+no-library-customize no-library-customize waiting
+no-library-customize-tap no-library-customize waiting
+no-library-customize-keys no-library-customize-keys waiting
+no-library-reorder no-library-reorder waiting
+no-library-preview no-library-preview waiting
 library-corrupt library-corrupt waiting
+library-corrupt-customize home-touch-toggle waiting
 library-newer library-corrupt waiting
 library-rebuild library-corrupt waiting
 library-hashes-missing home-full waiting
@@ -127,9 +131,9 @@ stats-plugin-entry home-full waiting
 launch-reading-stats home-full [launch app /plugins/reading-stats/app.bin]
 pulse-launch-reading-stats home-full [launch app /plugins/reading-stats/app.bin]
 no-reading-stats-home no-reading-stats-home waiting
-pulse-missing-stats pulse-missing-stats waiting
+pulse-missing-stats no-reading-stats-home waiting
 probe-fail-reading-stats probe-fail-reading-stats waiting
-probe-fail-pulse-stats probe-fail-reading-stats waiting
+probe-fail-pulse-stats probe-fail-pulse-stats waiting
 shelves-two shelves-two waiting
 shelves-two-recent shelves-two-recent waiting
 shelves-two-pinned shelves-two-pinned waiting
@@ -185,7 +189,7 @@ hero-settings-greeting-home hero-greeting-date waiting
 hero-settings-date-off-home hero-both-off waiting
 hero-settings-author-off-home hero-settings-author-off-home waiting
 hero-settings-progress-off-home hero-settings-progress-off-home waiting
-hero-settings-back hero-settings-back waiting
+hero-settings-back home-touch-toggle waiting
 customize-shortcut-tile customize-shortcut-tile waiting
 customize-shortcut-toggle-on customize-shortcut-toggle-on waiting
 customize-shortcut-toggle-off customize-shortcut-toggle-off waiting
@@ -210,7 +214,7 @@ shortcuts-settings-tabs customize-entries waiting
 shortcuts-settings-settings-tab shortcuts-settings-settings-tab waiting
 shortcuts-settings-boxed-toggle shortcuts-settings-boxed-toggle waiting
 shortcuts-settings-boxed-off shortcuts-settings-boxed-off waiting
-shortcuts-settings-tabs-back customize-entries waiting
+shortcuts-settings-tabs-back shortcuts-settings-tabs-back waiting
 shortcuts-settings-boxed-back shortcuts-settings-boxed-back waiting
 shortcuts-boxed-home shortcuts-boxed-home waiting
 shortcuts-boxed-preview shortcuts-boxed-preview waiting

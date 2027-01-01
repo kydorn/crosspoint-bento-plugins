@@ -97,6 +97,7 @@ pub struct Home {
     reading_stats_dir: Option<String>,
     reading_stats_id: Option<String>,
     reading_stats_label: Option<String>,
+    library_available: bool,
     clock: Option<text::Clock>,
     greeting: String,
     date: String,
@@ -226,6 +227,7 @@ impl Home {
             reading_stats_dir: None,
             reading_stats_id: None,
             reading_stats_label: None,
+            library_available: false,
             clock,
             greeting,
             date,
@@ -410,7 +412,7 @@ impl Home {
         );
         HomeSpec {
             metrics: self.metrics,
-            modules: self.modules,
+            modules: entries::effective_modules(self.modules, self.library_available),
             module_order: self.module_order,
             hero,
             shortcuts_boxed: self.shortcuts_boxed,
@@ -443,7 +445,6 @@ impl Home {
             return;
         }
         if self.hero_settings_open {
-            push(Focus::HeroSettingsBack);
             for i in 0..6 {
                 push(Focus::HeroSetting(i));
             }
@@ -452,7 +453,6 @@ impl Home {
             return;
         }
         if self.shortcuts_settings_open {
-            push(Focus::ShortcutsSettingsBack);
             push(Focus::ShortcutsTab(0));
             push(Focus::ShortcutsTab(1));
             if self.shortcuts_tab == 0 {
@@ -477,11 +477,10 @@ impl Home {
             return;
         }
         if self.customize_open {
-            push(Focus::CustomizeBack);
             push(Focus::HeroSettings);
             let order = self.module_order;
             for (pos, &id) in order.iter().enumerate() {
-                if id == ORDER_READING_PULSE || id == ORDER_LIBRARY {
+                if id == ORDER_READING_PULSE || (id == ORDER_LIBRARY && self.library_available) {
                     push(Focus::ModuleToggle(id));
                 }
                 if id == ORDER_SHORTCUTS {
@@ -507,10 +506,12 @@ impl Home {
         }
         for module in self.module_order {
             match module {
-                ORDER_READING_PULSE if self.modules & MODULE_STATS != 0 => {
+                ORDER_READING_PULSE
+                    if self.modules & MODULE_STATS != 0 && self.reading_stats_dir.is_some() =>
+                {
                     push(Focus::StatsStrip);
                 }
-                ORDER_LIBRARY if self.modules & MODULE_LIBRARY != 0 => {
+                ORDER_LIBRARY if self.library_available && self.modules & MODULE_LIBRARY != 0 => {
                     for i in 0..3u8 {
                         push(Focus::ShelfTab(i));
                     }
@@ -557,16 +558,23 @@ impl Home {
         let size = Renderer::screen_size();
         let body = Font::ui().line_height().max(1);
         let small = Font::ui_small().line_height().max(1);
-        let top = 8;
-        let status_h = small;
-        let header_h = 56.max(body + 2 + small);
-        let header_y = top + status_h + 4;
-        let tabs_y = header_y + header_h + 8;
-        let head_y = tabs_y + 56 + 8;
-        let list_y = head_y + small + 6;
-        let list_h = (size.height - 12 - list_y).max(0);
+        let m = Metrics::new(size.width, size.height, body, small)
+            .with_inset_top(self.metrics.inset_top);
+        let title_w = Font::ui().bold().text_width("Shortcuts");
+        let header = dessen_ui::header::header_layout_with_trailing(
+            m.screen_w,
+            m.inset_top,
+            title_w,
+            body,
+            96,
+        );
+        let subline_bottom = header.content_top + small;
+        let tabs_y = subline_bottom + layout::SECOND_LEVEL_SUBLINE_GAP;
+        let head_y = tabs_y + layout::SHELF_TABS_H + layout::SECOND_LEVEL_SUBLINE_GAP;
+        let list_y = head_y + small + layout::ROW_GAP;
+        let list_h = (m.screen_h - 12 - list_y).max(0);
         let row_h = layout::entry_row_h(body, small);
-        (list_y, list_h, row_h, 4)
+        (list_y, list_h, row_h, layout::ROW_GAP)
     }
 
     fn clamp_entries_scroll(&mut self) {
@@ -649,18 +657,16 @@ impl Home {
         stored: Option<&[EntryFlag]>,
         save_cleanup: bool,
     ) {
-        let reading_stats_dir = discovery
+        // The pulse only links to a launchable Reading Stats plugin. A
+        // discovery-valid app whose pre-launch probe fails (inspect marker
+        // or removed app.bin) stays non-interactive like an absent one.
+        let reading_stats = discovery
             .reading_stats
             .as_ref()
-            .and_then(|stats| text::copy_string(&stats.dir));
-        let reading_stats_id = discovery
-            .reading_stats
-            .as_ref()
-            .and_then(|stats| text::copy_string(&stats.id_string));
-        let reading_stats_label = discovery
-            .reading_stats
-            .as_ref()
-            .and_then(|stats| text::copy_string(&stats.label));
+            .filter(|stats| device::probe_plugin_launch(&stats.dir, &stats.id_string));
+        let reading_stats_dir = reading_stats.and_then(|stats| text::copy_string(&stats.dir));
+        let reading_stats_id = reading_stats.and_then(|stats| text::copy_string(&stats.id_string));
+        let reading_stats_label = reading_stats.and_then(|stats| text::copy_string(&stats.label));
         let mut merged = entries::merge_entries(discovery, stored);
         let (label_record, label_slot) = device::load_labels();
         self.labels_seq = label_record.as_ref().map(|r| r.seq).unwrap_or(0);
@@ -680,6 +686,7 @@ impl Home {
         self.reading_stats_dir = reading_stats_dir;
         self.reading_stats_id = reading_stats_id;
         self.reading_stats_label = reading_stats_label;
+        self.library_available = discovery.library.is_some();
         self.shelves = data.shelves;
         self.current = data.current;
         self.cover_home = None;
@@ -859,7 +866,7 @@ impl Home {
         self.shortcuts_tab = 0;
         self.preview_open = false;
         self.entries_scroll = 0;
-        self.focus = None;
+        self.focus = Some(Focus::HeroSettings);
         self.launch_notice = None;
     }
 
@@ -917,7 +924,7 @@ impl Home {
     }
 
     fn toggle_module(&mut self, module_id: u8) {
-        if module_id == ORDER_SHORTCUTS {
+        if module_id == ORDER_SHORTCUTS || (module_id == ORDER_LIBRARY && !self.library_available) {
             return;
         }
         self.modules = entries::toggle_module(self.modules, module_id);
@@ -983,7 +990,7 @@ impl Home {
         self.shortcuts_tab = id;
         if keep_tab_focus {
             self.focus = Some(Focus::ShortcutsTab(id));
-        } else if !matches!(self.focus, Some(Focus::ShortcutsTab(_))) {
+        } else {
             self.focus = None;
         }
         if changed {
@@ -1041,7 +1048,7 @@ impl Home {
     }
 
     fn select_shelf_tab(&mut self, id: u8, keep_tab_focus: bool) {
-        if id > 2 {
+        if id > 2 || !self.library_available {
             return;
         }
         let changed = self.shelf_tab != id;
@@ -1118,14 +1125,12 @@ impl Home {
     }
 
     /// Launches the installed standalone Bento Stats plugin from the pulse
-    /// strip (or shows the same inline launch notice as any other entry when
-    /// it is absent or fails its pre-launch probe).
+    /// strip; the strip has no tap/focus action while the plugin is absent.
     fn launch_reading_stats(&mut self) {
-        self.launch_notice = None;
         let Some(dir) = self.reading_stats_dir.clone() else {
-            self.launch_notice = Some(String::from("Couldn't open Reading Stats"));
             return;
         };
+        self.launch_notice = None;
         let id = self
             .reading_stats_id
             .clone()
@@ -1149,7 +1154,6 @@ impl Home {
         };
         match focus {
             Focus::Customize => self.open_customize(),
-            Focus::CustomizeBack => self.close_customize(),
             Focus::Preview => self.open_preview(),
             Focus::Done => self.close_customize(),
             Focus::HeroSettings => {
@@ -1157,7 +1161,7 @@ impl Home {
                 self.focus = Some(Focus::HeroSetting(0));
             }
             Focus::HeroSetting(index) => self.toggle_hero_setting(index),
-            Focus::HeroSettingsBack | Focus::HeroSettingsDone => {
+            Focus::HeroSettingsDone => {
                 self.hero_settings_open = false;
                 self.focus = Some(Focus::HeroSettings);
                 self.clamp_focus();
@@ -1171,7 +1175,11 @@ impl Home {
             Focus::StatsStrip => self.launch_reading_stats(),
             Focus::ShelfTab(id) => self.select_shelf_tab(id, true),
             Focus::ShelfRow(index) => {
-                let path = self.active_rows().get(index).map(|row| row.path.clone());
+                let path = if self.library_available {
+                    self.active_rows().get(index).map(|row| row.path.clone())
+                } else {
+                    None
+                };
                 if let Some(path) = path {
                     self.launch_book(&path);
                 }
@@ -1185,10 +1193,10 @@ impl Home {
                 self.shortcuts_settings_open = true;
                 self.shortcuts_tab = 0;
                 self.entries_scroll = 0;
-                self.focus = None;
+                self.focus = Some(Focus::ShortcutsTab(0));
                 self.clamp_entries_scroll();
             }
-            Focus::ShortcutsSettingsBack | Focus::ShortcutsSettingsDone => {
+            Focus::ShortcutsSettingsDone => {
                 self.shortcuts_settings_open = false;
                 self.shortcuts_tab = 0;
                 self.focus = Some(Focus::ShortcutsSettings);
@@ -1352,6 +1360,8 @@ impl Screen for Home {
                 entries: self.entries.as_slice(),
                 visible: self.visible.as_slice(),
                 shortcuts_boxed: self.shortcuts_boxed,
+                stats_available: self.reading_stats_dir.is_some(),
+                library_available: self.library_available,
                 measured: Size::ZERO,
             })
         } else if self.customize_open && self.hero_settings_open {
@@ -1385,6 +1395,7 @@ impl Screen for Home {
                 save_notice: self.save_notice,
                 modules: self.modules,
                 module_order: self.module_order,
+                library_available: self.library_available,
                 focus: self.focus,
                 measured: Size::ZERO,
             };
@@ -1417,6 +1428,8 @@ impl Screen for Home {
                 notice,
                 self.omitted,
                 self.shortcuts_boxed,
+                self.reading_stats_dir.is_some(),
+                self.library_available,
             );
             #[cfg(feature = "inspect")]
             let view = {
@@ -1444,7 +1457,11 @@ impl Screen for Home {
             }
             Msg::StatsStripTap => self.launch_reading_stats(),
             Msg::RowTap(index) => {
-                let path = self.active_rows().get(index).map(|row| row.path.clone());
+                let path = if self.library_available {
+                    self.active_rows().get(index).map(|row| row.path.clone())
+                } else {
+                    None
+                };
                 if let Some(path) = path {
                     self.launch_book(&path);
                 }
@@ -1479,7 +1496,7 @@ impl Screen for Home {
                     self.shortcuts_settings_open = true;
                     self.shortcuts_tab = 0;
                     self.entries_scroll = 0;
-                    self.focus = None;
+                    self.focus = Some(Focus::ShortcutsTab(0));
                     self.launch_notice = None;
                     self.clamp_entries_scroll();
                 }
@@ -1513,6 +1530,7 @@ impl Screen for Home {
                     && !self.hero_settings_open
                     && !self.shortcuts_settings_open
                     && id != ORDER_SHORTCUTS
+                    && (id != ORDER_LIBRARY || self.library_available)
                 {
                     self.focus = Some(Focus::ModuleToggle(id));
                     self.toggle_module(id);

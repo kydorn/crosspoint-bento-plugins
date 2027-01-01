@@ -2,20 +2,16 @@ text 310,252 25x18 | 37%
 text 74,306 14x34 | 4
 text 201,306 77x34 | 45 min
 text 348,306 77x34 | 45 min
-text 353,605 73x18 | File Explorer
-text 204,605 72x18 | File Transfer
-text 24,420 143x18 | Library data unavailable
+text 53,485 73x18 | File Explorer
+text 354,413 72x18 | File Transfer
+text 69,413 42x18 | Library
 text 201,42 73x18 | Mon 24 Nov
-text 82,385 27x18 | New
 text 201,70 77x18 | Now reading
-text 363,385 42x18 | Pinned
-text 106,677 44x18 | Plugins
-text 219,385 41x18 | Recent
-text 158,446 164x18 | Recently Added unavailable
+text 218,485 44x18 | Plugins
 text 201,142 71x18 | Rowan Hale
 text 70,340 45x18 | STREAK
-text 65,605 49x18 | Settings
+text 215,413 49x18 | Settings
 text 219,340 41x18 | TODAY
 text 201,106 162x34 | The Glass Tide
-text 320,677 64x18 | Touch App
+text 358,485 64x18 | Touch App
 text 369,340 34x18 | WEEK

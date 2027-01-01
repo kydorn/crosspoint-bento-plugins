@@ -26,11 +26,81 @@ use dessen_data::library::{ProgressMark, progress_mark};
 use dessen_ui::geometry::{RectI, inset_rect, rect, rect_i};
 use dessen_ui::glyph::{
     BuiltinGlyph, CHECKMARK_H, CHECKMARK_W, FLAME_H, FLAME_W, bg_for, chevron_right, chevron_up,
-    draw_back_arrow, draw_book_glyph, draw_builtin, draw_centered, draw_centered_padded,
-    draw_centered_x, draw_checkmark, draw_dash, draw_flame, draw_text, draw_text_raw, lock_glyph,
-    outline_rounded, pencil_glyph, sliders_glyph,
+    draw_book_glyph, draw_builtin, draw_centered, draw_centered_padded, draw_centered_x,
+    draw_checkmark, draw_dash, draw_flame, draw_text, draw_text_raw, lock_glyph, outline_rounded,
+    pencil_glyph, sliders_glyph,
 };
+use dessen_ui::header::{HeaderGeometry, draw_header, header_layout, header_layout_with_trailing};
 use dessen_ui::tabs::{draw_tabs, tabs_geometry};
+
+const DONE_W: i32 = 96;
+const DONE_MIN_W: i32 = 72;
+const ACTION_RADIUS: i32 = 20;
+const ACTION_FOCUS_RADIUS: i32 = 16;
+
+fn shift_header(mut g: HeaderGeometry, origin: Point) -> HeaderGeometry {
+    let shift = |r: RectI| rect_i(r.x + origin.x, r.y + origin.y, r.w, r.h);
+    g.status = shift(g.status);
+    g.header = shift(g.header);
+    g.arrow = shift(g.arrow);
+    g.back_target = shift(g.back_target);
+    g.title = shift(g.title);
+    g.trailing = shift(g.trailing);
+    g.rule = shift(g.rule);
+    g.content_top += origin.y;
+    g
+}
+
+/// Shared status/arrow/title/rule header with the product Done button reserved
+/// in the trailing 56 px slot (`header_layout_with_trailing`).
+fn second_level_header(
+    screen_w: i32,
+    inset_top: i32,
+    body_lh: i32,
+    title: &str,
+    origin: Point,
+) -> HeaderGeometry {
+    let title_w = Font::ui().bold().text_width(title);
+    let margin = layout::MARGIN.min(screen_w.max(0) / 2);
+    let content_w = (screen_w - 2 * margin).max(0);
+    let done_w = DONE_W.min(content_w / 3).max(DONE_MIN_W);
+    let g = header_layout_with_trailing(screen_w, inset_top, title_w, body_lh, done_w);
+    shift_header(g, origin)
+}
+
+fn done_rect(g: &HeaderGeometry) -> RectI {
+    rect_i(
+        g.trailing.x,
+        g.header.y + (g.header.h - layout::MIN_TOUCH).max(0) / 2,
+        g.trailing.w,
+        layout::MIN_TOUCH,
+    )
+}
+
+/// Shared primary/secondary action button look: radius 20, body-bold label,
+/// solid black/white focus states and an inset focus ring on the primary.
+fn draw_action_button(area: RectI, label: &str, primary: bool, focused: bool) {
+    if primary || focused {
+        Renderer::fill_shape(rect(area), Shape::Rounded(ACTION_RADIUS), Ink::Black);
+        if focused {
+            outline_rounded(
+                inset_rect(area, 4, 4),
+                ACTION_FOCUS_RADIUS,
+                2,
+                Ink::White,
+                Ink::Black,
+            );
+        }
+    } else {
+        outline_rounded(area, ACTION_RADIUS, 2, Ink::Black, Ink::White);
+    }
+    let ink = if primary || focused {
+        Ink::White
+    } else {
+        Ink::Black
+    };
+    draw_centered_padded(area, label, Font::ui().bold(), ink, 8);
+}
 
 /// Bento Home's reading-pulse data state (loaded from `dessen-data::reading`).
 #[derive(Clone, Debug, Default)]
@@ -53,10 +123,8 @@ pub enum Focus {
     Done,
     HeroSettings,
     HeroSetting(usize),
-    HeroSettingsBack,
     HeroSettingsDone,
     ShortcutsSettings,
-    ShortcutsSettingsBack,
     ShortcutsSettingsDone,
     ShortcutsTab(u8),
     ShortcutsSetting(usize),
@@ -68,7 +136,6 @@ pub enum Focus {
     EntryUp(usize),
     EntryDown(usize),
     Preview,
-    CustomizeBack,
 }
 
 #[derive(Clone, Debug)]
@@ -699,7 +766,7 @@ fn pulse_value_text(text: &str, zone: RectI, y: i32, line_h: i32, ink: Ink, max_
 /// at 1/3 and 2/3, bold numeral + flame in zone 1, formatted durations in
 /// zones 2/3, and a right-edge chevron. Focused state inverts to solid black
 /// with white ink. Non-ready states show honest vector dashes, never numbers.
-fn draw_reading_pulse_strip(area: RectI, state: &StatsState, focused: bool) {
+fn draw_reading_pulse_strip(area: RectI, state: &StatsState, focused: bool, show_chevron: bool) {
     let ink = if focused { Ink::White } else { Ink::Black };
     if focused {
         Renderer::fill_shape(rect(area), Shape::Rounded(15), Ink::Black);
@@ -765,9 +832,10 @@ fn draw_reading_pulse_strip(area: RectI, state: &StatsState, focused: bool) {
         ink,
     );
 
-    // Zone 3: this-week total, WEEK caption, chevron reserve on the right.
+    // Zone 3: this-week total, WEEK caption; reserve room for the right-edge
+    // chevron only when the standalone Reading Stats plugin is available.
     let z2 = pulse.zones[2];
-    let room2 = (z2.w - 20).max(0);
+    let room2 = (z2.w - if show_chevron { 20 } else { 12 }).max(0);
     if let StatsState::Ready(summary) = state {
         let mut val = text::Buf::<32>::new();
         val.duration_minutes(summary.week_minutes);
@@ -775,13 +843,22 @@ fn draw_reading_pulse_strip(area: RectI, state: &StatsState, focused: bool) {
     } else {
         draw_dash(rect_i(z2.x, top_y, z2.w, value_line_h), ink);
     }
-    let cap2 = centered_room(rect_i(z2.x, caption_y, z2.w, caption_h), room2);
-    draw_centered(cap2, "WEEK", small_bold, ink);
-    let chevron = rect_i(area.right() - 14, area.y + (area.h - 16).max(0) / 2, 10, 16);
-    chevron_right(chevron, ink);
+    if show_chevron {
+        let cap2 = centered_room(rect_i(z2.x, caption_y, z2.w, caption_h), room2);
+        draw_centered(cap2, "WEEK", small_bold, ink);
+        let chevron = rect_i(area.right() - 14, area.y + (area.h - 16).max(0) / 2, 10, 16);
+        chevron_right(chevron, ink);
+    } else {
+        draw_centered(
+            rect_i(z2.x, caption_y, z2.w, caption_h),
+            "WEEK",
+            small_bold,
+            ink,
+        );
+    }
 }
 
-fn pulse_description(state: &StatsState, out: &mut text::Buf<256>) {
+fn pulse_description(state: &StatsState, can_open_stats: bool, out: &mut text::Buf<256>) {
     out.clear();
     match state {
         StatsState::Ready(summary) => {
@@ -791,16 +868,28 @@ fn pulse_description(state: &StatsState, out: &mut text::Buf<256>) {
             out.push_duration_minutes(summary.minutes_today);
             out.push_str(", this week ");
             out.push_duration_minutes(summary.week_minutes);
-            out.push_str(". Open Reading Stats.");
+            out.push_str(".");
+            if can_open_stats {
+                out.push_str(" Open Reading Stats.");
+            }
         }
         StatsState::Empty => {
-            out.push_str("No sessions yet. Read a book to begin. Open Reading Stats.");
+            out.push_str("No sessions yet. Read a book to begin.");
+            if can_open_stats {
+                out.push_str(" Open Reading Stats.");
+            }
         }
         StatsState::Unavailable => {
-            out.push_str("Stats unavailable. Could not read stats. Open Reading Stats.");
+            out.push_str("Stats unavailable. Could not read stats.");
+            if can_open_stats {
+                out.push_str(" Open Reading Stats.");
+            }
         }
         StatsState::Loading => {
-            out.push_str("Loading stats. Open Reading Stats.");
+            out.push_str("Loading stats.");
+            if can_open_stats {
+                out.push_str(" Open Reading Stats.");
+            }
         }
     }
 }
@@ -1045,6 +1134,8 @@ pub struct HomeView<'a> {
     pub notice: Option<&'a str>,
     pub omitted: bool,
     pub shortcuts_boxed: bool,
+    pub stats_available: bool,
+    pub library_available: bool,
     #[cfg(feature = "inspect")]
     pub snapshot_probe: &'a str,
     pub measured: Size,
@@ -1072,6 +1163,8 @@ impl<'a> HomeView<'a> {
         notice: Option<&'a str>,
         omitted: bool,
         shortcuts_boxed: bool,
+        stats_available: bool,
+        library_available: bool,
     ) -> HomeView<'a> {
         HomeView {
             metrics,
@@ -1093,6 +1186,8 @@ impl<'a> HomeView<'a> {
             notice,
             omitted,
             shortcuts_boxed,
+            stats_available,
+            library_available,
             #[cfg(feature = "inspect")]
             snapshot_probe: "",
             measured: Size::ZERO,
@@ -1115,7 +1210,7 @@ impl<'a> HomeView<'a> {
         );
         let spec = HomeSpec {
             metrics,
-            modules: self.modules,
+            modules: crate::entries::effective_modules(self.modules, self.library_available),
             module_order: self.module_order,
             hero,
             shortcuts_boxed: self.shortcuts_boxed,
@@ -1238,22 +1333,33 @@ impl Node<Msg> for HomeView<'_> {
             );
         }
 
-        // Unified reading-pulse strip: one interactive card with three zones.
+        // Unified reading-pulse strip: one interactive card with three zones
+        // (non-interactive when the standalone Reading Stats plugin is absent).
         if self.modules & MODULE_STATS != 0 && !layout.stats.empty() {
             let strip = layout.stats;
-            let focused = self.focus == Some(Focus::StatsStrip);
-            draw_reading_pulse_strip(strip, self.stats, focused);
+            let focused = self.stats_available && self.focus == Some(Focus::StatsStrip);
+            draw_reading_pulse_strip(strip, self.stats, focused, self.stats_available);
             let mut desc = text::Buf::<256>::new();
-            pulse_description(self.stats, &mut desc);
-            xpui::describe!(
-                "button",
-                rect(strip),
-                "Reading pulse",
-                "style" => "strip",
-                "description" => desc.as_str(),
-                "opens" => "Reading Stats",
-                "focus" => if focused { "yes" } else { "no" }
-            );
+            pulse_description(self.stats, self.stats_available, &mut desc);
+            if self.stats_available {
+                xpui::describe!(
+                    "button",
+                    rect(strip),
+                    "Reading pulse",
+                    "style" => "strip",
+                    "description" => desc.as_str(),
+                    "opens" => "Reading Stats",
+                    "focus" => if focused { "yes" } else { "no" }
+                );
+            } else {
+                xpui::describe!(
+                    "text",
+                    rect(strip),
+                    "Reading pulse",
+                    "style" => "strip",
+                    "description" => desc.as_str()
+                );
+            }
         }
 
         // Segmented built-in library tabs: one outlined outer pill containing
@@ -1612,7 +1718,7 @@ impl Node<Msg> for HomeView<'_> {
                 );
             }
         }
-        if self.modules & MODULE_STATS != 0 && !layout.stats.empty() {
+        if self.stats_available && self.modules & MODULE_STATS != 0 && !layout.stats.empty() {
             out.declare(
                 rect(layout.stats),
                 InputMask::TAP,
@@ -1681,16 +1787,16 @@ pub struct CustomizeView<'a> {
     pub save_notice: bool,
     pub modules: u8,
     pub module_order: [u8; 3],
+    pub library_available: bool,
     pub focus: Option<Focus>,
     pub measured: Size,
 }
 
 struct CustomizeLayout {
     full: RectI,
-    status: RectI,
-    back: RectI,
-    title: RectI,
+    header: HeaderGeometry,
     done: RectI,
+    subline: RectI,
     head: RectI,
     rows: [RectI; 4],
     preview_button: RectI,
@@ -1705,49 +1811,41 @@ impl<'a> CustomizeView<'a> {
         let ox = origin.x;
         let oy = origin.y;
         let full = rect_i(ox, oy, width, height);
-        let top = 8;
-        let bottom = 12;
-        let mut status = layout::status_rect(width, m.inset_top);
-        status.x += ox;
-        status.y += oy;
-        let header_y = oy + top + m.small_lh + 4;
-        let header_h = 56.max(m.body_lh + 2 + m.small_lh);
-        let header = rect_i(m.content_x + ox, header_y, m.content_w, header_h);
-        let back = rect_i(header.x, header.y + (header.h - 56) / 2, 56, 56);
-        let done_w = 96.min(header.w / 3).max(72);
-        let done = rect_i(
-            header.right() - done_w,
-            header.y + (header.h - 56) / 2,
-            done_w,
-            56,
+        let header = second_level_header(width, m.inset_top, m.body_lh, "Customize", origin);
+        let done = done_rect(&header);
+        let subline = rect_i(
+            m.content_x + ox,
+            header.content_top,
+            m.content_w,
+            m.small_lh,
         );
-        let title_x = back.right() + 8;
-        let title = rect_i(title_x, header.y, (done.x - 8 - title_x).max(0), header.h);
         let head = rect_i(
             m.content_x + ox,
-            header.bottom() + 12,
+            subline.bottom() + layout::SECOND_LEVEL_SUBLINE_GAP,
             m.content_w,
             m.small_lh,
         );
         let row_h = layout::entry_row_h(m.body_lh, m.small_lh);
-        let row_gap = 6;
         let mut rows = [RectI::default(); 4];
         for (i, r) in rows.iter_mut().enumerate() {
             *r = rect_i(
                 m.content_x + ox,
-                head.bottom() + 6 + i as i32 * (row_h + row_gap),
+                head.bottom() + layout::ROW_GAP + i as i32 * (row_h + layout::ROW_GAP),
                 m.content_w,
                 row_h,
             );
         }
-        let preview_button = rect_i(m.content_x + ox, rows[3].bottom() + 8, m.content_w, 56);
-        let _ = bottom;
+        let preview_button = rect_i(
+            m.content_x + ox,
+            rows[3].bottom() + layout::ROW_GAP,
+            m.content_w,
+            layout::MIN_TOUCH,
+        );
         CustomizeLayout {
             full,
-            status,
-            back,
-            title,
+            header,
             done,
+            subline,
             head,
             rows,
             preview_button,
@@ -1811,14 +1909,16 @@ impl<'a> CustomizeView<'a> {
                 _ => "Shortcuts",
             };
             let optional = id != ORDER_SHORTCUTS;
+            let library_unavailable = id == ORDER_LIBRARY && !self.library_available;
             let checked = if id == ORDER_READING_PULSE {
                 self.modules & MODULE_STATS != 0
             } else if id == ORDER_LIBRARY {
-                self.modules & MODULE_LIBRARY != 0
+                self.library_available && self.modules & MODULE_LIBRARY != 0
             } else {
                 false
             };
-            let focused = optional && self.focus == Some(Focus::ModuleToggle(id));
+            let focused =
+                optional && !library_unavailable && self.focus == Some(Focus::ModuleToggle(id));
             let ink = if focused { Ink::White } else { Ink::Black };
             if focused {
                 Renderer::fill_shape(rect(row), Shape::Rounded(16), Ink::Black);
@@ -1836,13 +1936,14 @@ impl<'a> CustomizeView<'a> {
             let text_x = marker.right() + 12;
             let text_w = (action_left - 8 - text_x).max(0);
             if optional {
-                checkbox_box(marker, checked, focused, false);
+                checkbox_box(marker, checked, focused, library_unavailable);
                 xpui::describe!(
                     "checkbox",
                     rect(marker),
                     label,
                     "state" => if checked { "checked" } else { "unchecked" },
-                    "focus" => if focused { "yes" } else { "no" }
+                    "focus" => if focused { "yes" } else { "no" },
+                    "disabled" => if library_unavailable { "yes" } else { "no" }
                 );
             } else {
                 Renderer::fill_shape(rect(marker), Shape::Rounded(9), Ink::Black);
@@ -1853,6 +1954,7 @@ impl<'a> CustomizeView<'a> {
             if optional {
                 let hint = match id {
                     ORDER_READING_PULSE => "Streak, today and week strip",
+                    ORDER_LIBRARY if library_unavailable => "Requires Bento Library",
                     _ => "Added, Recent and Pinned shelves",
                 };
                 draw_text(text_x, y, label, body_bold, text_w, ink);
@@ -1936,22 +2038,12 @@ impl<'a> CustomizeView<'a> {
     fn draw_preview_button(&self, layout: &CustomizeLayout) {
         let button = layout.preview_button;
         let focused = self.focus == Some(Focus::Preview);
-        if focused {
-            Renderer::fill_shape(rect(button), Shape::Rounded(16), Ink::Black);
-        } else {
-            outline_rounded(button, 16, 2, Ink::Black, Ink::White);
-        }
-        draw_centered(
-            button,
-            "Preview",
-            Font::ui_small().bold(),
-            if focused { Ink::White } else { Ink::Black },
-        );
+        draw_action_button(button, "Preview", false, focused);
         xpui::describe!(
             "button",
             rect(button),
             "Preview",
-            "style" => "outline",
+            "style" => if focused { "prominent" } else { "bordered" },
             "focus" => if focused { "yes" } else { "no" }
         );
     }
@@ -1969,53 +2061,23 @@ impl Node<Msg> for CustomizeView<'_> {
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
         let small = Font::ui_small();
-        let body_bold = Font::ui().bold();
         Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
-        crate::status_bar::draw_status_bar(layout.status, self.status);
-        let back_focused = self.focus == Some(Focus::CustomizeBack);
-        let arrow_edge = 30.min(layout.back.h).max(1);
-        let arrow = rect_i(
-            layout.back.x + (layout.back.w - arrow_edge) / 2,
-            layout.back.y + (layout.back.h - arrow_edge) / 2,
-            arrow_edge,
-            arrow_edge,
-        );
-        if back_focused {
-            Renderer::fill_shape(rect(layout.back), Shape::Rounded(16), Ink::Black);
-            draw_back_arrow(arrow, Ink::White);
-        } else {
-            draw_back_arrow(arrow, Ink::Black);
-        }
-        xpui::describe!(
-            "button",
-            rect(layout.back),
-            "Back",
-            "role" => "back",
-            "focus" => if back_focused { "yes" } else { "no" }
-        );
-        let title = layout.title;
-        let block_h = body_bold.line_height() + small.line_height();
-        let y = title.y + (title.h - block_h).max(0) / 2;
-        draw_text(title.x, y, "Customize", body_bold, title.w, Ink::Black);
+        draw_header(&layout.header, self.status, "Customize");
         let sub = if self.save_notice {
             "Couldn't save layout"
         } else {
             "Modules & shortcuts"
         };
         draw_text(
-            title.x,
-            y + body_bold.line_height(),
+            layout.subline.x,
+            layout.subline.y,
             sub,
             small,
-            title.w,
+            layout.subline.w,
             Ink::Black,
         );
         let done_focused = self.focus == Some(Focus::Done);
-        Renderer::fill_shape(rect(layout.done), Shape::Rounded(16), Ink::Black);
-        if done_focused {
-            outline_rounded(inset_rect(layout.done, 4, 4), 12, 2, Ink::White, Ink::Black);
-        }
-        draw_centered(layout.done, "Done", Font::ui_small().bold(), Ink::White);
+        draw_action_button(layout.done, "Done", true, done_focused);
         xpui::describe!(
             "button",
             rect(layout.done),
@@ -2024,7 +2086,10 @@ impl Node<Msg> for CustomizeView<'_> {
             "focus" => if done_focused { "yes" } else { "no" }
         );
 
-        let shown = crate::entries::optional_modules_shown(self.modules);
+        let shown = crate::entries::optional_modules_shown(crate::entries::effective_modules(
+            self.modules,
+            self.library_available,
+        ));
         let mut left_buf = text::Buf::<32>::new();
         left_buf.optional_count_left(shown, 2);
         draw_text(
@@ -2042,7 +2107,7 @@ impl Node<Msg> for CustomizeView<'_> {
     fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
         let layout = self.layout(origin);
         out.declare(
-            rect(layout.back),
+            rect(layout.header.back_target),
             InputMask::TAP,
             Trigger::Message(Msg::BackTap),
         );
@@ -2060,8 +2125,9 @@ impl Node<Msg> for CustomizeView<'_> {
         for (pos, &id) in order.iter().enumerate() {
             let row = layout.rows[pos + 1];
             let has_settings = id == ORDER_SHORTCUTS;
+            let library_unavailable = id == ORDER_LIBRARY && !self.library_available;
             let (up, down, gear) = layout::module_actions_with_settings(row, pos, 3, has_settings);
-            if id != ORDER_SHORTCUTS {
+            if id != ORDER_SHORTCUTS && !library_unavailable {
                 let action_left = [up, down, gear]
                     .into_iter()
                     .flatten()
@@ -2141,10 +2207,9 @@ pub struct ShortcutsSettingsView<'a> {
 
 struct ShortcutsSettingsLayout {
     full: RectI,
-    status: RectI,
-    back: RectI,
-    title: RectI,
+    header: HeaderGeometry,
     done: RectI,
+    subline: RectI,
     tabs: RectI,
     head: RectI,
     list: RectI,
@@ -2162,27 +2227,27 @@ impl<'a> ShortcutsSettingsView<'a> {
         let ox = origin.x;
         let oy = origin.y;
         let full = rect_i(ox, oy, width, height);
-        let top = 8;
         let bottom = 12;
-        let mut status = layout::status_rect(width, m.inset_top);
-        status.x += ox;
-        status.y += oy;
-        let header_y = oy + top + m.small_lh + 4;
-        let header_h = 56.max(m.body_lh + 2 + m.small_lh);
-        let header = rect_i(m.content_x + ox, header_y, m.content_w, header_h);
-        let back = rect_i(header.x, header.y + (header.h - 56) / 2, 56, 56);
-        let done_w = 96.min(header.w / 3).max(72);
-        let done = rect_i(
-            header.right() - done_w,
-            header.y + (header.h - 56) / 2,
-            done_w,
-            56,
+        let header = second_level_header(width, m.inset_top, m.body_lh, "Shortcuts", origin);
+        let done = done_rect(&header);
+        let subline = rect_i(
+            m.content_x + ox,
+            header.content_top,
+            m.content_w,
+            m.small_lh,
         );
-        let title_x = back.right() + 8;
-        let title = rect_i(title_x, header.y, (done.x - 8 - title_x).max(0), header.h);
-        let tabs = rect_i(m.content_x + ox, header.bottom() + 8, m.content_w, 56);
+        let tabs = rect_i(
+            m.content_x + ox,
+            subline.bottom() + layout::SECOND_LEVEL_SUBLINE_GAP,
+            m.content_w,
+            layout::MIN_TOUCH,
+        );
         let head = rect_i(m.content_x + ox, tabs.bottom() + 8, m.content_w, m.small_lh);
-        let list_y = head.bottom() + 6;
+        let list_y = if self.tab == 0 {
+            head.bottom() + layout::ROW_GAP
+        } else {
+            tabs.bottom() + layout::SECOND_LEVEL_SUBLINE_GAP
+        };
         let list = rect_i(
             m.content_x + ox,
             list_y,
@@ -2190,15 +2255,14 @@ impl<'a> ShortcutsSettingsView<'a> {
             (oy + height - bottom - list_y).max(0),
         );
         let row_h = layout::entry_row_h(m.body_lh, m.small_lh);
-        let row_gap = 4;
+        let row_gap = layout::ROW_GAP;
         let total = layout::entries_content_height(self.entries.len(), row_h, row_gap);
         let max_scroll = layout::max_scroll(total, list.h);
         ShortcutsSettingsLayout {
             full,
-            status,
-            back,
-            title,
+            header,
             done,
+            subline,
             tabs,
             head,
             list,
@@ -2274,7 +2338,7 @@ impl<'a> ShortcutsSettingsView<'a> {
 
     fn draw_entry_rows(&self, layout: &ShortcutsSettingsLayout) {
         let body_bold = Font::ui().bold();
-        let small_bold = Font::ui_small().bold();
+        let small = Font::ui_small();
         Renderer::clip(rect(layout.list));
         for (index, entry) in self.entries.iter().enumerate() {
             let row = self.entry_row_rect(layout, index);
@@ -2359,7 +2423,7 @@ impl<'a> ShortcutsSettingsView<'a> {
             let text_w = (actions.rename.x - 6 - text_x).max(0);
             if entry.fixed {
                 let policy = "Always shown";
-                let block_h = body_bold.line_height() + small_bold.line_height();
+                let block_h = body_bold.line_height() + small.line_height();
                 let y = row.y + (row.h - block_h).max(0) / 2;
                 let (label, label_font) = fitted_label(&entry.label, body_bold, text_w);
                 draw_text(text_x, y, label, label_font, text_w, ink);
@@ -2367,7 +2431,7 @@ impl<'a> ShortcutsSettingsView<'a> {
                     text_x,
                     y + body_bold.line_height(),
                     policy,
-                    small_bold,
+                    small,
                     text_w,
                     ink,
                 );
@@ -2515,53 +2579,23 @@ impl Node<Msg> for ShortcutsSettingsView<'_> {
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
         let small = Font::ui_small();
-        let body_bold = Font::ui().bold();
         Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
-        crate::status_bar::draw_status_bar(layout.status, self.status);
-        let back_focused = self.focus == Some(Focus::ShortcutsSettingsBack);
-        let arrow_edge = 30.min(layout.back.h).max(1);
-        let arrow = rect_i(
-            layout.back.x + (layout.back.w - arrow_edge) / 2,
-            layout.back.y + (layout.back.h - arrow_edge) / 2,
-            arrow_edge,
-            arrow_edge,
-        );
-        if back_focused {
-            Renderer::fill_shape(rect(layout.back), Shape::Rounded(16), Ink::Black);
-            draw_back_arrow(arrow, Ink::White);
-        } else {
-            draw_back_arrow(arrow, Ink::Black);
-        }
-        xpui::describe!(
-            "button",
-            rect(layout.back),
-            "Back",
-            "role" => "back",
-            "focus" => if back_focused { "yes" } else { "no" }
-        );
-        let title = layout.title;
-        let block_h = body_bold.line_height() + small.line_height();
-        let y = title.y + (title.h - block_h).max(0) / 2;
-        draw_text(title.x, y, "Shortcuts", body_bold, title.w, Ink::Black);
+        draw_header(&layout.header, self.status, "Shortcuts");
         let sub = if self.save_notice {
             "Couldn't save layout"
         } else {
             "Module settings"
         };
         draw_text(
-            title.x,
-            y + body_bold.line_height(),
+            layout.subline.x,
+            layout.subline.y,
             sub,
             small,
-            title.w,
+            layout.subline.w,
             Ink::Black,
         );
         let done_focused = self.focus == Some(Focus::ShortcutsSettingsDone);
-        Renderer::fill_shape(rect(layout.done), Shape::Rounded(16), Ink::Black);
-        if done_focused {
-            outline_rounded(inset_rect(layout.done, 4, 4), 12, 2, Ink::White, Ink::Black);
-        }
-        draw_centered(layout.done, "Done", Font::ui_small().bold(), Ink::White);
+        draw_action_button(layout.done, "Done", true, done_focused);
         xpui::describe!(
             "button",
             rect(layout.done),
@@ -2613,7 +2647,7 @@ impl Node<Msg> for ShortcutsSettingsView<'_> {
     fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
         let layout = self.layout(origin);
         out.declare(
-            rect(layout.back),
+            rect(layout.header.back_target),
             InputMask::TAP,
             Trigger::Message(Msg::ShortcutsSettingsBackTap),
         );
@@ -2726,10 +2760,9 @@ impl View<Msg> for ShortcutsSettingsView<'_> {
 
 struct HeroSettingsLayout {
     full: RectI,
-    status: RectI,
-    back: RectI,
-    title: RectI,
+    header: HeaderGeometry,
     done: RectI,
+    subline: RectI,
     rows: [RectI; 6],
 }
 
@@ -2751,40 +2784,30 @@ impl<'a> HeroSettingsView<'a> {
         let ox = origin.x;
         let oy = origin.y;
         let full = rect_i(ox, oy, width, height);
-        let top = 8;
-        let mut status = layout::status_rect(width, m.inset_top);
-        status.x += ox;
-        status.y += oy;
-        let header_y = oy + top + m.small_lh + 4;
-        let header_h = 56.max(m.body_lh + 2 + m.small_lh);
-        let header = rect_i(m.content_x + ox, header_y, m.content_w, header_h);
-        let back = rect_i(header.x, header.y + (header.h - 56) / 2, 56, 56);
-        let done_w = 96.min(header.w / 3).max(72);
-        let done = rect_i(
-            header.right() - done_w,
-            header.y + (header.h - 56) / 2,
-            done_w,
-            56,
+        let header = second_level_header(width, m.inset_top, m.body_lh, "Hero", origin);
+        let done = done_rect(&header);
+        let subline = rect_i(
+            m.content_x + ox,
+            header.content_top,
+            m.content_w,
+            m.small_lh,
         );
-        let title_x = back.right() + 8;
-        let title = rect_i(title_x, header.y, (done.x - 8 - title_x).max(0), header.h);
         let row_h = layout::entry_row_h(m.body_lh, m.small_lh).max(60);
-        let gap = 8;
+        let gap = layout::ROW_GAP;
         let mut rows = [RectI::default(); 6];
         for (i, row) in rows.iter_mut().enumerate() {
             *row = rect_i(
                 m.content_x + ox,
-                header.bottom() + 16 + i as i32 * (row_h + gap),
+                subline.bottom() + layout::SECOND_LEVEL_SUBLINE_GAP + i as i32 * (row_h + gap),
                 m.content_w,
                 row_h,
             );
         }
         HeroSettingsLayout {
             full,
-            status,
-            back,
-            title,
+            header,
             done,
+            subline,
             rows,
         }
     }
@@ -2804,51 +2827,22 @@ impl Node<Msg> for HeroSettingsView<'_> {
         let small = Font::ui_small();
         let body_bold = Font::ui().bold();
         Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
-        crate::status_bar::draw_status_bar(layout.status, self.status);
-        let back_focused = self.focus == Some(Focus::HeroSettingsBack);
-        let arrow_edge = 30.min(layout.back.h).max(1);
-        let arrow = rect_i(
-            layout.back.x + (layout.back.w - arrow_edge) / 2,
-            layout.back.y + (layout.back.h - arrow_edge) / 2,
-            arrow_edge,
-            arrow_edge,
-        );
-        if back_focused {
-            Renderer::fill_shape(rect(layout.back), Shape::Rounded(16), Ink::Black);
-            draw_back_arrow(arrow, Ink::White);
-        } else {
-            draw_back_arrow(arrow, Ink::Black);
-        }
-        xpui::describe!(
-            "button",
-            rect(layout.back),
-            "Back",
-            "role" => "back",
-            "focus" => if back_focused { "yes" } else { "no" }
-        );
-        let title = layout.title;
-        let block_h = body_bold.line_height() + small.line_height();
-        let y = title.y + (title.h - block_h).max(0) / 2;
-        draw_text(title.x, y, "Hero", body_bold, title.w, Ink::Black);
+        draw_header(&layout.header, self.status, "Hero");
         let sub = if self.save_notice {
             "Couldn't save layout"
         } else {
             "Module settings"
         };
         draw_text(
-            title.x,
-            y + body_bold.line_height(),
+            layout.subline.x,
+            layout.subline.y,
             sub,
             small,
-            title.w,
+            layout.subline.w,
             Ink::Black,
         );
         let done_focused = self.focus == Some(Focus::HeroSettingsDone);
-        Renderer::fill_shape(rect(layout.done), Shape::Rounded(16), Ink::Black);
-        if done_focused {
-            outline_rounded(inset_rect(layout.done, 4, 4), 12, 2, Ink::White, Ink::Black);
-        }
-        draw_centered(layout.done, "Done", Font::ui_small().bold(), Ink::White);
+        draw_action_button(layout.done, "Done", true, done_focused);
         xpui::describe!(
             "button",
             rect(layout.done),
@@ -2955,7 +2949,7 @@ impl Node<Msg> for HeroSettingsView<'_> {
     fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
         let layout = self.layout(origin);
         out.declare(
-            rect(layout.back),
+            rect(layout.header.back_target),
             InputMask::TAP,
             Trigger::Message(Msg::HeroSettingsBackTap),
         );
@@ -2989,12 +2983,7 @@ impl View<Msg> for HeroSettingsView<'_> {
 
 struct PreviewLayout {
     full: RectI,
-    status: RectI,
-    header: RectI,
-    back_target: RectI,
-    arrow: RectI,
-    title: RectI,
-    rule: RectI,
+    header: HeaderGeometry,
     book: RectI,
     stats: RectI,
     library: RectI,
@@ -3018,6 +3007,8 @@ pub struct PreviewView<'a> {
     pub entries: &'a [Entry],
     pub visible: &'a [usize],
     pub shortcuts_boxed: bool,
+    pub stats_available: bool,
+    pub library_available: bool,
     pub measured: Size,
 }
 
@@ -3025,45 +3016,20 @@ impl<'a> PreviewView<'a> {
     fn layout(&self, origin: Point) -> PreviewLayout {
         let screen_w = self.measured.width.max(0);
         let screen_h = self.measured.height.max(0);
-        let body = self.metrics.body_lh;
         let margin = layout::MARGIN.min(screen_w / 2);
         let content_x = origin.x + margin;
         let content_w = (screen_w - 2 * margin).max(0);
-        let mut status = layout::status_rect(screen_w, self.metrics.inset_top);
-        status.x += origin.x;
-        status.y += origin.y;
-        let header_h = layout::MIN_TOUCH.max(body + 8);
-        let header = rect_i(
-            content_x,
-            status.y + layout::STATUS_HEIGHT + 4,
-            content_w,
-            header_h,
+        let title_w = Font::ui().bold().text_width("Home preview");
+        let header = shift_header(
+            header_layout(
+                screen_w,
+                self.metrics.inset_top,
+                title_w,
+                self.metrics.body_lh,
+            ),
+            origin,
         );
-        let arrow_edge = 30.min(header.h).max(1);
-        let arrow = rect_i(
-            header.x,
-            header.y + (header.h - arrow_edge).max(0) / 2,
-            arrow_edge,
-            arrow_edge,
-        );
-        let title_text = "Home preview";
-        let title_x = header.x + arrow_edge + 8;
-        let title_w = Font::ui()
-            .bold()
-            .text_width(title_text)
-            .clamp(0, (header.right() - title_x).max(0));
-        let back_w = (arrow_edge + 8 + title_w)
-            .max(layout::MIN_TOUCH)
-            .min(header.w);
-        let back_target = rect_i(header.x, header.y, back_w, header.h);
-        let title = rect_i(
-            title_x,
-            header.y,
-            (header.right() - title_x).max(0),
-            header.h,
-        );
-        let rule = rect_i(origin.x, header.bottom(), screen_w, 1);
-        let content_top = header.bottom() + 12;
+        let content_top = header.content_top;
         let content_bottom = (origin.y + screen_h - 8).max(content_top);
         let content = rect_i(
             content_x,
@@ -3093,12 +3059,14 @@ impl<'a> PreviewView<'a> {
         let stats_h = layout::pulse_strip_height(self.metrics.body_lh, self.metrics.small_lh);
         let lib_h = 100;
         let show_stats = self.modules & MODULE_STATS != 0;
-        let show_library = self.modules & MODULE_LIBRARY != 0;
-        let shown_modules = 1 + usize::from(show_stats) + usize::from(show_library);
+        let show_library = self.library_available && self.modules & MODULE_LIBRARY != 0;
+        let show_library_placeholder = !self.library_available;
+        let show_library_slot = show_library || show_library_placeholder;
+        let shown_modules = 1 + usize::from(show_stats) + usize::from(show_library_slot);
         let shortcuts_h = (content.h
             - book_h
             - if show_stats { stats_h } else { 0 }
-            - if show_library { lib_h } else { 0 }
+            - if show_library_slot { lib_h } else { 0 }
             - shown_modules as i32 * gap)
             .max(80);
         let book = rect_i(content.x, content.y, content.w, book_h);
@@ -3127,7 +3095,7 @@ impl<'a> PreviewView<'a> {
                     stats = rect_i(content.x, y, content.w, stats_h);
                     y += stats_h;
                 }
-                ORDER_LIBRARY if show_library => {
+                ORDER_LIBRARY if show_library_slot => {
                     y += gap;
                     library = rect_i(content.x, y, content.w, lib_h);
                     y += lib_h;
@@ -3143,44 +3111,12 @@ impl<'a> PreviewView<'a> {
         let full = rect_i(origin.x, origin.y, screen_w, screen_h);
         PreviewLayout {
             full,
-            status,
             header,
-            back_target,
-            arrow,
-            title,
-            rule,
             book,
             stats,
             library,
             shortcuts,
         }
-    }
-
-    fn draw_header(&self, layout: &PreviewLayout) {
-        #[cfg(not(feature = "inspect"))]
-        let _ = layout.header;
-        crate::status_bar::draw_status_bar(layout.status, self.status);
-        draw_back_arrow(layout.arrow, Ink::Black);
-        let body_bold = Font::ui().bold();
-        let title = "Home preview";
-        let title_w = layout.title.w;
-        let y = layout.title.y + (layout.title.h - body_bold.line_height()).max(0) / 2;
-        draw_text(layout.title.x, y, title, body_bold, title_w, Ink::Black);
-        Renderer::fill_shape(rect(layout.rule), Shape::Rect, Ink::Black);
-        xpui::describe!(
-            "bar",
-            rect(layout.header),
-            title,
-            "pushed" => "yes",
-            "detail" => "",
-            "title" => "shown"
-        );
-        xpui::describe!(
-            "button",
-            rect(layout.back_target),
-            "Back",
-            "role" => "back"
-        );
     }
 
     fn draw_book(&self, layout: &PreviewLayout) {
@@ -3222,7 +3158,7 @@ impl<'a> PreviewView<'a> {
         if slot.empty() {
             return;
         }
-        draw_reading_pulse_strip(slot, self.stats, false);
+        draw_reading_pulse_strip(slot, self.stats, false, self.stats_available);
     }
 
     fn draw_library(&self, layout: &PreviewLayout) {
@@ -3232,6 +3168,12 @@ impl<'a> PreviewView<'a> {
         }
         let small = Font::ui_small();
         let small_bold = small.bold();
+        if !self.library_available {
+            Renderer::fill_shape(rect(slot), Shape::Rounded(16), Ink::White);
+            dashed_rounded(slot, 16, Ink::Black);
+            draw_centered(slot, "Requires Bento Library", small_bold, Ink::Black);
+            return;
+        }
         outline_rounded(slot, 16, 2, Ink::Black, Ink::White);
         let title_w = (slot.w - 20).max(0);
         draw_text(
@@ -3434,7 +3376,7 @@ impl Node<Msg> for PreviewView<'_> {
     fn render(&self, origin: Point) {
         let layout = self.layout(origin);
         Renderer::fill_shape(rect(layout.full), Shape::Rect, Ink::White);
-        self.draw_header(&layout);
+        draw_header(&layout.header, self.status, "Home preview");
         self.draw_book(&layout);
         self.draw_stats(&layout);
         self.draw_library(&layout);
@@ -3443,7 +3385,7 @@ impl Node<Msg> for PreviewView<'_> {
     fn interactions(&mut self, origin: Point, out: &mut Interactions<Msg>) {
         let layout = self.layout(origin);
         out.declare(
-            rect(layout.back_target),
+            rect(layout.header.back_target),
             InputMask::TAP,
             Trigger::Message(Msg::PreviewBackTap),
         );
