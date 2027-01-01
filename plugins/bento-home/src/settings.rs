@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(bytes[13] & 32, 0);
         let again = decode(&bytes).unwrap();
         assert!(!again.hero.boxed);
-        assert_eq!(again.hero.date, true);
+        assert!(again.hero.date);
         assert!(!again.shortcuts_boxed);
     }
 

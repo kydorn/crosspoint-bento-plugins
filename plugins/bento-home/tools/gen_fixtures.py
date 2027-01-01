@@ -1294,10 +1294,9 @@ def build_all() -> None:
     d = copy_full("save-fail")
     app = d / "app"
     app.mkdir(parents=True, exist_ok=True)
-    (app / "settings.a").mkdir()
-    (app / "settings.b").mkdir()
-    (app / "labels.a").mkdir()
-    (app / "labels.b").mkdir()
+    for name in ("settings.a", "settings.b", "labels.a", "labels.b"):
+        (app / name).mkdir()
+        (app / name / ".gitkeep").write_text("")
 
     # renamed: persisted custom labels on fixed, optional, app and long labels.
     d = copy_full("renamed")
