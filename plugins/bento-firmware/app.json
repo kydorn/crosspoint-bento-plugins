@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "Bento Firmware",
+  "description": "Download CrossPoint firmware from crosspointreader.com to the SD card",
+  "id": "org.example.bento-firmware",
+  "version": "0.3.0",
+  "authors": [
+    "Dessen Plugins <plugins@example.org>"
+  ],
+  "icon": "bento-firmware.png",
+  "requires": [
+    "psram"
+  ]
+}

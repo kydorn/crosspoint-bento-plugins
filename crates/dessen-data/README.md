@@ -28,7 +28,7 @@ and no device calls.
   including sub-minute days, 2 15–44 min, 3 45+ min).
 - `json`: bounded slice scanner/string-array decoder (`parse_object`, `Field`)
   and `json::stream` ranged-read streaming parser (256-byte chunks over
-  `ReadAt`, 128 KB cap, used by the Firmware Downloader).
+  `ReadAt`, 128 KB cap, used by Bento Firmware).
 - `gzip`: forward-only streaming gzip reader (`GzipReader`, `ChunkSource`,
   `is_gzip_magic`, `GzipError`) that parses the RFC 1952 single-member header
   (magic, CM=8, reserved/bad flags rejected, FEXTRA/FNAME/FCOMMENT/FHCRC
@@ -56,10 +56,10 @@ live in `reading.rs`. The gzip tests in `gzip.rs` use `tests/fixtures/gzip/`
 (`plain.json`, `plain.json.gz`, and `fields.json.gz` with FEXTRA/FNAME/
 FCOMMENT/FHCRC); regenerate them with
 `python3 tests/fixtures/gzip/gen.py` from this crate folder. Regenerate the
-guard fixtures with `python3 bento-home/tools/gen_fixtures.py` from the repo
-root (or `python3 tools/gen_fixtures.py` from `bento-home/`); the Reading
+guard fixtures with `python3 plugins/bento-home/tools/gen_fixtures.py` from the repo
+root (or `python3 tools/gen_fixtures.py` from `plugins/bento-home/`); the Reading
 Stats plugin regenerates its own log/cache fixtures with
-`python3 bento-stats/tools/gen_fixtures.py`.
+`python3 plugins/bento-stats/tools/gen_fixtures.py`.
 
 ## Build, test and lint
 
@@ -79,6 +79,6 @@ cargo test --locked
 
 CI runs these in the `shared-crates` lint matrix with
 `working-directory: crates/dessen-data`. Plugins consume this crate through
-workspace path deps (`../crates/dessen-data`), so plugin source builds require
+workspace path deps (`../../crates/dessen-data`), so plugin source builds require
 the full repo checkout; staged card folders under `build/plugin/<app>/` stay
 self-contained.

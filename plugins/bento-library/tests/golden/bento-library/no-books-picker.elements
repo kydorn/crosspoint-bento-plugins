@@ -1,0 +1,12 @@
+text 120,472 240x18 | Add books to the card, then tap Refresh.
+text 363,113 42x18 | Author
+text 126,401 79x34 | Author
+text 58,45 154x34 | Bento Library
+text 209,527 62x34 | Done
+text 148,432 183x34 | No books found
+text 70,113 41x18 | Recent
+text 126,281 79x34 | Recent
+text 126,461 69x34 | Series
+text 227,113 25x18 | Title
+text 126,341 48x34 | Title
+text 176,229 128x34 | Visible tabs

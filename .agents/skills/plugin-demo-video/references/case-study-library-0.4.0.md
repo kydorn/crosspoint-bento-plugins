@@ -7,19 +7,19 @@ work dir before re-rendering.
 
 ## Output
 
-- Full-quality MP4: `library/build/qa/library-0.4.0-usecases.mp4`,
+- Full-quality MP4: `plugins/bento-library/build/qa/library-0.4.0-usecases.mp4`,
   **93.10 s** (2,793 frames), 1920×1080 @ 30 fps, H.264 High@L4.2,
   `yuv420p`, +faststart, silent (one video stream, no audio),
   **12,357,145 bytes**, SHA-256
   `2960961bb0cefe2bef1fbc69f9dca486e9e835b9e441abde5aed9e9429c3acca`.
-- Tracked copy: `library/screenshots/r6-usecases.mp4` (same bytes).
+- Tracked copy: `plugins/bento-library/screenshots/r6-usecases.mp4` (same bytes).
 - GitHub inline attachment: CRF 19 re-encode, **7,363,549 bytes**
   (under the free-plan 10 MB attachment limit), uploaded via a temporary
   issue and deleted; URL
   `https://github.com/user-attachments/assets/37dca141-01f0-4587-8352-654f508454c8`
-  embedded on its own line in `library/README.md`. Live rendered page has
+  embedded on its own line in `plugins/bento-library/README.md`. Live rendered page has
   `<video controls muted>`.
-- Notes: `library/build/qa/usecases-notes.md` (working artifact).
+- Notes: `plugins/bento-library/build/qa/usecases-notes.md` (working artifact).
 
 ## Timeline (8 use cases)
 
@@ -42,7 +42,7 @@ work dir before re-rendering.
 export LD_LIBRARY_PATH=/tmp/opencode/eink-qemu/qemu/lib/x86_64-linux-gnu
 E=/tmp/opencode/eink-qemu/qemu/bin/eink-qemu
 COMMON="/tmp/opencode/dessen-library/firmware-x4pro.bin \
-  --put library/build/plugin/library=/plugins --machine x4pro"
+  --put plugins/bento-library/build/plugin/bento-library=/plugins --machine x4pro"
 $E run $COMMON --out <work>/runs/<name> --sd <throwaway-card.img> --script <script.txt>
 ```
 
@@ -57,7 +57,7 @@ $E run $COMMON --out <work>/runs/<name> --sd <throwaway-card.img> --script <scri
   handoff.
 - Exact emulator scripts live in `/tmp/opencode/demo-video/scripts/`
   (`cold.txt`, `search.txt`, `groups.txt`, `back.txt`, `sheet.txt`,
-  `reader.txt`) and are also listed in `library/build/qa/usecases-notes.md`.
+  `reader.txt`) and are also listed in `plugins/bento-library/build/qa/usecases-notes.md`.
 - Touch coordinates for Library 0.4.0 (480×800): Home Plugins `90,615`;
   Library row `120,215`; search icon `438,32`; keyboard `g 239,630`,
   `l 423,630`, `a 55,630`, `s 101,630`, OK `415,760`; first result `240,168`;

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "Bento Library",
+  "description": "Browse the books on your reader",
+  "id": "org.example.bento-library",
+  "version": "0.6.0",
+  "authors": [
+    "Dessen Plugins <plugins@example.org>"
+  ],
+  "icon": "bento-library.png",
+  "requires": [
+    "psram"
+  ]
+}

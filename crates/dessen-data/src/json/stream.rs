@@ -1,6 +1,6 @@
 //! A small streaming JSON parser over ranged reads.
 //!
-//! Originally the Firmware Downloader's parser over its ranged response file.
+//! Originally the Bento Firmware's parser over its ranged response file.
 //! The app never holds a whole metadata response in memory: the release
 //! response is ~32 KB (most of it the release body), and a non-PSRAM board
 //! gives the whole app 64 KB. The parser reads 256-byte chunks through

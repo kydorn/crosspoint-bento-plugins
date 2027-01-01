@@ -17,14 +17,14 @@ reproduces it byte-for-byte with the shared renderer.
 
 ## Deliverables per plugin
 
-- Full-quality MP4: `<plugin>/build/qa/<plugin>-<version>-usecases.mp4`
+- Full-quality MP4: `plugins/<plugin>/build/qa/<plugin>-<version>-usecases.mp4`
   (usually under gitignored `build/`, so it stays a working deliverable).
-- Notes: `<plugin>/build/qa/usecases-notes.md` (working artifact, same
+- Notes: `plugins/<plugin>/build/qa/usecases-notes.md` (working artifact, same
   folder as the MP4; records scene/use-case table, capture commands, measured
   timings, limits and verification results).
-- Tracked copy: `<plugin>/screenshots/<prefix>-usecases.mp4` (follow the
-  folder's existing prefix convention, e.g. `r6-` in `library/screenshots/`).
-- Inline player in `<plugin>/README.md` under `## Demo`, using a GitHub
+- Tracked copy: `plugins/<plugin>/screenshots/<prefix>-usecases.mp4` (follow the
+  folder's existing prefix convention, e.g. `r6-` in `plugins/bento-library/screenshots/`).
+- Inline player in `plugins/<plugin>/README.md` under `## Demo`, using a GitHub
   attachment URL (see below), plus a link to the tracked full-size MP4.
 - Optional `CHANGELOG.md` note when the demo ships with a release.
 
@@ -70,8 +70,8 @@ FIRMWARE=/home/pablo/code/crosspoint-reader/.pio/build/x4pro
 ```
 
 Build the plugin (`cd <plugin> && dsn build`), then stage
-`<plugin>/build/plugin/<app>/` into the emulator with
-`--put <plugin>/build/plugin/<plugin>=/plugins`. Boot a fresh or throwaway card
+`plugins/<plugin>/build/plugin/<app>/` into the emulator with
+`--put plugins/<plugin>/build/plugin/<plugin>=/plugins`. Boot a fresh or throwaway card
 copy: create it with `eink-qemu sd new` / `sd put` from a plugin fixture tree
 (see `docs/emulator-testing.md`; `.crosspoint/reading_sessions.jsonl`,
 `.dessen/shelf.tsv`, `books/`, `plugins/`). `eink-qemu run --sd <img>` boots a
@@ -83,7 +83,7 @@ it automatically).
 Example run:
 
 ```sh
-$E run $FIRMWARE --put library/build/plugin/library=/plugins --machine x4pro \
+$E run $FIRMWARE --put plugins/bento-library/build/plugin/bento-library=/plugins --machine x4pro \
   --out "$WORK/runs/demo-flow" --sd "$WORK/cards/work.img" --script "$WORK/script.txt"
 ```
 
@@ -130,7 +130,7 @@ module.exports = {
     deviceLabel: 'X4 PRO  ·  E-INK',
     videoTitle: 'Plugin 0.1.0 — Use-case demo',
     comment: 'Real eink-qemu X4 Pro 480x800 captures, composed at 1920x1080 @ 30 fps',
-    out: '/path/to/<plugin>/build/qa/<plugin>-<version>-usecases.mp4',
+    out: '/path/to/plugins/<plugin>/build/qa/<plugin>-<version>-usecases.mp4',
   },
   assets: { name: '/absolute/or/relative/path.png', ... }, // relative to scenes.js
   intro: {
@@ -214,7 +214,7 @@ Run from the repo root with `R=.agents/skills/plugin-demo-video`:
 ```sh
 node $R/scripts/render-demo.js --scenes "$WORK/scenes.js" --work "$WORK" --check
 node $R/scripts/render-demo.js --scenes "$WORK/scenes.js" --work "$WORK" --preview 2.5,14.2,68.0
-node $R/scripts/render-demo.js --scenes "$WORK/scenes.js" --work "$WORK" --out <plugin>/build/qa/<plugin>-<version>-usecases.mp4
+node $R/scripts/render-demo.js --scenes "$WORK/scenes.js" --work "$WORK" --out plugins/<plugin>/build/qa/<plugin>-<version>-usecases.mp4
 ```
 
 `--check` prints the timeline and validates steps/config. `--preview`
@@ -230,7 +230,7 @@ throws a clear error if any are missing.
 ## 5. Verify
 
 ```sh
-$R/scripts/verify-demo-video.sh <plugin>/build/qa/<plugin>-<version>-usecases.mp4 "$WORK/verify"
+$R/scripts/verify-demo-video.sh plugins/<plugin>/build/qa/<plugin>-<version>-usecases.mp4 "$WORK/verify"
 ```
 
 This checks H.264 High / yuv420p / 1920×1080 / 30 fps / no audio, clean full
@@ -241,7 +241,7 @@ tap ring, highlight box, timing chip and step matches the real capture. Read
 `frames.json`/`run.jsonl` yourself for any timing shown. Check there are no
 clipped captions or broken frames.
 
-Write `<plugin>/build/qa/usecases-notes.md` with: deliverables/format/SHA-256,
+Write `plugins/<plugin>/build/qa/usecases-notes.md` with: deliverables/format/SHA-256,
 a time-ordered scene table, covered use cases and explicit limits, measured
 timings table (run, calculation), source capture mapping, exact emulator
 commands and scripts, verification results, and repository hygiene notes.
@@ -260,7 +260,7 @@ over 10 MB, make a GitHub-sized copy in the work dir and inspect frames
 before uploading:
 
 ```sh
-ffmpeg -y -i <plugin>/build/qa/<plugin>-<version>-usecases.mp4 \
+ffmpeg -y -i plugins/<plugin>/build/qa/<plugin>-<version>-usecases.mp4 \
   -c:v libx264 -preset slow -crf 19 -profile:v high -level 4.2 \
   -pix_fmt yuv420p -movflags +faststart -an "$WORK/github.mp4"
 stat -c %s "$WORK/github.mp4"   # keep comfortably under 10,000,000 bytes
@@ -291,7 +291,7 @@ issues, ask the user to upload via the GitHub web editor (edit the README,
 drag-drop the MP4 into the editor, copy the inserted `user-attachments`
 URL) rather than guessing another upload path or asking for tokens in chat.
 
-Update `<plugin>/README.md`:
+Update `plugins/<plugin>/README.md`:
 
 ```markdown
 ## Demo

@@ -1,16 +1,18 @@
-# dessen-plugins — agent guide
+# crosspoint-bento-plugins — agent guide
 
 Dessen plugins (apps) for CrossPoint Reader, written in Rust on
 [XPUI](https://github.com/XPUI-Framework/xpui-framework) and built with
-[dsn](https://github.com/Free-Ink/dessen-cli). Four plugins, all for PSRAM
-boards such as the Xteink X4 Pro:
-[`library/`](library/) (Library app), [`firmware/`](firmware/) (Firmware
-Downloader), [`bento-home/`](bento-home/) (Bento Home launcher) and
-[`bento-stats/`](bento-stats/) (standalone Bento Stats plugin with
-Overview / Reading days pages, flexible weekly bars, Month / 3-month calendar
-grids and a Year view of 12 monthly buckets).
+[dsn](https://github.com/Free-Ink/dessen-cli). Five plugins under `plugins/`,
+all for PSRAM boards such as the Xteink X4 Pro:
+[`plugins/bento-library/`](plugins/bento-library/) (Bento Library app),
+[`plugins/bento-firmware/`](plugins/bento-firmware/) (Bento Firmware),
+[`plugins/bento-home/`](plugins/bento-home/) (Bento Home launcher),
+[`plugins/bento-stats/`](plugins/bento-stats/) (standalone Bento Stats plugin
+with Overview / Reading days pages, flexible weekly bars, Month / 3-month
+calendar grids and a Year view of 12 monthly buckets) and
+[`plugins/bento-webnovels/`](plugins/bento-webnovels/) (Bento Webnovels).
 
-Each plugin is an app folder in the `dsn new` layout: its manifest (`app.json`)
+Each plugin is an app folder under `plugins/` in the `dsn new` layout: its manifest (`app.json`)
 and icon, `dsn.toml`, `Cargo.toml`, `src/`, `tests/` (scenarios, goldens,
 fixtures, unit tests), tools, screenshots, README and CHANGELOG. Shared
 host-testable crates live at the repo root in `crates/dessen-data` (pure
@@ -24,7 +26,7 @@ guard tests) and
 `crates/dessen-ui` (shared XPUI/dessen UI primitives: status strip, Bento-style
 header, generic progress modal, segmented pill tabs, generic glyphs including
 the compact 12 px finished checkmark, text/date/duration/two-line-wrap helpers;
-18 unit tests). There is no
+18 unit tests). Design mockups and PRDs live under `docs/design/`. There is no
 root Cargo workspace: each plugin and each
 shared crate is standalone with its own `Cargo.toml` and committed
 `Cargo.lock`; the shared crates also have their own `.cargo/config.toml`
@@ -36,12 +38,12 @@ their own riscv `.cargo/config.toml`/`rust-toolchain.toml` and ignore
 dependency configs; do not run `cargo --manifest-path crates/...` from a
 plugin folder or the repo root (it leaks the cwd/plugin target and config).
 Source builds require the full repo checkout because plugins consume the
-shared crates as path deps (`../crates/dessen-data`, `../crates/dessen-ui`);
+shared crates as path deps (`../../crates/dessen-data`, `../../crates/dessen-ui`);
 built card folders under `build/plugin/<app>/` remain self-contained (the
 release workflow checks out the full repo and zips the card folder). `dsn
 check`, `dsn build` and `dsn test` work from inside a plugin folder. Keep one
-`.github/workflows/` at the repo root (test matrix: `library`, `firmware`,
-`bento-home`, `bento-stats` plus a `shared-crates` lint matrix; release tags
+`.github/workflows/` at the repo root (test matrix: `bento-library`, `bento-firmware`,
+`bento-home`, `bento-stats`, `bento-webnovels` plus a `shared-crates` lint matrix; release tags
 `<app>-v<version>` or legacy `v<version>` when unique).
 
 ## References (read these before changing an app)
@@ -62,9 +64,9 @@ source on their `main`/`master` branch rather than relying on memory.
 | XPUI chrome components/theme | [xpui-chrome docs/components.md](https://github.com/XPUI-Framework/xpui-chrome/blob/main/docs/components.md) |
 | Reference XPUI apps, test setup, app guide | [dessen-apps/AGENTS.md](https://github.com/Free-Ink/dessen-apps/blob/main/AGENTS.md) · [docs/xpui-apps.md](https://github.com/Free-Ink/dessen-apps/blob/main/docs/xpui-apps.md) · [tests/xpui/README.md](https://github.com/Free-Ink/dessen-apps/blob/main/tests/xpui/README.md) |
 | Shared crates (pure data formats, shared UI primitives, host tests) | [`crates/dessen-data/README.md`](crates/dessen-data/README.md) · [`crates/dessen-ui/README.md`](crates/dessen-ui/README.md) |
-| Our Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`library/README.md`](library/README.md) · [`library/CHANGELOG.md`](library/CHANGELOG.md) |
-| Our Bento Home internals (home launcher, CAT3 read-only adapter, reading pulse, discovery, A/B settings, device QA) | [`bento-home/README.md`](bento-home/README.md) · [`bento-home/docs/PRD.md`](bento-home/docs/PRD.md) · [`bento-home/docs/TECH-SPEC.md`](bento-home/docs/TECH-SPEC.md) · [`bento-home/docs/QA-REPORT.md`](bento-home/docs/QA-REPORT.md) |
-| Our Bento Stats plugin internals (standalone Stats screen, shared status/header + page/range tabs, Overview totals/flexible bars, Reading days Month/3-month grids + Year monthly buckets, ink-only levels, states/cache v2, fixtures, screenshots) | [`bento-stats/README.md`](bento-stats/README.md) · [`bento-stats/CHANGELOG.md`](bento-stats/CHANGELOG.md) |
+| Our Bento Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`plugins/bento-library/README.md`](plugins/bento-library/README.md) · [`plugins/bento-library/CHANGELOG.md`](plugins/bento-library/CHANGELOG.md) |
+| Our Bento Home internals (home launcher, CAT3 read-only adapter, reading pulse, discovery, A/B settings, device QA) | [`plugins/bento-home/README.md`](plugins/bento-home/README.md) · [`plugins/bento-home/docs/PRD.md`](plugins/bento-home/docs/PRD.md) · [`plugins/bento-home/docs/TECH-SPEC.md`](plugins/bento-home/docs/TECH-SPEC.md) · [`plugins/bento-home/docs/QA-REPORT.md`](plugins/bento-home/docs/QA-REPORT.md) |
+| Our Bento Stats plugin internals (standalone Stats screen, shared status/header + page/range tabs, Overview totals/flexible bars, Reading days Month/3-month grids + Year monthly buckets, ink-only levels, states/cache v2, fixtures, screenshots) | [`plugins/bento-stats/README.md`](plugins/bento-stats/README.md) · [`plugins/bento-stats/CHANGELOG.md`](plugins/bento-stats/CHANGELOG.md) |
 | Plugin demo videos (eink-qemu captures, shared renderer, verification, GitHub inline embed) | [`.agents/skills/plugin-demo-video/SKILL.md`](.agents/skills/plugin-demo-video/SKILL.md) |
 
 Reference app examples in
@@ -77,13 +79,14 @@ Reference app examples in
 | `nook` | the reference for screen standards, touch flows, back arrow, help screen |
 | `minimal`, `home` | home launchers (`"home": true`, `App::keep_root()`) |
 | `readstats` | PSRAM app, data/log parsing, network sync fixture, host unit-test workspace |
-| `library` (here) | custom drawing/Node views, streaming SD reads, tabs/grouping/collapse/picker/search, PSRAM memory budget, real-firmware screenshots |
+| `bento-library` (here) | custom drawing/Node views, streaming SD reads, tabs/grouping/collapse/picker/search, PSRAM memory budget, real-firmware screenshots |
 | `bento-home` (here) | home launcher (`home: true`, `keep_root`), Customize sheet, read-only CAT3 adapter, reading-pulse strip, A/B persistence, DSN1 plugin discovery |
 | `bento-stats` (here) | standalone root plugin (no `home: true`), shared status/header/tabs chrome, totals + duration format helpers, pure calendar/range/layout host tests, ink-only Month/3-month/Year calendar grid, `.no-clock`/`.loading-hold` inspect hooks |
 
 `dsn new <name>` makes a fresh XPUI app that already builds and passes `dsn
-check`; use it as the baseline, then match this repo's layout (`<plugin>/` at
-the root, tests and screenshots inside the plugin, one root `.github`).
+check`; use it as the baseline, then match this repo's layout (`plugins/<plugin>/`, tests and
+screenshots inside the plugin, design docs under `docs/design/`, one root
+`.github`).
 
 ## Creating a new plugin
 
@@ -93,16 +96,16 @@ the root, tests and screenshots inside the plugin, one root `.github`).
    `"requires": ["touch"]` if it needs touch; add `"home": true` only for a
    home launcher (otherwise it is launched from Home → Plugins).
 2. **Cargo layout**: each plugin has its own `[workspace]` with itself and
-   `tests/unit` (see `library/Cargo.toml`), `xpui` (git `main`), `xpui-dessen`
+   `tests/unit` (see `plugins/bento-library/Cargo.toml`), `xpui` (git `main`), `xpui-dessen`
    (git `main`) and, when used, the shared crates as workspace path deps
-   `../crates/dessen-data` / `../crates/dessen-ui` (all four plugins use both); `inspect = ["xpui/inspect",
+   `../../crates/dessen-data` / `../../crates/dessen-ui` (the shared crates used by the plugins); `inspect = ["xpui/inspect",
    "xpui-dessen/inspect", "dessen-ui/inspect"]` (forward `dessen-ui/inspect`
    when the app depends on `dessen-ui`), `unsafe_code = "forbid"`, release
    profile `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic =
    "abort"`. Commit `Cargo.lock`; pin Rust via `rust-toolchain.toml` (1.100.1,
    `riscv32im-unknown-none-elf`, `llvm-tools`). `Cargo.toml` carries the
    memory budget under `[package.metadata.dessen.budget]`. Source builds need
-   the repo checkout for the sibling `../crates/*` path deps; built card
+   the repo checkout for the sibling `../../crates/*` path deps; built card
    folders remain self-contained.
 3. **`.cargo/config.toml`**: target `riscv32im-unknown-none-elf`, linker
    script `dessen.ld`, `--defsym=APP_MEM=...` and `APP_STACK=8192`,
@@ -177,7 +180,7 @@ the root, tests and screenshots inside the plugin, one root `.github`).
 
 ## Build, test and delivery
 
-Run from a plugin folder (`cd library`, `cd firmware`, `cd bento-home` or `cd bento-stats`):
+Run from a plugin folder (`cd plugins/bento-library`, `cd plugins/bento-firmware`, `cd plugins/bento-home`, `cd plugins/bento-stats` or `cd plugins/bento-webnovels`):
 
 ```sh
 dsn check                          # manifest, link settings, image, memory budget
@@ -196,13 +199,13 @@ cargo clippy --release --features inspect -- -D warnings
 `dsn check` must report 0 problems and 0 warnings; all walks and unit tests
 must pass. The test build (`--features inspect`) reports components via
 `dsn_describe`; shipped builds leave it off. CI uses
-`Free-Ink/dessen-cli/actions/dessen-test@main` with `app: <plugin>` and runs
+`Free-Ink/dessen-cli/actions/dessen-test@main` with `app: plugins/<plugin>` and runs
 formatting/clippy/unit tests per plugin, plus a `shared-crates` lint job over
 `dessen-data` and `dessen-ui` with `working-directory:
 crates/${{ matrix.crate }}` (`cargo fmt --check`, `cargo clippy --all-targets
 --locked -- -D warnings`, extra `--features inspect` for `dessen-ui`, `cargo
 test --locked`). Source builds require the full repo checkout so the sibling
-`../crates/*` path deps resolve; built card folders under
+`../../crates/*` path deps resolve; built card folders under
 `build/plugin/<app>/` stay self-contained. Shared-crate tests run from the
 crate folder (own host-tuple config/toolchain and committed lock), not with
 `--manifest-path` from a plugin or the repo root:
@@ -247,7 +250,7 @@ hardware check.
   changes — plugins must run on the existing Dessen runtime.
 - **Library UI invariant — selections are solid black, never grey/dither:**
   selected/active tabs and selected rows (including collapsed-group rows) in
-  `library/` must always use a solid `Ink::Black` RoundedRaff card/pill with
+  `plugins/bento-library/` must always use a solid `Ink::Black` RoundedRaff card/pill with
   `Ink::White` text/icons. Never use grey or dithered backgrounds
   (`Ink::Grey`/`Ink::LightGrey`, dot scrims, etc.) for selected tabs, selected
   rows, or active states — they cause severe ghosting on e-ink. Unselected
@@ -260,7 +263,7 @@ hardware check.
   fonts, which are ASCII-only; non-ASCII glyphs show as boxes in goldens while
   device fonts render them. Test accented folding/search behaviour in host
   unit tests, not by trusting golden text.
-- **No native library dependency:** `library/` no longer reads CrossPoint's
+- **No native library dependency:** `plugins/bento-library/` no longer reads CrossPoint's
   `/.crosspoint/library.idx` (CLX1 v2/v4) or relies on `buildLibraryIndex()` /
   `library.dirty`. It scans the card and owns its catalogue/metadata itself;
   `dsn_recents` is only for recently-opened pins (outside pins are kept).
@@ -414,15 +417,15 @@ hardware check.
   accessibility descriptions still report `Read`. Library's bare shared 32 px
   gear sits in the title bar (solid black rounded-square focus card) and at
   most three 56 px toolbar icons show at once; Bento's shelf tabs are
-  New/Recent/Pinned. See `library/src/views.rs`, `firmware/src/views.rs` and
+  New/Recent/Pinned. See `plugins/bento-library/src/views.rs`, `plugins/bento-firmware/src/views.rs` and
   `crates/dessen-ui`; buttons and the device-picker `Modal` stay host-themed.
 - **PSRAM floor:** XPUI `Modal` + `ScrollView` + wrapped text plus
-  network/JSON code measured ~85 KB of app memory in `firmware/`; non-PSRAM
+  network/JSON code measured ~85 KB of app memory in `plugins/bento-firmware/`; non-PSRAM
   boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app
-  cannot fit (all four plugins — `library/`, `firmware/`, `bento-home/` and
-  `bento-stats/` — do). `dsn report` lists the supported boards.
+  cannot fit (all five plugins — `plugins/bento-library/`, `plugins/bento-firmware/`, `plugins/bento-home/`,
+  `plugins/bento-stats/` and `plugins/bento-webnovels/` — do). `dsn report` lists the supported boards.
 - **Reading Stats split / rename (Bento 0.2.0 / bento-stats 0.2.0):**
-  `bento-stats/` is a standalone non-home plugin (manifest id
+  `plugins/bento-stats/` is a standalone non-home plugin (manifest id
   `org.example.bento-stats`, folder `/plugins/bento-stats/`, title `Bento
   Stats`) owning the full Stats UI (no Current book, no "Now reading", no
   cover, no progress bar). Bento removed `stats_screen.rs`/`stats_view.rs`,
@@ -486,7 +489,7 @@ hardware check.
   copied fixtures include a `reading-stats` plugin stub (no icon so goldens
   keep the glyph fallback); `no-reading-stats` and `probe-fail` cover
   absence/probe-failure. Docs: root README/AGENTS, Bento README/CHANGELOG/
-  PRD/TECH-SPEC/QA-REPORT addenda and `bento-stats/README.md` + CHANGELOG.
+  PRD/TECH-SPEC/QA-REPORT addenda and `plugins/bento-stats/README.md` + CHANGELOG.
 - **Bento Shortcuts Boxed / settings tabs:** Bento Home's Shortcuts settings
   level (Shortcuts row gear) has segmented **Shortcuts | Settings** tabs;
   Settings holds a ≥56 px **Boxed** checkbox (default off) persisted in BENT

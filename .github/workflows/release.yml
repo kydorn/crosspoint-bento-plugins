@@ -30,14 +30,15 @@ jobs:
           tag="$GITHUB_REF_NAME"
           case "$tag" in
             *-v*)
-              app="${tag%-v*}"
+              name="${tag%-v*}"
               version="${tag##*-v}"
+              app="plugins/$name"
               [ -f "$app/app.json" ] || { echo "no app folder '$app' for tag $tag" >&2; exit 1; }
               ;;
             v*)
               version="${tag#v}"
               matches=()
-              for dir in */; do
+              for dir in plugins/*/; do
                 dir="${dir%/}"
                 [ -f "$dir/app.json" ] || continue
                 if [ "$(jq -r .version "$dir/app.json")" = "$version" ]; then

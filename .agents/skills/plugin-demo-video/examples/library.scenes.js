@@ -5,7 +5,7 @@
 // R6/FR point at raw eink-qemu runs captured while producing the Library video.
 const path = require('path');
 const ROOT = path.resolve(__dirname, '../../../..');
-const QA = path.join(ROOT, 'library/build/qa');
+const QA = path.join(ROOT, 'plugins/bento-library/build/qa');
 const R6 = '/tmp/opencode/qa/r6';
 const FR = '/tmp/opencode/demo-video/runs';
 
@@ -412,7 +412,7 @@ module.exports = {
     method: [
       ['FINAL BUILD', 'app.bin 168,036 B  ·  sha256 b24dc3b0…d8b865  ·  v0.4.0'],
       ['GATES', '160 walk runs pass  ·  25 unit tests  ·  dsn check clean'],
-      ['SOURCES', 'library/build/qa/runs + fresh eink-qemu runs (demo-video)'],
+      ['SOURCES', 'plugins/bento-library/build/qa/runs + fresh eink-qemu runs (demo-video)'],
       ['MORE', 'qa-report.md  ·  usecases-notes.md (same folder as this video)'],
     ],
     image: P.pinnedRecent,

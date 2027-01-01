@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "Bento Webnovels",
+  "description": "Search, download and update web novels as EPUBs",
+  "id": "org.example.bento-webnovels",
+  "version": "0.2.0",
+  "authors": [
+    "Dessen Plugins <plugins@example.org>"
+  ],
+  "icon": "bento-webnovels.png",
+  "requires": [
+    "psram"
+  ]
+}

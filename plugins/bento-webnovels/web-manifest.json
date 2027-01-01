@@ -1,0 +1,6 @@
+{
+  "name": "bento-webnovels",
+  "mount": "settings",
+  "author": "Prithiraj",
+  "files": ["manifest.json", "plugin.js", "README.md", "app.bin", "device.json", "bento-webnovels.png"]
+}

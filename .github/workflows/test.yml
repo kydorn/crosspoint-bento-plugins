@@ -29,12 +29,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware, bento-home, bento-stats, webnovel-reloaded]
+        app: [bento-library, bento-firmware, bento-home, bento-stats, bento-webnovels]
     steps:
       - uses: actions/checkout@v4
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
         with:
-          app: ${{ matrix.app }}
+          app: plugins/${{ matrix.app }}
 
   lint:
     runs-on: ubuntu-24.04
@@ -42,19 +42,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [library, firmware, bento-home, bento-stats, webnovel-reloaded]
+        app: [bento-library, bento-firmware, bento-home, bento-stats, bento-webnovels]
     defaults:
       run:
-        working-directory: ${{ matrix.app }}
+        working-directory: plugins/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
       - run: cargo fmt --check
       - run: cargo clippy --release --locked -- -D warnings
       - run: cargo clippy --release --locked --features inspect -- -D warnings
       - run: cargo clippy --all-targets --locked -- -D warnings
-        working-directory: ${{ matrix.app }}/tests/unit
+        working-directory: plugins/${{ matrix.app }}/tests/unit
       - run: cargo test --locked
-        working-directory: ${{ matrix.app }}/tests/unit
+        working-directory: plugins/${{ matrix.app }}/tests/unit
       - run: test ! -f test_plugin.js || node test_plugin.js
 
   shared-crates:

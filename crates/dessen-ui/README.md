@@ -65,6 +65,6 @@ cargo test --locked
 
 CI runs these in the `shared-crates` lint matrix with
 `working-directory: crates/dessen-ui`. Plugins consume this crate through
-workspace path deps (`../crates/dessen-ui`), so plugin source builds require
+workspace path deps (`../../crates/dessen-ui`), so plugin source builds require
 the full repo checkout; staged card folders under `build/plugin/<app>/` stay
 self-contained.

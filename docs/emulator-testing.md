@@ -82,10 +82,10 @@ desktop app is not needed for scripted runs.
 
 ## Run a plugin on the emulator
 
-From a plugin folder (`bento-home`, `bento-stats`, `library`, `firmware`):
+From a plugin folder under `plugins/` (`bento-home`, `bento-stats`, `bento-library`, `bento-firmware`):
 
 ```sh
-cd bento-home
+cd plugins/bento-home
 dsn check                    # manifest, link settings, budget
 dsn build                    # build/plugin/bento-home/{app.bin,manifest.json,*.png}
 dsn run --board x4pro --headless ready shot:home
@@ -164,7 +164,7 @@ E="$HOME/.local/opt/eink-qemu/qemu/bin/eink-qemu"
 CARD=/tmp/opencode/bento-card.img
 rm -f "$CARD"
 "$E" sd new "$CARD"                     # 2050 MiB sparse FAT32, 32 KiB clusters
-cd bento-home/tests/fixtures/full
+cd plugins/bento-home/tests/fixtures/full
 "$E" sd put "$CARD" books plugins .crosspoint .dessen --to /
 "$E" sd ls "$CARD" /                     # inspect
 cd ../../.. && dsn run --board x4pro --card "$CARD" --headless ready shot:home
@@ -174,7 +174,7 @@ cd ../../.. && dsn run --board x4pro --card "$CARD" --headless ready shot:home
 plugin under `/plugins/<app>/`; the fixture's other plugin folders provide
 discovery entries. The fixture `.crosspoint/reading_sessions.jsonl`,
 `.dessen/shelf.tsv` and `books/*.epub` are fabricated test data. Use
-`bento-stats/tests/fixtures/full` or `library/tests/fixtures/full` the same
+`plugins/bento-stats/tests/fixtures/full` or `plugins/bento-library/tests/fixtures/full` the same
 way for those plugins. Direct `eink-qemu run <firmware> --sd <card.img> ...`
 also accepts `--put <host>=<card-dir>` and leaves the source card untouched
 unless `--sd-in-place` is passed.
