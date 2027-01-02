@@ -1,6 +1,6 @@
 [package]
 name = "bento-apps"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -49,8 +49,8 @@ panic = "abort"
 panic = "abort"
 
 [package.metadata.dessen.budget]
-asks = 1002912
-code = 200144
+asks = 1002832
+code = 200060
 heap_peak = 540136
 stack_peak = 6952
 slack = 1024

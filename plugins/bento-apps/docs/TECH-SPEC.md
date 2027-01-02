@@ -4,10 +4,10 @@ Status: **Accepted** — lead verified R1/R2/R3 and accepted this spec; Phase 3
 update-only MVP implemented. Measured implementation: release
 `heap!(786_432)`, inspect `heap!(655_360)`, `stack!(8_192)`,
 `APP_MEM=1_310_720`, `APP_STACK=8192`; release heap peak 540,136 B (360 KiB
-Library package fixture), stack 6,952 B, code 200,144 B, asks 1,002,912 B,
-`app.bin` 207,928 B, `dsn` printed card 208,320 B (source `app.json` 392 B),
-actual staged card files 208,429 B (app.bin 207,928 + manifest.json 293 +
-icon 208), budget `slack=1024`; 132 walks / 84 goldens / 58 storage fixtures
+Library package fixture), stack 6,952 B, code 200,060 B, asks 1,002,832 B,
+`app.bin` 207,844 B, `dsn` printed card 208,236 B (source `app.json` 392 B),
+actual staged card files 208,345 B (app.bin 207,844 + manifest.json 293 +
+icon 208), budget `slack=1024`; 133 walks / 85 goldens / 58 storage fixtures
 + 12 net roots / 22 unit tests. Boot paints the static skeleton first (real
 header + real shared tabs Installed/Updates/Available with Installed active +
 five Installed-layout row card placeholders + footer placeholder); BNAS load,
@@ -15,7 +15,10 @@ recovery-before-scan, scan, rows/icons and check run after that frame. Inspect
 builds process pending local/raw icon work synchronously at the end of Boot
 update (when no check is pending), check finish and job finish so screen-test
 goldens stay single-frame; release builds keep the bounded tick stages.
-Version **0.1.1** adds the tabbed Installed/Updates/Available root over the
+Version **0.1.2** removes cached-launch automatic checks (valid cache opens
+with no network; only cold no-cache auto-checks) and repaints manual Refresh
+stages before blocking. Version **0.1.1** added the tabbed
+Installed/Updates/Available root over the
 final 0.1.0 UI/startup/icon fixes (outlined paper informational cards, plain
 touch-only Refresh, Boot-skeleton-first startup, native Blocks icon) so an
 installed 0.1.0 reader can self-update to 0.1.1. Final 0.1.1 refresh after
@@ -26,7 +29,7 @@ yet built stays a no-op (no expected-state fallback).
 Product source: [`docs/design/prd/bento-apps.md`](../../../docs/design/prd/bento-apps.md) (Approved; 0.1.1 tabbed-root wording applied)
 Mockups: [`docs/design/prd/mockups/bento-apps/`](../../../docs/design/prd/mockups/bento-apps/) (14 screens: Installed, Updates, Updates empty, Available, Installed empty, skeleton, 3 modals, errors, 3 details; tabbed 0.1.1 updates applied)
 Scope: plugin `plugins/bento-apps/` — folder `bento-apps`, manifest id
-`org.example.bento-apps`, title **Bento Apps**, version `0.1.1`,
+`org.example.bento-apps`, title **Bento Apps**, version `0.1.2`,
 `"requires": ["psram"]`. Update-only MVP: discover releases, update installed
 Bento plugins (including Bento Apps itself), self-update from its own folder,
 descriptions/icons/cache/skeleton, update-only progress modal. **No install
@@ -164,7 +167,7 @@ plugins/bento-apps/
                            DSN1/verify pass, write/extract plan
   src/backup.rs            pure: BKUP record encode/decode/checksum, `.done` commit marker
                            plan, rollback/recovery plan
-  src/cache.rs             pure: BNAS snapshot A/B encode/decode/select, freshness/labels,
+  src/cache.rs             pure: BNAS snapshot A/B encode/decode/select, checked-age labels,
                            meta_ok/meta_version/icon_ok/icon_version
   src/icon.rs              pure: icon cache naming, BMP decode ≤56, packed buffer copy
   src/model.rs             pure: AppRow/RowStatus/DetailData/notice/copy/plural/error strings/
@@ -217,7 +220,7 @@ row-card placeholders (no summary/Update all/captions) and footer placeholder
 (`SkeletonView.back_enabled = false` while Boot so touch Back cannot dismiss;
 `on_key`/`on_swipe` return Ignore and Boot `update` ignores all messages
 except `Msg::Boot`; inspect `.hold-boot` parks Boot). Launch always lands on
-`tab = Installed`; stale auto-check adds full vector-arrow transitions + `New`
+`tab = Installed`; manual Refresh adds full vector-arrow transitions + `New`
 pills to Installed rows and populates Updates without auto-switching tabs.
 
 **Boot order (runs in `tick`/`update` after the first painted skeleton):**
@@ -238,9 +241,8 @@ pills to Installed rows and populates Updates without auto-switching tabs.
    - no valid cache → `ColdLoading`, `check_pending = true`; the same Boot
      update calls `run_check()` (so no extra skeleton repaint is needed before
      the blocking check);
-   - valid fresh cache (<600 s) → `Idle` (list painted on the next frame);
-   - valid stale cache → `Checking` + `check_pending = true` (cached list
-     paints on the next frame, then `tick` returns `RunCheck`);
+   - valid cache (any age) → `Idle` (list painted on the next frame; no
+     automatic network check until explicit Refresh);
    - `FolderNotFound` from scan → full error state;
    - inspect `.loading-hold` → `ColdLoading` with `check_pending = false`;
    - then inspect-only synchronous pending icon work runs when
@@ -276,9 +278,11 @@ UpdateAll/DetailUpdate → `Updating` → `Idle` + notice. **Notice/banner rules
   `CheckingGithub`, `phase=Checking`; body returns the shared indeterminate
   `ProgressModal` (`Checking` / `Bento Apps` / stage). `run_check` paints the
   current stage via `flush_painted`, connects if needed, switches to
-  `CheckingGithub` + flush, then blocks on `net_releases`; completion/failure
-  clears `check_modal` and closes the modal. Initial automatic launch/stale
-  check keeps `check_modal=false` (skeleton or cached list + `Checking…`).
+  `CheckingGithub` with `check_pending=true` so the next frame paints that
+  stage, then blocks on `net_releases` after flushing; completion/failure
+  clears `check_modal` and closes the modal. Only cold no-cache launch runs
+  an automatic check, keeping `check_modal=false` (skeleton); valid caches
+  open the list with no network and check only on explicit Refresh.
 - Check failure with cache keeps cached rows/update actions and details
   (with banner); detail/Update attempts reconnect. Checking from details
   preserves the open detail, synchronizes its row/description/focus after
@@ -327,7 +331,8 @@ Response:
   body `buf[4+skip .. 4+skip+len]` with bounds guard. `200` → parse; `403`
   or `429` → `RateLimited`; anything else → `Unexpected`.
 - **No ETag/If-None-Match/validator:** no response headers through ABI;
-  always full GET, cache gated by 600 s freshness; one API request per check.
+  always full GET; checks run only on explicit Refresh (plus cold no-cache
+  launch); one API request per check.
 - Response >128 KiB: `TooBig` → Unexpected error (cached list/banner
   preserved). The request asks `per_page=100`; up to 100 releases are parsed
   (newest first) and only the latest per app is retained (≤`MAX_APPS=24`
@@ -608,13 +613,13 @@ lengths/UTF-8/bounds/checksum; any failure → None. A/B select: valid higher
 seq (tie→A). Write other slot with `seq=last+1`; failure ignored (old slot
 intact). Cache written only after successful check.
 
-Freshness/labels (m19):
-- `FRESH_SECONDS=600`; `is_fresh(now,last) = last != 0 && now != 0 &&
-  now.saturating_sub(last) < 600` (clock moved backwards `now < last` →
-  age 0, treated fresh/`Checked just now`; avoid underflow).
-- `last_checked == 0`/unknown clock: treat stale (auto-check on launch),
-  cached-list label `Last checked unknown`; after in-session successful check
-  with unknown clock show `Checked just now` but cannot persist freshness.
+Checked-age labels (m19):
+- No freshness threshold and no age-based auto-check: any valid cache opens
+  directly; labels use `now.saturating_sub(last)` (clock moved backwards
+  `now < last` → age 0 / `Checked just now`; avoid underflow).
+- `last_checked == 0`/unknown clock: cached-list label `Last checked
+  unknown`; after in-session successful check with unknown clock show
+  `Checked just now` but cannot persist a meaningful age.
 - Valid labels: `Checked just now`; `Last checked <N>m ago` (<60 min);
   `Last checked <N>h ago` (<24 h); `Last checked <N>d ago`.
 
@@ -686,14 +691,11 @@ Pipelines:
 with real header/Back/Refresh, real shared tabs with Installed active, and
 footer placeholder. Boot update then runs own dir → load BNAS → **recovery**
 → scan installed → merge cached rows → load cached icons → initial phase.
-With a valid fresh cache the next frame is the **Installed** tab (no skeleton
-content, no network); stale cache paints Installed (with full vector-arrow
-transitions + `New` pills once rows update) then `tick` starts the check after
-that
-frame (wrapper/flush puts list on panel before blocking; check results
-populate Updates without switching tabs); no cache stays on the skeleton and
-runs the auto-check in the same Boot update (wrapper/flush shows the skeleton
-while it runs; success lands on Installed). Keys/swipes/taps/actions are
+With any valid cache (fresh or stale) the next frame is the **Installed**
+tab (no skeleton content, no network, no automatic check; explicit Refresh
+runs the staged Checking modal and updates rows without switching tabs); no
+cache stays on the skeleton and runs the auto-check in the same Boot update
+(wrapper/flush shows the skeleton while it runs; success lands on Installed). Keys/swipes/taps/actions are
 ignored during Boot and Back on the skeleton cannot exit until Boot finishes.
 Recovery before scan ensures restored plugins appear in the same launch and
 quarantined folders stay hidden. eink-qemu X4 Pro measurements are in §8.2
@@ -1005,19 +1007,20 @@ on every path; Available plugins never downloaded/written.
   icons (§1.1). No cache: `boot()` sets `ColdLoading` and runs the auto-check
   in the same update via `run_check` (wrapper/flush shows the skeleton while
   blocking); success writes snapshot/cache/rows and lands on Installed,
-  failure error view. Cached fresh: next frame is Installed and check is
-  skipped. Cached stale: next frame is Installed; `tick` returns `RunCheck`
-  and update runs Wi-Fi+fetch; success refreshes rows while staying on the
-  current tab (Installed rows gain full vector-arrow transitions + `New`
-  pills; Updates populates). Manual Refresh only when phase Idle (also triggers with
-  fresh cache; no-op while Checking/Updating).
+  failure error view. Cached (fresh or stale): next frame is Installed and
+  no check runs on launch. Manual Refresh only when phase Idle runs staged
+  Wi-Fi then GitHub fetch with the shared Checking modal; success refreshes
+  rows while staying on the current tab (Installed rows gain full
+  vector-arrow transitions + `New` pills; Updates populates); no-op while
+  Checking/Updating.
 - **Manual check modal (root/details Refresh + Retry):** `begin_check` sets
   `check_modal=true`, stage `Connecting` if `!wifi_ready` else
   `CheckingGithub`; `body()` returns shared `ProgressModal` with
   `operation:"Checking"`, `step:None`, `title:"Bento Apps"`, stage
   `Connecting to Wi-Fi`/`Checking GitHub`, `percent:None` (indeterminate).
-  `run_check` paints stage via `flush_painted()` before `connect_wifi` and
-  before `net_releases`, so the modal is immediately visible; connect is
+  `run_check` paints stage via `flush_painted()` before `connect_wifi`, then
+  defers `net_releases` one tick so the Checking GitHub frame paints before
+  blocking; connect is
   skipped when `wifi_ready`; every success/error path clears the modal. Back
   is ignored/consumed while phase Checking (net request not cancellable).
   Details remains open across the check; cached failure sets the banner shown
@@ -1539,8 +1542,8 @@ Tests:
   FolderNotFound; order/self-last queue.
 - `cache`: BNAS roundtrip all fields (meta_version/meta_ok/icon_version/
   icon_ok/icon_cache/desc 256), A/B select/corrupt/old version/checksum/
-  bounds/overflow skip write; freshness incl. clock backwards, last=0
-  "Last checked unknown" (m19); labels.
+  bounds/overflow skip write; age labels incl. clock backwards, last=0
+  "Last checked unknown" (m19).
 - `icon`: naming, 56×56 BMP decode, 62+8×56=510 B header/stride, decoded
   392 B, top-down/bottom-up/palette, reject >56/corrupt/truncated, fallback;
   white 56×56 radius-8 tile/fallback black glyph (no inversion); icon-name
@@ -1677,9 +1680,10 @@ Tests:
   `touch-tabs-roundtrip`, `tabs-reset-page-focus`, `tabs-blocked-checking`
   cover touch/horizontal swipe tab switching, clamp, page/focus reset and
   blocked tabs while Checking.
-- `stale-auto-updates` / `stale-auto-updates-tab`: stale cache auto-check
-  discovers updates on Installed (full transitions + `New` pills appear, no
-  auto-switch) and Updates populates `3/3`.
+- `stale-cache-load` / `stale-cache-refresh-installed` /
+  `stale-cache-refresh-updates`: stale cache opens cached rows with no
+  network; manual Refresh discovers updates on Installed (full transitions +
+  `New` pills appear, no auto-switch) and Updates populates `3/3`.
 - `skeleton`: `.loading-hold` + no cache; real header and tabs Installed
   active, five row-card placeholders, no summary/caption/rows/focus.
 - `boot-first-frame`: warm cache fixture + `.hold-boot`; asserts the first

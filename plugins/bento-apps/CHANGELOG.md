@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.2
+
+- **No automatic check on cached launch:** opening with any valid cache (fresh
+  or stale) paints the cached Installed list immediately with zero network
+  and no check; automatic checking runs only on a cold start with no cache.
+  Removed the 10-minute freshness auto-check (`is_fresh`/`FRESH_SECONDS`);
+  cached failures, metadata retry/icon refresh and stale update discovery
+  now run only on explicit Refresh. Stale-loaded scenarios updated to assert
+  cached launch with no auto-check plus manual Refresh discovery.
+- **Manual Refresh progress stages repainted:** check startup paints the
+  shared indeterminate Checking modal (`Connecting to Wi-Fi` when needed,
+  then `Checking GitHub`), splitting Wi-Fi connect and GitHub fetch across
+  frames so each stage reaches the panel before the blocking call instead of
+  leaving the prior frame/stage frozen. Refresh tap during a long connect
+  shows the modal immediately; cold no-cache still auto-checks on the
+  skeleton.
+- Docs (README/TECH-SPEC) updated; tests/goldens refreshed (133 walks / 85
+  goldens / 22 unit tests). Measured: asks **1,002,832 B**, code **200,060 B**,
+  heap 540,136 B, stack 6,952 B; release `app.bin` **207,844 B** (sha256
+  `623d7ba5b2a55353245d30d8a1f1b6196ce54f84e9000966ab4d0be19273afa5`),
+  staged card folder 208,345 B.
+
 ## 0.1.1
 
 Major root redesign plus the final 0.1.0 UI/startup/icon fixes, packaged so a
@@ -61,9 +83,10 @@ reader running 0.1.0 can self-update to 0.1.1 once the release is published.
     first frame is the static skeleton with real header/Back/Refresh, real
     Installed/Updates/Available tabs (Installed active), five Installed-layout
     row-card placeholders (no summary/Update all/captions), footer placeholder
-    and Back disabled/input ignored during Boot; warm fresh loads Installed
-    with zero network, stale loads Installed then auto-checks, cold stays
-    skeleton then lands on Installed.
+    and Back disabled/input ignored during Boot; any valid cache (fresh or
+    stale) loads Installed with zero network and no auto-check (Refresh runs
+    the shared Checking modal and updates rows), cold no-cache stays skeleton
+    and auto-checks before landing on Installed.
 - **Final UI/startup/icon fixes carried into 0.1.1:** Boot-skeleton-first
   startup; CrossPoint native **Blocks** icon rendered from Lucide `blocks.svg`
   as crisp 64×64 1-bit black-on-white PNG (`bento-apps.png`, 208 B, sha256

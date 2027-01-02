@@ -411,12 +411,7 @@ fn bnas_roundtrip_select_corrupt_and_caps() {
     let bytes = cache::encode_snapshot(&many, 1).unwrap();
     assert!(bytes.len() <= cache::MAX_SNAPSHOT_BYTES);
     assert_eq!(cache::decode_snapshot(&bytes).unwrap().apps.len(), 24);
-    // Freshness/labels incl. backwards clock and unknown.
-    assert!(cache::is_fresh(1000, 401));
-    assert!(!cache::is_fresh(1000, 400));
-    assert!(!cache::is_fresh(0, 401));
-    assert!(!cache::is_fresh(1000, 0));
-    assert!(cache::is_fresh(100, 900)); // backwards clock -> age 0 fresh
+    // Checked-age labels incl. backwards clock and unknown.
     assert_eq!(
         cache::checked_label(1000, 950, false, false),
         "Checked just now"

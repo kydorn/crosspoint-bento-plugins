@@ -66,8 +66,6 @@ recovery-self-committed recovery-self-committed waiting
 icon-local-convert icon-local-convert waiting
 meta-retry updates-tab waiting
 meta-retained updates-tab waiting
-stale-auto-updates stale-auto-updates waiting
-stale-auto-updates-tab stale-auto-updates-tab waiting
 many-page-one tabs-reset-page-focus waiting
 many-page-two many-page-two waiting
 many-page-forward-clamp many-page-two waiting
@@ -86,9 +84,9 @@ cold-new-app cold-new-app waiting
 self-only cold-self waiting
 self-no-release no-plugins-available waiting
 quarantined quarantined waiting
-cache-corrupt stale-auto-updates-tab waiting
-cache-old-version stale-auto-updates-tab waiting
-cache-oversize stale-auto-updates-tab waiting
+cache-corrupt cache-corrupt waiting
+cache-old-version cache-corrupt waiting
+cache-oversize cache-corrupt waiting
 config-preserve config-preserve waiting
 icon-name-change icon-name-change waiting
 icon-fallback icon-fallback waiting
@@ -130,3 +128,6 @@ details-refresh-hold updates-empty-refresh-github waiting
 refresh-fresh-root details-update waiting
 details-refresh-success details-update waiting
 details-refresh-fail details-refresh-fail waiting
+stale-cache-load stale-cache-load waiting
+stale-cache-refresh-installed stale-cache-refresh-installed waiting
+stale-cache-refresh-updates cache-corrupt waiting

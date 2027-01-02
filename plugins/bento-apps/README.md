@@ -3,7 +3,7 @@
 Update-only Bento plugin manager for the Xteink X4 Pro (480×800 e-ink, PSRAM),
 written in Rust on [XPUI](https://github.com/XPUI-Framework/xpui-framework) and
 built with `dsn`. Card folder `/plugins/bento-apps/`, manifest id
-`org.example.bento-apps`, title **Bento Apps**, version **0.1.1**.
+`org.example.bento-apps`, title **Bento Apps**, version **0.1.2**.
 
 Bento Apps checks GitHub Releases for the Bento plugin collection and presents
 a **tabbed root** — **Installed | Updates | Available** (default Installed) —
@@ -21,8 +21,11 @@ installs are not implemented** (deferred to
 [kydorn/crosspoint-bento-plugins#9](https://github.com/kydorn/crosspoint-bento-plugins/issues/9)
 after CrossPoint PR
 [#4976](https://github.com/crosspoint-reader/crosspoint-reader/pull/4976)).
-Version **0.1.1** is newer than the reader's installed 0.1.0 so self-update
-can pick it up after release. The final **0.1.1** build (`app.bin` **207,928 B**,
+Version **0.1.2** removes cached-launch auto-checks (any valid cache opens
+the Installed list with zero network; only cold no-cache launch auto-checks)
+and repaints each manual Refresh stage (`Connecting to Wi-Fi` then `Checking
+GitHub`) before blocking; it is newer than released 0.1.1 so self-update can
+pick it up. The **0.1.1** build (`app.bin` **207,928 B**,
 sha256 `e1144b79639b5a60c458d07333ea2577b0a9951569ed55f40a6e06b7a519b60f`)
 passed independent QA recheck round 8 on eink-qemu X4 Pro with a **READY**
 verdict (0 blockers, 0 majors, 0 new defects; carried M1–M2). It fixes QA
@@ -114,18 +117,21 @@ error card. Capture scripts, timings and verification notes are in
   Self-update targets `dsn_fs_app_dir` and hard-protects its own
   cache/backup/temp files.
 - **Cache, skeleton and per-tab pagination:** BNAS v1 A/B cache
-  (`apps-cache.a`/`.b`, 32 KiB, FNV-1a-64) with 10-minute freshness. Every
+  (`apps-cache.a`/`.b`, 32 KiB, FNV-1a-64) with checked-age labels (no
+  age-based auto-check). Every
   launch paints the aligned static skeleton as its first frame (real
   header/Back/Refresh + real Installed/Updates/Available tabs with Installed
   active + five Installed-layout row-card placeholders + footer placeholder;
   keys/swipes/taps ignored and Back disabled while `Boot`); Boot work runs
   after that frame (BNAS load, recovery-before-scan, installed scan, rows,
   cached/local icons, inspect icons, cold auto-check). Warm cache replaces the
-  skeleton with the Installed list promptly without network; stale cache
-  paints Installed then auto-checks (discovered updates add full vector-arrow
-  transitions + **New** pills and fill Updates without switching tabs);
-  failures keep the list with the exact offline/rate-limit/unexpected/
-  cancelled banner below tabs; cold lands on Installed. Device-safe copy
+  skeleton with the Installed list promptly without network; any valid cache
+  (fresh or stale) opens Installed with zero network and checks only on
+  explicit Refresh (shared Checking modal Connecting to Wi-Fi → Checking
+  GitHub; discovered updates add full vector-arrow transitions + **New**
+  pills and fill Updates without switching tabs); failures keep the list with
+  the exact offline/rate-limit/unexpected/cancelled banner below tabs; cold
+  no-cache launch auto-checks on the skeleton and lands on Installed. Device-safe copy
   (`Use Home > Plugins > Plugin Hub.`); logical version strings keep ASCII
   `->` for inspect/accessibility while the screen draws a vector arrow glyph
   (never ASCII `->` or unsupported Unicode arrow text). Each tab paginates complete 96 px rows only above the fixed
@@ -247,10 +253,11 @@ in [`docs/QA-REPORT.md`](docs/QA-REPORT.md).
   change invalidates the old cache key and queues the new raw fetch.
 - BNAS v1 A/B cache (`apps-cache.a`/`apps-cache.b`, 32 KiB cap, FNV-1a-64
   checksum) stores release metadata, descriptions, asset URLs/sizes, metadata
-  and icon validity flags, and `last_checked`. 10-minute freshness; cached
-  list painted first, stale cache checks after first frame; failures with a
-  cache keep the list with the exact offline/rate-limit/unexpected/cancelled
-  banner; full error cards when there is no cache or no plugin location.
+  and icon validity flags, and `last_checked`. Any valid cache paints the
+  list first with no automatic check; only explicit Refresh runs the staged
+  Checking modal; failures with a cache keep the list with the exact
+  offline/rate-limit/unexpected/cancelled banner; full error cards when there
+  is no cache or no plugin location.
 - Installed discovery across `/.crosspoint/plugins`, `/plugins`, `/.plugins`
   (priority order, `.installing` quarantine, legacy aliases for Library,
   Firmware, Reading Stats/Stats and Webnovel Reloaded/Webnovels, own-folder
@@ -331,7 +338,8 @@ Installed default with **New** pills + full vector-arrow transitions
 (`arrow="vector"`, logical `subtitle`) and plain up-to-date versions, no
 drawn `0.2.0 -> 0.3.0` text op, Updates pending/empty/zero + primary Refresh
 modal, Available rows/empty, per-tab pagination/readouts,
-stale auto-check discovering updates without switching tabs, details origin-tab
+stale cached load with no auto-check plus manual Refresh discovering updates
+without switching tabs, details origin-tab
 return, offline/rate-limit/unexpected/cancelled errors, cached banners per
 tab, update all/single/self/partial/cancel/rollback, legacy folders, launch
 recovery and notice classification (cleanup-pending, marker-failed,
@@ -354,7 +362,7 @@ still paints the skeleton first with real tabs and ignores keys/swipes/taps
 while Boot is held); **22 host unit tests** in
 `tests/unit` cover semver, release parsing/caps, manifests/aliases/DSN1
 vectors, discovery/fallback/quarantine including new release app discovery,
-BNAS cache/freshness/labels, 56 px BMP icons, package ZIP/allowlist/
+BNAS cache/age labels, 56 px BMP icons, package ZIP/allowlist/
 comment-overlap/deflate/CRC/DSN1/config policy, backup record-name
 validation/commit/rollback/recovery classification, row/copy/notice/progress
 model, and version-transition split + dynamic notice-label bounds. No live network tests are used (`net=fixtures/net/<root>` host
@@ -462,7 +470,7 @@ historical 0.1.0/0.1.1 QA rounds 1–7 (X4 Pro eink-qemu, real CrossPoint
   per-tab readouts/pagination/focus, Updates with Update all and empty
   `You are up to date`/`Nothing to update` + solid Refresh modal, live
   Update all/single staying on Updates with notice/empty/remaining rows and
-  config kept, stale auto-check update highlight/populated Updates, origin
+  config kept, stale cache load + manual Refresh update highlight/populated Updates, origin
   tab/focus return, details `Version X`/vector arrow/Open/Refresh/Checking
   modal, Blocks icon, Boot skeleton tabs first frame + updated timings,
   offline per tab/error/quarantine/recovery; 132 walks / 84 goldens / 22 unit

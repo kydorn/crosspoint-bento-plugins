@@ -374,29 +374,29 @@ check row "Bento Firmware" is state="available" selected=yes
 check row "Bento Library" is subtitle="Latest 0.6.0" state="available" selected=no
 check not text "Couldn't check for updates" is shown
 
-walk cached-offline fs=fixtures/storage/cached-offline net=fixtures/net/empty expect="Offline · Showing last check 2h ago"
+walk cached-offline fs=fixtures/storage/cached-offline net=fixtures/net/empty expect="Offline · Showing last check 2h ago" : @Refresh
 check tabs "Installed" is style=page focus=none
 check text "Offline · Showing last check 2h ago" is shown
 check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update" selected=yes
 check text "New" #1 is shown
 check text "5/5 plugins" is font=small
 
-walk cached-offline-updates fs=fixtures/storage/cached-offline net=fixtures/net/empty expect="3 updates available" : @Updates
+walk cached-offline-updates fs=fixtures/storage/cached-offline net=fixtures/net/empty expect="3 updates available" : @Updates @Refresh
 check tabs "Updates" is style=page focus=none
 check text "Offline · Showing last check 2h ago" is shown
 check text "3 updates available" is shown
 check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
 check text "3/3 plugins" is font=small
 
-walk cached-ratelimit fs=fixtures/storage/cached-ratelimit net=fixtures/net/ratelimit expect="GitHub rate limit reached · Showing last check 2h ago"
+walk cached-ratelimit fs=fixtures/storage/cached-ratelimit net=fixtures/net/ratelimit expect="GitHub rate limit reached · Showing last check 2h ago" : @Refresh
 check text "GitHub rate limit reached · Showing last check 2h ago" is shown
 check row "Bento Library" is state="update"
 
-walk cached-unexpected fs=fixtures/storage/cached-unexpected net=fixtures/net/unexpected expect="Couldn't check for updates · Showing last check 2h ago"
+walk cached-unexpected fs=fixtures/storage/cached-unexpected net=fixtures/net/unexpected expect="Couldn't check for updates · Showing last check 2h ago" : @Refresh
 check text "Couldn't check for updates · Showing last check 2h ago" is shown
 check tabs "Installed" is style=page focus=none
 
-walk cached-cancel fs=fixtures/storage/cached-cancel net=fixtures/net/cancel-meta expect="Check cancelled · Showing last check 2h ago" : b
+walk cached-cancel fs=fixtures/storage/cached-cancel net=fixtures/net/cancel-meta expect="Check cancelled · Showing last check 2h ago" : @Refresh b
 check tabs "Installed" is style=page focus=none
 check text "Check cancelled · Showing last check 2h ago" is shown
 check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector"
@@ -512,19 +512,31 @@ check text "New" #1 is shown
 check icon "Bento Home" is state=image
 check icon "Bento Library" is state=image
 
-walk meta-retry fs=fixtures/storage/meta-failed-retry net=fixtures/net/meta-retry expect="3 updates available" : @Updates
+walk meta-retry fs=fixtures/storage/meta-failed-retry net=fixtures/net/meta-retry expect="3 updates available" : @Updates @Refresh
 check tabs "Updates" is style=page focus=none
 check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector"
 check text "3 updates available" is shown
 
-walk meta-retained fs=fixtures/storage/meta-failed-retained net=fixtures/net/meta-fail expect="3 updates available" : @Updates
+walk meta-retained fs=fixtures/storage/meta-failed-retained net=fixtures/net/meta-fail expect="3 updates available" : @Updates @Refresh
 check tabs "Updates" is style=page focus=none
 check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector"
 check text "3 updates available" is shown
 
-# Auto-check on the default Installed tab discovers updates, shows installed
-# version + available pill, populates Updates without auto-switching.
-walk stale-auto-updates fs=fixtures/storage/stale-updates net=fixtures/net/full expect="5/5 plugins" :
+# Stale cache opens its cached rows with no automatic network check.
+walk stale-cache-load fs=fixtures/storage/stale-updates net=fixtures/net/full expect="5/5 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Firmware" is subtitle="0.3.0" state="up_to_date" selected=yes
+check row "Bento Home" is subtitle="0.2.0" state="up_to_date"
+check row "Bento Library" is subtitle="0.5.10" state="up_to_date"
+check row "Bento Stats" is subtitle="0.1.0" state="up_to_date"
+check row "Bento Webnovels" is subtitle="0.2.0" state="up_to_date"
+check not text "New" is shown
+check not row "Bento Home" is state="update"
+check not text "3 updates available" is shown
+check text "5/5 plugins" is font=small
+
+# Manual Refresh on Installed discovers updates without switching tabs.
+walk stale-cache-refresh-installed fs=fixtures/storage/stale-updates net=fixtures/net/full expect="5/5 plugins" : @Refresh
 check tabs "Installed" is style=page focus=none
 check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update" selected=yes
 check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
@@ -537,7 +549,8 @@ check text "New" #3 is shown
 check not text "3 updates available" is shown
 check text "5/5 plugins" is font=small
 
-walk stale-auto-updates-tab fs=fixtures/storage/stale-updates net=fixtures/net/full expect="3 updates available" : @Updates
+# Manual Refresh from Updates empty populates the Updates tab.
+walk stale-cache-refresh-updates fs=fixtures/storage/stale-updates net=fixtures/net/full expect="3 updates available" : @Updates @Refresh
 check tabs "Updates" is style=page focus=none
 check text "3 updates available" is shown
 check text "Checked just now" is shown
@@ -644,7 +657,7 @@ check tabs "Updates" is style=page focus=none
 check row "Bento Apps" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update" selected=yes
 check button "Update all (1)" is style=prominent focused=no
 
-walk cold-new-app fs=fixtures/storage/cold-new-app net=fixtures/net/full expect="2/2 plugins" :
+walk cold-new-app fs=fixtures/storage/cold-new-app net=fixtures/net/full expect="2/2 plugins" : @Refresh
 check tabs "Installed" is style=page focus=none
 check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update" selected=yes
 check row "Bento Home" is subtitle="0.3.0" state="up_to_date" arrow="none"
@@ -686,22 +699,22 @@ check tabs "Installed" is style=page focus=none
 check text "Updated Bento Stats." is shown
 check row "Bento Stats" is subtitle="0.2.0" state="up_to_date"
 
-walk icon-name-change fs=fixtures/storage/icon-name-change net=fixtures/net/icon-change expect="1 update available" : @Updates
+walk icon-name-change fs=fixtures/storage/icon-name-change net=fixtures/net/icon-change expect="1 update available" : @Updates @Refresh
 check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
 check icon "Bento Home" is state=image
 
 # Raw icon failure keeps the prior cached release icon for an available app.
-walk icon-fallback fs=fixtures/storage/icon-failure-fallback net=fixtures/net/icon-fail expect="Bento Home" : @Available
+walk icon-fallback fs=fixtures/storage/icon-failure-fallback net=fixtures/net/icon-fail expect="Bento Home" : @Refresh @Available
 check row "Bento Home" is subtitle="Latest 0.3.0" state="available"
 check icon "Bento Home" is state=image
 check tabs "Available" is style=page focus=none
 
 # Metadata failure/retry carries/updates description as specified.
-walk meta-retry-detail fs=fixtures/storage/meta-failed-retry net=fixtures/net/meta-retry expect="Plugin details" : @"Bento Library"
+walk meta-retry-detail fs=fixtures/storage/meta-failed-retry net=fixtures/net/meta-retry expect="Plugin details" : @Refresh @"Bento Library"
 check text "Browse the books on your reader." is shown
 check not text "Fabricated old cached description" is shown
 
-walk meta-retained-detail fs=fixtures/storage/meta-failed-retained net=fixtures/net/meta-fail expect="Plugin details" : @"Bento Library"
+walk meta-retained-detail fs=fixtures/storage/meta-failed-retained net=fixtures/net/meta-fail expect="Plugin details" : @Refresh @"Bento Library"
 check text "Fabricated old cached description" is shown
 check not text "Browse the books on your reader." is shown
 

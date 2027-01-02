@@ -1,5 +1,5 @@
-//! BNAS v1 A/B release snapshot cache (apps-cache.a / apps-cache.b), freshness
-//! rules and checked-age labels. Pure encode/decode with checksums.
+//! BNAS v1 A/B release snapshot cache (apps-cache.a / apps-cache.b) and
+//! checked-age labels. Pure encode/decode with checksums.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -22,7 +22,6 @@ pub const MAX_TAG_BYTES: usize = 64;
 pub const MAX_ASSET_NAME_BYTES: usize = 128;
 pub const MAX_URL_BYTES: usize = 320;
 pub const MAX_ICON_CACHE_BYTES: usize = 32;
-pub const FRESH_SECONDS: u32 = 600;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CachedApp {
@@ -287,10 +286,6 @@ pub fn select_slot(a: &[u8], b: &[u8]) -> Option<Loaded> {
         }),
         (None, None) => None,
     }
-}
-
-pub fn is_fresh(now: u32, last_checked: u32) -> bool {
-    last_checked != 0 && now != 0 && now.saturating_sub(last_checked) < FRESH_SECONDS
 }
 
 fn age_value(now: u32, last: u32) -> u32 {

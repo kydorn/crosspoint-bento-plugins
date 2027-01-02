@@ -964,8 +964,8 @@ def main():
         m = json.loads(mpath.read_text())
         m["description"] = "Fabricated old installed description"
         write_json(mpath, m)
-    # Stale cache that still believes installed old versions are current; the
-    # auto-check on the Installed tab discovers updates and fills Updates.
+    # Stale cache that still believes installed old versions are current;
+    # manual Refresh discovers updates and fills Updates.
     stale_updates = base_case("stale-updates", all_apps, updates_installed, last_checked=old)
     old_versions = {
         "bento-home": "0.2.0",

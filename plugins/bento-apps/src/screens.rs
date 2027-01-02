@@ -293,15 +293,11 @@ impl AppsScreen {
         if self.loading_hold {
             self.phase = Phase::ColdLoading;
             self.check_pending = false;
-        } else if let Some(snapshot) = self.cache.as_ref() {
-            let last = snapshot.last_checked;
-            if cache::is_fresh(self.now, last) {
-                self.phase = Phase::Idle;
-                self.check_pending = false;
-            } else {
-                self.phase = Phase::Checking;
-                self.check_pending = true;
-            }
+        } else if self.cache.is_some() {
+            // Any valid cache opens immediately without network; checks run
+            // only on explicit Refresh.
+            self.phase = Phase::Idle;
+            self.check_pending = false;
         } else {
             self.phase = Phase::ColdLoading;
             self.check_pending = true;
@@ -802,8 +798,12 @@ impl AppsScreen {
             }
             self.wifi_ready = true;
             if manual {
+                // Let the next frame paint the new stage before blocking on
+                // the GitHub request; flush_painted only flushes what is
+                // already painted.
                 self.check_stage = CheckStage::CheckingGithub;
-                dessen_ui::frame::flush_painted();
+                self.check_pending = true;
+                return;
             }
         }
         if manual && device::hold_check_github() {
