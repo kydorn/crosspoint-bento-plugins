@@ -1,0 +1,9 @@
+text 42,194 120x18 | /.crosspoint/plugins
+text 42,236 52x18 | /.plugins
+text 42,215 49x18 | /plugins
+text 58,45 132x34 | Bento Apps
+text 42,265 391x18 | Check the SD card and that Plugins is enabled in Settings, then try
+text 42,168 261x18 | None of the usual plugin folders is available:
+text 42,124 277x34 | Plugins folder not found
+text 210,383 60x34 | Retry
+text 42,283 36x18 | again.

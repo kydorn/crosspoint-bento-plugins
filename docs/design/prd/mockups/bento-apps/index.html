@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bento Apps — 480×800 mockups</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:Ubuntu,"DejaVu Sans",Arial,sans-serif;color:#000;background:#e9e9e4;-webkit-font-smoothing:antialiased}
+.page-head{max-width:1040px;margin:0 auto;padding:24px 20px 6px}
+.page-head h1{margin:0 0 4px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.page-head p{margin:0;font-size:13px;line-height:1.45;color:#333;max-width:860px}
+.gallery{display:flex;flex-wrap:wrap;gap:28px 24px;justify-content:center;padding:18px 18px 40px;max-width:1560px;margin:0 auto}
+.shot{display:none;margin:0;flex:none}
+.shot.active{display:flex;flex-direction:column;gap:8px;align-items:center}
+.shot figcaption{width:480px;font-size:12px;line-height:1.35;color:#333;text-align:left}
+.shot figcaption b{color:#000;font-size:13px}
+.device{position:relative;width:480px;height:800px;background:#fff;overflow:hidden;color:#000;flex:none}
+body.capture{background:#fff}
+body.capture .page-head{display:none}
+body.capture .gallery{padding:0;margin:0;display:block;max-width:none}
+body.capture .shot figcaption{display:none}
+body.capture .shot.active .device{margin:0}
+
+.status{position:absolute;left:22px;right:22px;top:10px;height:20px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:700;line-height:20px}
+.batt{display:flex;align-items:center;gap:5px}
+.pct{font-size:14px;font-weight:700}
+.header{position:absolute;left:20px;right:20px;top:34px;height:56px;display:flex;align-items:center}
+.back{flex:none;width:30px;height:30px}
+.title{margin-left:8px;font-size:22px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:-.01em}
+.refresh{position:absolute;right:-2px;top:0;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+.rule{position:absolute;left:0;top:90px;width:480px;height:1px;background:#000}
+
+.content{position:absolute;left:20px;top:104px;width:440px;bottom:0}
+.content.with-footer{bottom:30px;overflow:hidden}
+.tabs-row{height:56px;display:flex;align-items:center;margin-bottom:12px}
+.tabs{width:440px;height:40px;border:2px solid #000;border-radius:18px;display:flex;padding:4px;background:#fff}
+.tab{flex:1;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:18px;color:#000}
+.tab.active{background:#000;color:#fff}
+.summary{height:22px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.summary-main{font-size:17px;font-weight:700;line-height:22px}
+.summary-side{font-size:12px;font-weight:500;line-height:22px;white-space:nowrap}
+.primary-btn{margin-top:6px;height:56px;border-radius:20px;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;letter-spacing:.01em}
+.primary-btn.retry{margin-top:12px}
+.primary-btn.is-focused{position:relative}
+.primary-btn.is-focused::after{content:"";position:absolute;inset:4px;border:2px solid #fff;border-radius:16px;pointer-events:none}
+.secondary-btn{height:56px;border-radius:20px;border:2px solid #000;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;letter-spacing:.01em}
+.secondary-btn.is-focused{background:#000;color:#fff;border-color:#000}
+.caption{margin-top:22px;height:16px;display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:16px;white-space:nowrap}
+.caption i{flex:1;height:1px;background:#000}
+.caption + .row{margin-top:14px}
+.footer-count{position:absolute;right:24px;bottom:8px;font-size:13px;font-weight:500;line-height:18px;white-space:nowrap;color:#000}
+.footer-count .sk-line{display:block;width:80px;height:8px;margin-top:5px}
+
+.notice{font-size:13px;font-weight:700;line-height:18px;margin:0 0 10px}
+.row{position:relative;height:96px;border:2px solid #000;border-radius:20px;background:#fff;margin-top:6px;overflow:hidden}
+.content .row:first-of-type,.tabs-row + .row{margin-top:0}
+.primary-btn + .row{margin-top:16px}
+.row.is-focused{background:#000;color:#fff;border-color:#000}
+.icon{position:absolute;left:12px;top:18px;width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+.app-icon{display:block;width:56px;height:56px;image-rendering:pixelated}
+.row.is-focused .icon{background:#fff;border-radius:8px}
+.row.is-focused .app-icon{border-radius:8px}
+.row-main{position:absolute;left:80px;top:20px;right:48px}
+.row-title{font-size:19px;font-weight:700;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-sub{margin-top:4px;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:500;line-height:18px;white-space:nowrap}
+.row-sub span{white-space:nowrap}
+.row-chevron{position:absolute;right:16px;top:0;height:92px;display:flex;align-items:center;justify-content:center}
+.v-arrow{display:inline-block;vertical-align:middle;margin:0 5px;flex:none}
+.row-sub .v-arrow{margin:0}
+.row-badge{position:absolute;right:44px;top:45px;height:24px;border:2px solid #000;border-radius:8px;background:#fff;color:#000;padding:0 10px;display:flex;align-items:center;font-size:12px;font-weight:700;line-height:18px;white-space:nowrap}
+.row.is-focused .row-badge{border-color:#fff;background:#000;color:#fff}
+
+.allgood{height:92px;border:2px solid #000;border-radius:20px;background:#fff;color:#000;display:flex;align-items:center;gap:14px;padding:0 20px}
+.allgood-check{width:30px;height:30px;display:flex;align-items:center;justify-content:center}
+.allgood-title{font-size:21px;font-weight:700;line-height:26px}
+.allgood-sub{margin-top:2px;font-size:13px;font-weight:500;line-height:18px}
+.allgood + .primary-btn{margin-top:16px}
+
+.empty-card{border:2px solid #000;border-radius:20px;padding:18px 20px;height:92px;display:flex;flex-direction:column;justify-content:center}
+.empty-title{font-size:19px;font-weight:700;line-height:24px}
+.empty-body{margin-top:5px;font-size:13px;font-weight:500;line-height:18px}
+
+.error-card{margin-top:0;border:2px solid #000;border-radius:20px;padding:22px 20px;min-height:170px}
+.error-card.tall{min-height:258px}
+.error-title{font-size:21px;font-weight:700;line-height:26px}
+.error-body{margin-top:10px;font-size:14px;font-weight:500;line-height:20px}
+.error-small{margin-top:10px;font-size:12px;font-weight:500;line-height:17px}
+.paths{margin-top:8px;font-size:13px;font-weight:700;line-height:21px}
+
+.sk-line{display:inline-block;background:#000;border-radius:5px}
+.row.sk-row{margin-top:6px}
+.tabs-row + .row.sk-row{margin-top:0}
+.sk-icon{position:absolute;left:12px;top:18px;width:56px;height:56px;border:2px solid #000;border-radius:10px}
+.sk-title{position:absolute;left:80px;top:29px;width:148px;height:10px;border-radius:5px;background:#000}
+.sk-sub{position:absolute;left:80px;top:53px;width:112px;height:8px;border-radius:4px;background:#000}
+.sk-chevron{position:absolute;right:16px;top:0;height:92px;display:flex;align-items:center;justify-content:center}
+
+.scrim{position:absolute;inset:0;background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2'%3E%3Crect width='1' height='1' fill='%23000'/%3E%3C/svg%3E")}
+.modal{position:absolute;left:24px;top:276px;width:432px;height:248px;background:#fff;border:2px solid #000;border-radius:20px;overflow:hidden}
+.m-eyebrow{position:absolute;left:24px;top:26px;right:24px;font-size:14px;font-weight:700;line-height:20px;white-space:nowrap}
+.m-title{position:absolute;left:24px;top:58px;right:24px;font-size:22px;font-weight:700;line-height:28px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.m-stage{position:absolute;left:24px;top:122px;right:24px;height:30px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.m-stage-label{font-size:15px;font-weight:700;white-space:nowrap}
+.m-pct{font-size:24px;font-weight:700;line-height:30px}
+.m-bar{position:absolute;left:24px;top:166px;width:384px;height:14px;border:2px solid #000;border-radius:7px;background:#fff;padding:0}
+.m-fill{position:relative;top:3px;left:3px;height:8px;border-radius:4px;background:#000;max-width:378px}
+.modal.check{top:290px;height:220px}
+.modal.check .m-stage{top:128px}
+
+.detail{display:flex;flex-direction:column}
+.detail-id{height:84px;display:flex;gap:16px;align-items:flex-start;flex:none}
+.detail-icon{width:72px;height:72px;border:2px solid #000;border-radius:16px;display:flex;align-items:center;justify-content:center;flex:none}
+.detail-icon .app-icon{width:56px;height:56px}
+.detail-head{flex:1;min-width:0;padding-top:1px}
+.detail-title{font-size:24px;font-weight:700;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-versions{margin-top:5px;font-size:13px;font-weight:500;line-height:18px}
+.d-status{margin-top:8px;display:flex;align-items:center;gap:5px;font-size:14px;font-weight:700;line-height:19px}
+.d-status svg{width:12px;height:12px;flex:none}
+.detail-caption{margin-top:16px;flex:none}
+.detail-desc{margin-top:10px;font-size:15px;font-weight:500;line-height:22px;overflow:hidden;flex:1;min-height:0}
+.detail-bottom{margin:12px 0 20px;flex:none;display:flex;flex-direction:column;gap:12px}
+.detail-action{margin-top:0}
+.detail-card{border:2px solid #000;border-radius:20px;height:72px;display:flex;align-items:center;gap:12px;padding:0 18px}
+.dc-title{font-size:17px;font-weight:700;line-height:21px}
+.dc-sub{margin-top:3px;font-size:12px;font-weight:500;line-height:16px}
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>Bento Apps — product mockups</h1>
+  <p>480×800 e-ink Bento visual language: shared status strip, back-arrow/title/rule header, shared Installed/Updates/Available segmented pill tabs, 20 px rounded outlined cards, solid black focus/primary actions, outlined paper informational cards and non-interactive **New** pills and vector version-transition arrows, no grey or dither fills except the existing shared progress-modal scrim. Real Bento plugin names, icons and manifest descriptions; fabricated older installed versions. Self-contained HTML; mockups are design-only.</p>
+</header>
+<main class="gallery">
+<figure class="shot" data-screen="installed">
+<figcaption><b>Installed tab (default)</b><br>Default launch is the Installed tab: every installed Bento plugin with plain version subtitles for up-to-date rows (0.3.0, 0.2.0), full version transitions (`0.2.0 -> 0.3.0` logical) drawn with a vector arrow plus a non-interactive outlined **New** pill for pending updates, and a per-tab 5/5 plugins footer. No captions, summary or Update all on this tab.</figcaption>
+<section class="device" data-screen="installed">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content with-footer"><div class="tabs-row"><div class="tabs"><span class="tab active">Installed</span><span class="tab">Updates</span><span class="tab">Available</span></div></div><div class="row is-focused"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAVklEQVR42u3XMQoAIAhAUe9/6ZojiMxMje/m8kBFRGnGEIBrgBxEPkBZ+rfAsl9DBgBQFzDvQjzAGAGeAdxGx+M6zyQzsFm8I1C9ieyCEaj+cPA3hgIdA4+9wTSqvKsAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Home</div><div class="row-sub"><span>0.2.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.3.0</span></div></div><div class="row-badge">New</div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAAmJLR0QAAd2KE6QAAAAJcEhZcwAAAYAAAAGAAB/kyyIAAAAHdElNRQfqDB0ULywnY68lAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTI5VDIwOjQ3OjQ0KzAwOjAwpZcZYwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0yOVQyMDo0Nzo0NCswMDowMNTKod8AAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMjlUMjA6NDc6NDQrMDA6MDCD34AAAAAAIXRFWHRoaXN0b2dyYW06Y29udHJhc3Qtc3RyZXRjaAAweDEwMCV14ylhAAAAeklEQVQoz53SsQ2AIBAF0CMUlozAGhZGFzOBDVyJURiB0sJ4RvlaIFyMv3rFr+4fMUL/sWTE2XA4EfqOvWtAA4MABYwFNLCrMBIwVeAAL2ACggALRAEGSG90wCpAA5sABext8F1mex0qOs5blHutdMVSyjAVPJ0PD3AAhzc1Cp5ZuF8AAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Library</div><div class="row-sub"><span>0.5.10</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.6.0</span></div></div><div class="row-badge">New</div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAOElEQVR42u3XIQ4AIAADsf3/02AJBkECYj2/+mVcFgDgMZAlAKAJ2AcAQAtwGgAAAACgC/CZvgET/6vlp7H7HJYAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Stats</div><div class="row-sub"><span>0.1.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.2.0</span></div></div><div class="row-badge">New</div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAtklEQVQoz8XSMQ7DIBAEwEUuSEebjqfwrXT203gK+YHLKyxvtJzPipQHpBsJdBzahTWStIa9CnvFyEIvGElAwRskT6E30oRRyCFYJrtwJhICsR6O3syxl+GwZXOcgINboAf2gP0P40YL1EAOpACEJOjHWSgGVCEb0IRkAAW8sDieyI4HqgNYA7ywBEog/xzF5WVrjjKugc2uJ9YjTSimCQU3F1OUZS5P2lxecaevAtyVuEsStfkAqCfwVGCU5igAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Firmware</div><div class="row-sub"><span>0.3.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAAmJLR0QA/4ePzL8AAAAJcEhZcwAAAGAAAABgAPBrQs8AAAAHdElNRQfqDB4MFzO9dEMNAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTMwVDEyOjIzOjM4KzAwOjAwz0xFOgAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0zMFQxMjoyMzozOCswMDowML4R/YYAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMzBUMTI6MjM6NTErMDA6MDC685ANAAAAzklEQVRYw+1Xyw7EIAgU0v//5emlLTRZXnZdm42eEGcmoJQUQnu2+CH/BQKbmFSgyc1xF1+BuYuv4NzHFwJBtmJGxaHg6hUKJaWg8+vgm4VkrPO6jSuan8ISWAJL4C0CRkMh16V7ixGB26Fvh5wBeUecg9kHA18BObcTAVJOLwVkXGMrEaEjigAhP0oBEX/814iPZiUC+PxECnD5P+lI8AJIRQCvPcT/SEF/mt+V/0ugMDIo6DEv1AeO8235vi3zJYWiwgXn1qUgYFqzc9sBiBgwZdHtgIEAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Webnovels</div><div class="row-sub"><span>0.2.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div>
+<div class="footer-count">5/5 plugins</div>
+</section>
+</figure><figure class="shot" data-screen="updates">
+<figcaption><b>Updates tab — pending updates</b><br>Updates tab: only installed plugins with pending updates, summary and Checked just now, solid-black primary Update all (3), full `old -> new` subtitles drawn with the shared vector arrow glyph, and the per-tab 3/3 plugins footer. The focused row shows the solid-black selected state.</figcaption>
+<section class="device" data-screen="updates">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content with-footer"><div class="tabs-row"><div class="tabs"><span class="tab">Installed</span><span class="tab active">Updates</span><span class="tab">Available</span></div></div><div class="summary"><span class="summary-main">3 updates available</span><span class="summary-side">Checked just now</span></div><div class="primary-btn">Update all (3)</div><div class="row is-focused"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAVklEQVR42u3XMQoAIAhAUe9/6ZojiMxMje/m8kBFRGnGEIBrgBxEPkBZ+rfAsl9DBgBQFzDvQjzAGAGeAdxGx+M6zyQzsFm8I1C9ieyCEaj+cPA3hgIdA4+9wTSqvKsAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Home</div><div class="row-sub"><span>0.2.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.3.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAAmJLR0QAAd2KE6QAAAAJcEhZcwAAAYAAAAGAAB/kyyIAAAAHdElNRQfqDB0ULywnY68lAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTI5VDIwOjQ3OjQ0KzAwOjAwpZcZYwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0yOVQyMDo0Nzo0NCswMDowMNTKod8AAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMjlUMjA6NDc6NDQrMDA6MDCD34AAAAAAIXRFWHRoaXN0b2dyYW06Y29udHJhc3Qtc3RyZXRjaAAweDEwMCV14ylhAAAAeklEQVQoz53SsQ2AIBAF0CMUlozAGhZGFzOBDVyJURiB0sJ4RvlaIFyMv3rFr+4fMUL/sWTE2XA4EfqOvWtAA4MABYwFNLCrMBIwVeAAL2ACggALRAEGSG90wCpAA5sABext8F1mex0qOs5blHutdMVSyjAVPJ0PD3AAhzc1Cp5ZuF8AAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Library</div><div class="row-sub"><span>0.5.10</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.6.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAOElEQVR42u3XIQ4AIAADsf3/02AJBkECYj2/+mVcFgDgMZAlAKAJ2AcAQAtwGgAAAACgC/CZvgET/6vlp7H7HJYAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Stats</div><div class="row-sub"><span>0.1.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.2.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div>
+<div class="footer-count">3/3 plugins</div>
+</section>
+</figure><figure class="shot" data-screen="updates-empty">
+<figcaption><b>Updates tab — up to date</b><br>Updates tab with no pending updates: outlined paper informational card with black checkmark, You are up to date and the installed-count/checked subtext, plus a separate full-width solid-black primary Refresh button (the sole content focus stop, initially focused) alongside the plain header Refresh icon. No footer readout.</figcaption>
+<section class="device" data-screen="updates-empty">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content"><div class="tabs-row"><div class="tabs"><span class="tab">Installed</span><span class="tab active">Updates</span><span class="tab">Available</span></div></div><div class="allgood"><span class="allgood-check"><svg width="26" height="26" viewBox="0 0 18 16" aria-hidden="true"><path d="M2 8l4.5 4.5L16 2.5" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><div class="allgood-title">You are up to date</div><div class="allgood-sub">4 Bento plugins &middot; checked just now</div></div></div><div class="primary-btn is-focused">Refresh</div></div>
+
+</section>
+</figure><figure class="shot" data-screen="available">
+<figcaption><b>Available tab</b><br>Available tab: published Bento plugins that are not installed, with Latest 0.2.0 subtitles and the per-tab 1/1 plugins footer. Rows open Plugin details with the static Plugin Hub hint; there is no Install action while folder creation is unavailable.</figcaption>
+<section class="device" data-screen="available">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content with-footer"><div class="tabs-row"><div class="tabs"><span class="tab">Installed</span><span class="tab">Updates</span><span class="tab active">Available</span></div></div><div class="row is-focused"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAAmJLR0QA/4ePzL8AAAAJcEhZcwAAAGAAAABgAPBrQs8AAAAHdElNRQfqDB4MFzO9dEMNAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTMwVDEyOjIzOjM4KzAwOjAwz0xFOgAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0zMFQxMjoyMzozOCswMDowML4R/YYAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMzBUMTI6MjM6NTErMDA6MDC685ANAAAAzklEQVRYw+1Xyw7EIAgU0v//5emlLTRZXnZdm42eEGcmoJQUQnu2+CH/BQKbmFSgyc1xF1+BuYuv4NzHFwJBtmJGxaHg6hUKJaWg8+vgm4VkrPO6jSuan8ISWAJL4C0CRkMh16V7ixGB26Fvh5wBeUecg9kHA18BObcTAVJOLwVkXGMrEaEjigAhP0oBEX/814iPZiUC+PxECnD5P+lI8AJIRQCvPcT/SEF/mt+V/0ugMDIo6DEv1AeO8235vi3zJYWiwgXn1qUgYFqzc9sBiBgwZdHtgIEAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Webnovels</div><div class="row-sub"><span>Latest 0.2.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div>
+<div class="footer-count">1/1 plugins</div>
+</section>
+</figure><figure class="shot" data-screen="no-plugins">
+<figcaption><b>No Bento plugins installed</b><br>Installed tab with no installed Bento plugins: outlined paper empty card with the full Plugin Hub hint and no footer readout. Switch to Available to see the five published plugins.</figcaption>
+<section class="device" data-screen="no-plugins">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content"><div class="tabs-row"><div class="tabs"><span class="tab active">Installed</span><span class="tab">Updates</span><span class="tab">Available</span></div></div><div class="empty-card"><div class="empty-title">No Bento plugins installed</div><div class="empty-body">Use Home &gt; Plugins &gt; Plugin Hub.</div></div></div>
+
+</section>
+</figure><figure class="shot" data-screen="skeleton">
+<figcaption><b>Loading skeleton (boot / cold)</b><br>First launch frame on every launch: real status strip, header, Back/Refresh and the shared Installed/Updates/Available tabs with Installed active, the Installed-layout five row-card placeholders (no summary or Update all on this tab) and the right-aligned 80×8 footer placeholder. Boot input is ignored.</figcaption>
+<section class="device" data-screen="skeleton">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content with-footer"><div class="tabs-row"><div class="tabs"><span class="tab active">Installed</span><span class="tab">Updates</span><span class="tab">Available</span></div></div><div class="row sk-row"><div class="sk-icon"></div><div class="sk-title"></div><div class="sk-sub"></div><div class="sk-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row sk-row"><div class="sk-icon"></div><div class="sk-title"></div><div class="sk-sub"></div><div class="sk-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row sk-row"><div class="sk-icon"></div><div class="sk-title"></div><div class="sk-sub"></div><div class="sk-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row sk-row"><div class="sk-icon"></div><div class="sk-title"></div><div class="sk-sub"></div><div class="sk-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row sk-row"><div class="sk-icon"></div><div class="sk-title"></div><div class="sk-sub"></div><div class="sk-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div>
+<div class="footer-count"><span class="sk-line"></span></div>
+</section>
+</figure><figure class="shot" data-screen="progress-all">
+<figcaption><b>Progress modal — Update all</b><br>Shared ProgressModal over its scrim during Update all: eyebrow Updating · Plugin 1 of 3, current plugin title, Downloading stage and 42% outlined bar (illustrative mock value; device formula starts at 14%).</figcaption>
+<section class="device" data-screen="progress-all">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content with-footer"><div class="tabs-row"><div class="tabs"><span class="tab">Installed</span><span class="tab active">Updates</span><span class="tab">Available</span></div></div><div class="summary"><span class="summary-main">3 updates available</span><span class="summary-side">Checked just now</span></div><div class="primary-btn">Update all (3)</div><div class="row is-focused"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAVklEQVR42u3XMQoAIAhAUe9/6ZojiMxMje/m8kBFRGnGEIBrgBxEPkBZ+rfAsl9DBgBQFzDvQjzAGAGeAdxGx+M6zyQzsFm8I1C9ieyCEaj+cPA3hgIdA4+9wTSqvKsAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Home</div><div class="row-sub"><span>0.2.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.3.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAAmJLR0QAAd2KE6QAAAAJcEhZcwAAAYAAAAGAAB/kyyIAAAAHdElNRQfqDB0ULywnY68lAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTI5VDIwOjQ3OjQ0KzAwOjAwpZcZYwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0yOVQyMDo0Nzo0NCswMDowMNTKod8AAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMjlUMjA6NDc6NDQrMDA6MDCD34AAAAAAIXRFWHRoaXN0b2dyYW06Y29udHJhc3Qtc3RyZXRjaAAweDEwMCV14ylhAAAAeklEQVQoz53SsQ2AIBAF0CMUlozAGhZGFzOBDVyJURiB0sJ4RvlaIFyMv3rFr+4fMUL/sWTE2XA4EfqOvWtAA4MABYwFNLCrMBIwVeAAL2ACggALRAEGSG90wCpAA5sABext8F1mex0qOs5blHutdMVSyjAVPJ0PD3AAhzc1Cp5ZuF8AAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Library</div><div class="row-sub"><span>0.5.10</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.6.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAOElEQVR42u3XIQ4AIAADsf3/02AJBkECYj2/+mVcFgDgMZAlAKAJ2AcAQAtwGgAAAACgC/CZvgET/6vlp7H7HJYAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Stats</div><div class="row-sub"><span>0.1.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.2.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div><div class="footer-count">3/3 plugins</div><div class="scrim"></div><div class="modal">
+  <div class="m-eyebrow">Updating &middot; Plugin 1 of 3</div>
+  <div class="m-title">Bento Home</div>
+  <div class="m-stage"><span class="m-stage-label">Downloading</span><span class="m-pct">42%</span></div>
+  <div class="m-bar"><div class="m-fill" style="width:42%"></div></div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="progress-single">
+<figcaption><b>Progress modal — single plugin</b><br>Shared modal for a single plugin update started from Plugin details: eyebrow Updating without a step counter, Bento Library, Writing files stage at 92%.</figcaption>
+<section class="device" data-screen="progress-single">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content with-footer"><div class="tabs-row"><div class="tabs"><span class="tab">Installed</span><span class="tab active">Updates</span><span class="tab">Available</span></div></div><div class="summary"><span class="summary-main">3 updates available</span><span class="summary-side">Checked just now</span></div><div class="primary-btn">Update all (3)</div><div class="row is-focused"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAVklEQVR42u3XMQoAIAhAUe9/6ZojiMxMje/m8kBFRGnGEIBrgBxEPkBZ+rfAsl9DBgBQFzDvQjzAGAGeAdxGx+M6zyQzsFm8I1C9ieyCEaj+cPA3hgIdA4+9wTSqvKsAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Home</div><div class="row-sub"><span>0.2.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.3.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAAmJLR0QAAd2KE6QAAAAJcEhZcwAAAYAAAAGAAB/kyyIAAAAHdElNRQfqDB0ULywnY68lAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTI5VDIwOjQ3OjQ0KzAwOjAwpZcZYwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0yOVQyMDo0Nzo0NCswMDowMNTKod8AAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMjlUMjA6NDc6NDQrMDA6MDCD34AAAAAAIXRFWHRoaXN0b2dyYW06Y29udHJhc3Qtc3RyZXRjaAAweDEwMCV14ylhAAAAeklEQVQoz53SsQ2AIBAF0CMUlozAGhZGFzOBDVyJURiB0sJ4RvlaIFyMv3rFr+4fMUL/sWTE2XA4EfqOvWtAA4MABYwFNLCrMBIwVeAAL2ACggALRAEGSG90wCpAA5sABext8F1mex0qOs5blHutdMVSyjAVPJ0PD3AAhzc1Cp5ZuF8AAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Library</div><div class="row-sub"><span>0.5.10</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.6.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="row"><div class="icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAOElEQVR42u3XIQ4AIAADsf3/02AJBkECYj2/+mVcFgDgMZAlAKAJ2AcAQAtwGgAAAACgC/CZvgET/6vlp7H7HJYAAAAASUVORK5CYII=" alt=""></div><div class="row-main"><div class="row-title">Bento Stats</div><div class="row-sub"><span>0.1.0</span><svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0.2.0</span></div></div><div class="row-chevron"><svg width="16" height="26" viewBox="0 0 16 26" aria-hidden="true"><path d="M4 3l9 10-9 10" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div></div><div class="footer-count">3/3 plugins</div><div class="scrim"></div><div class="modal">
+  <div class="m-eyebrow">Updating</div>
+  <div class="m-title">Bento Library</div>
+  <div class="m-stage"><span class="m-stage-label">Writing files</span><span class="m-pct">92%</span></div>
+  <div class="m-bar"><div class="m-fill" style="width:92%"></div></div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="progress-check">
+<figcaption><b>Progress modal — manual check</b><br>Shared indeterminate modal for manual root/details Refresh or Retry: eyebrow Checking, title Bento Apps, stage Connecting to Wi-Fi (only if connecting) then Checking GitHub; it closes on completion or failure.</figcaption>
+<section class="device" data-screen="progress-check">
+<div class="scrim"></div>
+<div class="modal check">
+  <div class="m-eyebrow">Checking</div>
+  <div class="m-title">Bento Apps</div>
+  <div class="m-stage"><span class="m-stage-label">Checking GitHub</span></div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="offline">
+<figcaption><b>Offline / error state</b><br>No connection and no cached result: honest error card plus Retry, with tabs hidden on full-screen errors. Same layout serves network, rate-limit and bad-response errors with matching copy.</figcaption>
+<section class="device" data-screen="offline">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content">
+  <div class="error-card">
+    <div class="error-title">Couldn't check for updates</div>
+    <div class="error-body">No Wi-Fi connection. Join a network in Settings, then try again.</div>
+  </div>
+  <div class="primary-btn retry">Retry</div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="no-location">
+<figcaption><b>Plugins folder not found</b><br>Neither the usual CrossPoint plugin roots nor Bento Apps's own plugin folder can be read; the error names the usual paths and offers Retry, with tabs hidden.</figcaption>
+<section class="device" data-screen="no-location">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Bento Apps</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content">
+  <div class="error-card tall">
+    <div class="error-title">Plugins folder not found</div>
+    <div class="error-body">None of the usual plugin folders is available:</div>
+    <div class="paths">/.crosspoint/plugins<br>/plugins<br>/.plugins</div>
+    <div class="error-small">Check the SD card and that Plugins is enabled in Settings, then try again.</div>
+  </div>
+  <div class="primary-btn retry">Retry</div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="details-update">
+<figcaption><b>Plugin details — update available</b><br>Second-level Plugin details for Bento Library: plain Back + plain touch-only trailing Refresh, icon, title, Installed 0.5.10 -> Latest 0.6.0 (logical inspect string; vector arrow glyph drawn on screen), Update available status, manifest description, and stacked Open (outlined) + Update (solid primary, initially focused). Back returns to the origin tab/page/focus.</figcaption>
+<section class="device" data-screen="details-update">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Plugin details</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content detail">
+<div class="detail-id">
+    <div class="detail-icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAAmJLR0QAAd2KE6QAAAAJcEhZcwAAAYAAAAGAAB/kyyIAAAAHdElNRQfqDB0ULywnY68lAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTI5VDIwOjQ3OjQ0KzAwOjAwpZcZYwAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0yOVQyMDo0Nzo0NCswMDowMNTKod8AAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMjlUMjA6NDc6NDQrMDA6MDCD34AAAAAAIXRFWHRoaXN0b2dyYW06Y29udHJhc3Qtc3RyZXRjaAAweDEwMCV14ylhAAAAeklEQVQoz53SsQ2AIBAF0CMUlozAGhZGFzOBDVyJURiB0sJ4RvlaIFyMv3rFr+4fMUL/sWTE2XA4EfqOvWtAA4MABYwFNLCrMBIwVeAAL2ACggALRAEGSG90wCpAA5sABext8F1mex0qOs5blHutdMVSyjAVPJ0PD3AAhzc1Cp5ZuF8AAAAASUVORK5CYII=" alt=""></div>
+    <div class="detail-head">
+      <div class="detail-title">Bento Library</div>
+      <div class="detail-versions">Installed 0.5.10<svg class="v-arrow" width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M10 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Latest 0.6.0</div>
+      <span class="d-status">Update available</span>
+    </div>
+  </div>
+  <div class="caption detail-caption"><span>About</span><i></i></div>
+  <div class="detail-desc">Browse the books on your reader.</div>
+  <div class="detail-bottom"><div class="secondary-btn detail-action">Open</div><div class="primary-btn detail-action is-focused">Update</div></div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="details-up-to-date">
+<figcaption><b>Plugin details — up to date</b><br>Details for current Bento Home: plain Back + plain touch-only Refresh, simplified Version 0.3.0 line (no repeated Installed/Latest), checkmark Up to date status, description and one full-width primary Open action (initially focused).</figcaption>
+<section class="device" data-screen="details-up-to-date">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Plugin details</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content detail">
+<div class="detail-id">
+    <div class="detail-icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAVklEQVR42u3XMQoAIAhAUe9/6ZojiMxMje/m8kBFRGnGEIBrgBxEPkBZ+rfAsl9DBgBQFzDvQjzAGAGeAdxGx+M6zyQzsFm8I1C9ieyCEaj+cPA3hgIdA4+9wTSqvKsAAAAASUVORK5CYII=" alt=""></div>
+    <div class="detail-head">
+      <div class="detail-title">Bento Home</div>
+      <div class="detail-versions">Version 0.3.0</div>
+      <span class="d-status"><svg width="14" height="14" viewBox="0 0 18 16" aria-hidden="true"><path d="M2 8l4.5 4.5L16 2.5" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Up to date</span></span>
+    </div>
+  </div>
+  <div class="caption detail-caption"><span>About</span><i></i></div>
+  <div class="detail-desc">Calm e-ink home dashboard for books, reading and plugins.</div>
+  <div class="detail-bottom"><div class="primary-btn detail-action is-focused">Open</div></div>
+</div>
+
+</section>
+</figure><figure class="shot" data-screen="details-available">
+<figcaption><b>Plugin details — not installed</b><br>Details for discovered Bento Webnovels: plain Back + plain touch-only Refresh, Latest 0.2.0, Not installed status, manifest description and a non-interactive Plugin Hub hint card; no Open/Update and no focus stop (installs deferred to issue #9).</figcaption>
+<section class="device" data-screen="details-available">
+<div class="status"><span class="clock">16:00</span><span class="batt"><span class="pct">72%</span><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="0.8" y="0.8" width="14.4" height="9.4" fill="none" stroke="#000" stroke-width="1.6"/><rect x="15.2" y="3.5" width="2" height="4" fill="#000"/><rect x="2.8" y="2.8" width="7.2" height="5.4" fill="#000"/></svg></span></div><div class="header"><svg class="back" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M26 15H6M16.5 5L6.5 15l10 10" fill="none" stroke="#000" stroke-width="3"/></svg><div class="title">Plugin details</div><div class="refresh"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polyline points="25,23 23,25 20,26 17,27 14,27 12,26 9,25 7,22 6,20 5,17 5,14 6,11 8,9 10,7 12,6 15,5 18,5 21,6 23,8" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><polygon points="27,11 25,3 19,10" fill="#000"/></svg></div></div><div class="rule"></div>
+<div class="content detail">
+<div class="detail-id">
+    <div class="detail-icon"><img class="app-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAAmJLR0QA/4ePzL8AAAAJcEhZcwAAAGAAAABgAPBrQs8AAAAHdElNRQfqDB4MFzO9dEMNAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTMwVDEyOjIzOjM4KzAwOjAwz0xFOgAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0zMFQxMjoyMzozOCswMDowML4R/YYAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMzBUMTI6MjM6NTErMDA6MDC685ANAAAAzklEQVRYw+1Xyw7EIAgU0v//5emlLTRZXnZdm42eEGcmoJQUQnu2+CH/BQKbmFSgyc1xF1+BuYuv4NzHFwJBtmJGxaHg6hUKJaWg8+vgm4VkrPO6jSuan8ISWAJL4C0CRkMh16V7ixGB26Fvh5wBeUecg9kHA18BObcTAVJOLwVkXGMrEaEjigAhP0oBEX/814iPZiUC+PxECnD5P+lI8AJIRQCvPcT/SEF/mt+V/0ugMDIo6DEv1AeO8235vi3zJYWiwgXn1qUgYFqzc9sBiBgwZdHtgIEAAAAASUVORK5CYII=" alt=""></div>
+    <div class="detail-head">
+      <div class="detail-title">Bento Webnovels</div>
+      <div class="detail-versions">Latest 0.2.0</div>
+      <span class="d-status">Not installed</span>
+    </div>
+  </div>
+  <div class="caption detail-caption"><span>About</span><i></i></div>
+  <div class="detail-desc">Search, download and update web novels as EPUBs.</div>
+  <div class="detail-bottom"><div class="detail-card"><div><div class="dc-title">Not installed</div><div class="dc-sub">Use Home &gt; Plugins &gt; Plugin Hub.</div></div></div></div>
+</div>
+
+</section>
+</figure>
+</main>
+<script>
+const params = new URLSearchParams(location.search);
+const cap = params.get('screen');
+const shots = Array.from(document.querySelectorAll('.shot'));
+if (cap) {
+  document.body.classList.add('capture');
+  shots.forEach(s => s.classList.toggle('active', s.dataset.screen === cap));
+} else {
+  shots.forEach(s => s.classList.add('active'));
+}
+</script>
+</body>
+</html>

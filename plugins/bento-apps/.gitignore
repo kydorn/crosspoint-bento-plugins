@@ -1,0 +1,6 @@
+/target
+/build
+/local.toml
+/.cargo/local.toml
+
+/__pycache__

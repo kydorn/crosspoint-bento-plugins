@@ -2,10 +2,12 @@
 //! status strip, 30 px back arrow, bold title, a 1 px edge-to-edge rule and
 //! the content top below it. Pure geometry plus a draw helper; solid ink only.
 
-use xpui::{Font, Ink, Renderer, Shape};
+use xpui::{
+    Font, Ink, InputMask, Interactions, Node, Point, Renderer, Seal, Shape, Size, Trigger, View,
+};
 
 use crate::geometry::{RectI, rect, rect_i};
-use crate::glyph::{draw_back_arrow, draw_text};
+use crate::glyph::{draw_back_arrow, draw_refresh_icon, draw_text};
 use crate::status::{STATUS_HEIGHT, Status, draw_status_bar, status_rect};
 
 /// 20 px horizontal screen content margin (matching Bento Home's `MARGIN`).
@@ -128,6 +130,213 @@ pub fn draw_header(geometry: &HeaderGeometry, status: &Status, title: &str) {
     );
 }
 
+/// Maximum number of plain trailing header actions supported inline.
+pub const MAX_HEADER_ACTIONS: usize = 4;
+/// Edge of a plain trailing header glyph centered in its 56 px hit target.
+pub const HEADER_ACTION_GLYPH: i32 = 32;
+
+/// One plain trailing header icon button: black glyph on paper, 56×56 hit
+/// target, touch-only (`style=icon focused=no`). No header focus tile.
+#[derive(Clone, Copy)]
+pub struct HeaderAction<'a, M> {
+    pub label: &'a str,
+    pub message: M,
+    pub draw: fn(RectI),
+}
+
+impl<'a, M> HeaderAction<'a, M> {
+    /// Standard plain Refresh action using the shared black refresh glyph.
+    pub fn refresh(message: M) -> Self {
+        HeaderAction {
+            label: "Refresh",
+            message,
+            draw: draw_refresh_icon,
+        }
+    }
+
+    /// Another plain black trailing glyph action, sited before a trailing
+    /// action added later.
+    pub fn plain(label: &'a str, message: M, draw: fn(RectI)) -> Self {
+        HeaderAction {
+            label,
+            message,
+            draw,
+        }
+    }
+}
+
+fn shift_i(r: RectI, origin: Point) -> RectI {
+    RectI::new(r.x + origin.x, r.y + origin.y, r.w, r.h)
+}
+
+fn shift_header(mut g: HeaderGeometry, origin: Point) -> HeaderGeometry {
+    g.status = shift_i(g.status, origin);
+    g.header = shift_i(g.header, origin);
+    g.arrow = shift_i(g.arrow, origin);
+    g.back_target = shift_i(g.back_target, origin);
+    g.title = shift_i(g.title, origin);
+    g.trailing = shift_i(g.trailing, origin);
+    g.rule = shift_i(g.rule, origin);
+    g.content_top += origin.y;
+    g
+}
+
+/// Rect for trailing action `index` of `count` actions inside the header's
+/// reserved trailing space (left-to-right; 56 px slots on normal screens).
+pub fn header_action_rect(geometry: &HeaderGeometry, index: usize, count: usize) -> RectI {
+    if count == 0 || index >= count || geometry.trailing.empty() {
+        return RectI::default();
+    }
+    let slots = count as i32;
+    let slot_w = geometry.trailing.w / slots;
+    RectI::new(
+        geometry.trailing.x + index as i32 * slot_w,
+        geometry.trailing.y,
+        slot_w,
+        geometry.trailing.h,
+    )
+}
+
+fn header_action_glyph_rect(slot: RectI) -> RectI {
+    if slot.empty() {
+        return RectI::default();
+    }
+    let edge = HEADER_ACTION_GLYPH.min(slot.w).min(slot.h).max(1);
+    rect_i(
+        slot.x + (slot.w - edge) / 2,
+        slot.y + (slot.h - edge) / 2,
+        edge,
+        edge,
+    )
+}
+
+/// Shared status strip + plain title header + Back target + up to four plain
+/// trailing action icons (at least [`HeaderAction::refresh`]). Implements
+/// XPUI's `Node`/`View` like Bento Firmware's local chrome: Back declares
+/// `Trigger::Back`; each trailing action declares `Trigger::Message` on its
+/// 56 px hit target and inspects as `button "<label>" style=icon focused=no`.
+/// Back/Refresh never take focus and never draw a header focus background.
+pub struct HeaderChrome<'a, M> {
+    pub status: Status,
+    pub inset_top: i32,
+    pub title: &'a str,
+    actions: [Option<HeaderAction<'a, M>>; MAX_HEADER_ACTIONS],
+    action_count: usize,
+    geometry: Option<HeaderGeometry>,
+    measured: Size,
+}
+
+impl<'a, M> HeaderChrome<'a, M> {
+    pub fn new(status: Status, inset_top: i32, title: &'a str) -> HeaderChrome<'a, M> {
+        HeaderChrome {
+            status,
+            inset_top,
+            title,
+            actions: [const { None }; MAX_HEADER_ACTIONS],
+            action_count: 0,
+            geometry: None,
+            measured: Size::ZERO,
+        }
+    }
+
+    /// Adds the standard plain trailing Refresh action.
+    pub fn refresh(self, message: M) -> Self {
+        self.action(HeaderAction::refresh(message))
+    }
+
+    /// Adds a plain trailing icon action (up to [`MAX_HEADER_ACTIONS`]; extra
+    /// actions are ignored to stay allocation-free).
+    pub fn action(mut self, action: HeaderAction<'a, M>) -> Self {
+        if self.action_count < MAX_HEADER_ACTIONS {
+            self.actions[self.action_count] = Some(action);
+            self.action_count += 1;
+        }
+        self
+    }
+
+    pub fn action_count(&self) -> usize {
+        self.action_count
+    }
+
+    fn layout(&self, screen_w: i32, title_w: i32, body_lh: i32) -> HeaderGeometry {
+        let trailing_w = self.action_count as i32 * MIN_TOUCH;
+        header_layout_with_trailing(screen_w, self.inset_top, title_w, body_lh, trailing_w)
+    }
+}
+
+impl<M: Clone> Node<M> for HeaderChrome<'_, M> {
+    fn measure(&mut self, available: Size) {
+        let screen_w = available.width.max(0);
+        let title_w = Font::ui().bold().text_width(self.title);
+        let body_lh = Font::ui().line_height().max(1);
+        let g = self.layout(screen_w, title_w, body_lh);
+        self.measured = Size::new(screen_w, g.content_top.max(0));
+        self.geometry = Some(g);
+    }
+
+    fn size(&self) -> Size {
+        self.measured
+    }
+
+    fn render(&self, origin: Point) {
+        let Some(g) = self.geometry else {
+            return;
+        };
+        let g = shift_header(g, origin);
+        draw_header(&g, &self.status, self.title);
+        for index in 0..self.action_count {
+            let Some(action) = self.actions[index].as_ref() else {
+                continue;
+            };
+            let slot = header_action_rect(&g, index, self.action_count);
+            if slot.empty() {
+                continue;
+            }
+            let glyph = header_action_glyph_rect(slot);
+            (action.draw)(glyph);
+            xpui::describe!(
+                "button",
+                rect(slot),
+                action.label,
+                "style" => "icon",
+                "focused" => "no"
+            );
+        }
+    }
+
+    fn interactions(&mut self, origin: Point, out: &mut Interactions<M>) {
+        let Some(g) = self.geometry else {
+            return;
+        };
+        let g = shift_header(g, origin);
+        out.declare(rect(g.back_target), InputMask::TAP, Trigger::Back);
+        for index in 0..self.action_count {
+            let Some(action) = self.actions[index].as_ref() else {
+                continue;
+            };
+            let slot = header_action_rect(&g, index, self.action_count);
+            if slot.empty() {
+                continue;
+            }
+            out.declare(
+                rect(slot),
+                InputMask::TAP,
+                Trigger::Message(action.message.clone()),
+            );
+        }
+    }
+}
+
+impl<M: Clone> View<M> for HeaderChrome<'_, M> {
+    fn body(self) -> impl View<M> {
+        self
+    }
+
+    fn lower(self, _: Seal) -> impl Node<M> {
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +405,121 @@ mod tests {
         assert_eq!(over.trailing.w, over.header.w);
         assert_eq!(over.title.w, 0);
         assert_eq!(over.back_target.w, 0);
+    }
+
+    #[test]
+    fn header_action_rects_reserve_plain_slots() {
+        let g = header_layout_with_trailing(480, 0, 100, 34, 168);
+        assert_eq!(g.trailing, RectI::new(292, 34, 168, 56));
+        assert_eq!(header_action_rect(&g, 0, 3), RectI::new(292, 34, 56, 56));
+        assert_eq!(header_action_rect(&g, 1, 3), RectI::new(348, 34, 56, 56));
+        assert_eq!(header_action_rect(&g, 2, 3), RectI::new(404, 34, 56, 56));
+        assert_eq!(header_action_rect(&g, 3, 3), RectI::default());
+        assert_eq!(header_action_rect(&g, 0, 0), RectI::default());
+
+        let plain = header_layout_with_trailing(480, 0, 100, 34, 56);
+        assert_eq!(
+            header_action_rect(&plain, 0, 1),
+            RectI::new(404, 34, 56, 56)
+        );
+        let narrow = header_layout_with_trailing(120, 0, 100, 34, 112);
+        let slot = header_action_rect(&narrow, 0, 2);
+        assert!(slot.w <= 56);
+        let glyph = header_action_glyph_rect(RectI::new(404, 34, 56, 56));
+        assert_eq!(glyph, RectI::new(416, 46, 32, 32));
+    }
+
+    #[test]
+    fn header_chrome_builders_cap_actions() {
+        let mut chrome = HeaderChrome::<u8>::new(Status::default(), 0, "Bento Apps");
+        assert_eq!(chrome.action_count(), 0);
+        chrome = chrome.refresh(1);
+        assert_eq!(chrome.action_count(), 1);
+        fn noop(_: RectI) {}
+        chrome = chrome
+            .action(HeaderAction::plain("Search", 2, noop))
+            .action(HeaderAction::plain("Clear", 3, noop))
+            .action(HeaderAction::plain("Extra 1", 4, noop))
+            .action(HeaderAction::plain("Extra 2", 5, noop));
+        assert_eq!(chrome.action_count(), MAX_HEADER_ACTIONS);
+    }
+
+    #[cfg(feature = "inspect")]
+    #[test]
+    fn header_chrome_renders_plain_refresh_inspect() {
+        use xpui::{Rect, testing};
+
+        testing::install();
+        testing::reset();
+        let status = Status {
+            time: Some((16, 0)),
+            battery: Some(72),
+            charging: false,
+        };
+        let mut chrome = HeaderChrome::<u8>::new(status, 0, "Bento Apps").refresh(7);
+        Node::measure(&mut chrome, Size::new(480, 800));
+        assert_eq!(chrome.size(), Size::new(480, 102));
+        Node::render(&chrome, Point::ORIGIN);
+        let reports = testing::descriptions();
+        let bar = reports.iter().find(|r| r.kind == "bar").unwrap();
+        assert_eq!(bar.label, "Bento Apps");
+        assert_eq!(bar.prop("pushed"), Some("yes"));
+        let back = reports
+            .iter()
+            .find(|r| r.kind == "button" && r.label == "Bento Apps")
+            .unwrap();
+        assert_eq!(back.prop("role"), Some("back"));
+        assert_eq!(back.rect.origin, Point::new(20, 34));
+        assert_eq!(back.rect.size.height, 56);
+        assert!(back.rect.size.width >= 56);
+        let refresh = reports
+            .iter()
+            .find(|r| r.kind == "button" && r.label == "Refresh")
+            .unwrap();
+        assert_eq!(refresh.rect, Rect::new(404, 34, 56, 56));
+        assert_eq!(refresh.prop("style"), Some("icon"));
+        assert_eq!(refresh.prop("focused"), Some("no"));
+
+        let mut interactions = testing::Interactions::<u8>::new(0);
+        chrome.interactions(Point::ORIGIN, &mut interactions);
+        let items = interactions.items();
+        assert_eq!(items.len(), 2);
+        assert!(matches!(items[0].trigger, xpui::Trigger::Back));
+        assert!(matches!(items[1].trigger, xpui::Trigger::Message(7)));
+        assert_eq!(items[1].rect, Rect::new(404, 34, 56, 56));
+
+        testing::reset();
+        let mut plain = HeaderChrome::<u8>::new(status, 0, "Bento Stats");
+        Node::measure(&mut plain, Size::new(480, 800));
+        assert_eq!(plain.size(), Size::new(480, 102));
+        Node::render(&plain, Point::ORIGIN);
+        assert!(
+            !testing::descriptions()
+                .iter()
+                .any(|r| r.kind == "button" && r.label == "Refresh")
+        );
+
+        fn noop(_: RectI) {}
+        testing::reset();
+        let mut multi = HeaderChrome::<u8>::new(status, 0, "Bento Library")
+            .refresh(1)
+            .action(HeaderAction::plain("Search", 2, noop));
+        Node::measure(&mut multi, Size::new(480, 800));
+        Node::render(&multi, Point::ORIGIN);
+        let reports = testing::descriptions();
+        let refresh = reports
+            .iter()
+            .find(|r| r.kind == "button" && r.label == "Refresh")
+            .unwrap();
+        let search = reports
+            .iter()
+            .find(|r| r.kind == "button" && r.label == "Search")
+            .unwrap();
+        assert_eq!(refresh.rect, Rect::new(348, 34, 56, 56));
+        assert_eq!(search.rect, Rect::new(404, 34, 56, 56));
+        assert_eq!(refresh.prop("style"), Some("icon"));
+        assert_eq!(refresh.prop("focused"), Some("no"));
+        assert_eq!(search.prop("style"), Some("icon"));
+        assert_eq!(search.prop("focused"), Some("no"));
     }
 }

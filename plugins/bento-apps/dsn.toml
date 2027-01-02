@@ -1,0 +1,3 @@
+#:schema https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/dsn.schema.json
+[test]
+goldens = ["480x800"]

@@ -18,3 +18,6 @@ xpui = { git = "https://github.com/XPUI-Framework/xpui-framework", branch = "mai
 
 [features]
 inspect = ["xpui/inspect"]
+
+[dev-dependencies]
+xpui = { git = "https://github.com/XPUI-Framework/xpui-framework", branch = "main", features = ["testing"] }

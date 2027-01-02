@@ -1,0 +1,1 @@
+{"title":"Bento Firmware","description":"Download CrossPoint firmware from crosspointreader.com to the SD card","id":"org.example.bento-firmware","version":"0.2.0","icon":"bento-firmware.png","requires":["psram"]}

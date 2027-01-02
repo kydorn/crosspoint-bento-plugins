@@ -1,0 +1,56 @@
+[package]
+name = "bento-apps"
+version = "0.1.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "bento-apps"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+inspect = ["xpui/inspect", "xpui-dessen/inspect", "dessen-ui/inspect"]
+
+[dependencies]
+dessen-data.workspace = true
+dessen-ui.workspace = true
+xpui.workspace = true
+xpui-dessen.workspace = true
+miniz_oxide.workspace = true
+
+[lints]
+workspace = true
+
+[workspace]
+resolver = "3"
+members = [".", "tests/unit"]
+default-members = ["."]
+
+[workspace.dependencies]
+dessen-data = { path = "../../crates/dessen-data" }
+dessen-ui = { path = "../../crates/dessen-ui" }
+xpui = { git = "https://github.com/XPUI-Framework/xpui-framework", branch = "main", features = ["engine"] }
+xpui-dessen = { git = "https://github.com/XPUI-Framework/xpui-backends", branch = "main" }
+miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
+
+[package.metadata.dessen.budget]
+asks = 1002912
+code = 200144
+heap_peak = 540136
+stack_peak = 6952
+slack = 1024

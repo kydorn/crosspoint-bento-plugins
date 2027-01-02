@@ -2,15 +2,17 @@
 
 Dessen plugins (apps) for CrossPoint Reader, written in Rust on
 [XPUI](https://github.com/XPUI-Framework/xpui-framework) and built with
-[dsn](https://github.com/Free-Ink/dessen-cli). Five plugins under `plugins/`,
+[dsn](https://github.com/Free-Ink/dessen-cli). Six plugins under `plugins/`,
 all for PSRAM boards such as the Xteink X4 Pro:
 [`plugins/bento-library/`](plugins/bento-library/) (Bento Library app),
 [`plugins/bento-firmware/`](plugins/bento-firmware/) (Bento Firmware),
 [`plugins/bento-home/`](plugins/bento-home/) (Bento Home launcher),
 [`plugins/bento-stats/`](plugins/bento-stats/) (standalone Bento Stats plugin
 with Overview / Reading days pages, flexible weekly bars, Month / 3-month
-calendar grids and a Year view of 12 monthly buckets) and
-[`plugins/bento-webnovels/`](plugins/bento-webnovels/) (Bento Webnovels).
+calendar grids and a Year view of 12 monthly buckets),
+[`plugins/bento-webnovels/`](plugins/bento-webnovels/) (Bento Webnovels) and
+[`plugins/bento-apps/`](plugins/bento-apps/) (update-only Bento plugin
+manager).
 
 Each plugin is an app folder under `plugins/` in the `dsn new` layout: its manifest (`app.json`)
 and icon, `dsn.toml`, `Cargo.toml`, `src/`, `tests/` (scenarios, goldens,
@@ -43,7 +45,7 @@ built card folders under `build/plugin/<app>/` remain self-contained (the
 release workflow checks out the full repo and zips the card folder). `dsn
 check`, `dsn build` and `dsn test` work from inside a plugin folder. Keep one
 `.github/workflows/` at the repo root (test matrix: `bento-library`, `bento-firmware`,
-`bento-home`, `bento-stats`, `bento-webnovels` plus a `shared-crates` lint matrix; release tags
+`bento-home`, `bento-stats`, `bento-webnovels`, `bento-apps` plus a `shared-crates` lint matrix; release tags
 `<app>-v<version>` or legacy `v<version>` when unique).
 
 ## References (read these before changing an app)
@@ -55,6 +57,8 @@ source on their `main`/`master` branch rather than relying on memory.
 |---|---|
 | Dessen runtime, C examples, API source of truth | [Free-Ink/dessen](https://github.com/Free-Ink/dessen) · [writing-apps.md](https://github.com/Free-Ink/dessen/blob/master/docs/writing-apps.md) · [drawing-icons.md](https://github.com/Free-Ink/dessen/blob/master/docs/drawing-icons.md) · [renderer-differences.md](https://github.com/Free-Ink/dessen/blob/master/docs/renderer-differences.md) |
 | Screen standards (bar, back arrow, buttons, words, layout, e-paper) | [writing-apps.md § Screen standards](https://github.com/Free-Ink/dessen/blob/master/docs/writing-apps.md#screen-standards) |
+| **Repo UI design patterns (spacing, header/Back/Refresh, pagination/readout, details, icons, copy, progress, cache/update safety, QA checklist, implemented `dessen-ui` components)** | [`docs/design/DESIGN-PATTERNS.md`](docs/design/DESIGN-PATTERNS.md) |
+| **Lead child-session role skills** (role selection table, boundaries, how to compose child prompts) | [`.agents/README.md`](.agents/README.md) · skills: `bento-product-designer`, `bento-tech-spec-writer`, `bento-spec-reviewer`, `bento-implementer`, `bento-implementation-reviewer`, `bento-qa-emulator`, `bento-docs-video` under `.agents/skills/<id>/SKILL.md` |
 | `dsn` commands, config, installing | [dsn.md](https://github.com/Free-Ink/dessen-cli/blob/main/docs/dsn.md) · [configuration.md](https://github.com/Free-Ink/dessen-cli/blob/main/docs/configuration.md) · [installing.md](https://github.com/Free-Ink/dessen-cli/blob/main/docs/installing.md) |
 | Screen tests: walks, checks, goldens, standards | [scenarios.md](https://github.com/Free-Ink/dessen-cli/blob/main/docs/scenarios.md) |
 | CI action | [dessen-test action.yml](https://github.com/Free-Ink/dessen-cli/blob/main/actions/dessen-test/action.yml) |
@@ -67,6 +71,7 @@ source on their `main`/`master` branch rather than relying on memory.
 | Our Bento Library plugin internals (plugin-owned SD catalogue/scan, fast cache, UI, screenshots) | [`plugins/bento-library/README.md`](plugins/bento-library/README.md) · [`plugins/bento-library/CHANGELOG.md`](plugins/bento-library/CHANGELOG.md) |
 | Our Bento Home internals (home launcher, CAT3 read-only adapter, reading pulse, discovery, A/B settings, device QA) | [`plugins/bento-home/README.md`](plugins/bento-home/README.md) · [`plugins/bento-home/docs/PRD.md`](plugins/bento-home/docs/PRD.md) · [`plugins/bento-home/docs/TECH-SPEC.md`](plugins/bento-home/docs/TECH-SPEC.md) · [`plugins/bento-home/docs/QA-REPORT.md`](plugins/bento-home/docs/QA-REPORT.md) |
 | Our Bento Stats plugin internals (standalone Stats screen, shared status/header + page/range tabs, Overview totals/flexible bars, Reading days Month/3-month grids + Year monthly buckets, ink-only levels, states/cache v2, fixtures, screenshots) | [`plugins/bento-stats/README.md`](plugins/bento-stats/README.md) · [`plugins/bento-stats/CHANGELOG.md`](plugins/bento-stats/CHANGELOG.md) |
+| Our Bento Apps plugin internals (update-only Bento plugin manager, release/check cache, metadata/icons, backup/rollback/recovery, scenarios and fixtures) | [`plugins/bento-apps/README.md`](plugins/bento-apps/README.md) · [`plugins/bento-apps/CHANGELOG.md`](plugins/bento-apps/CHANGELOG.md) · [`plugins/bento-apps/docs/TECH-SPEC.md`](plugins/bento-apps/docs/TECH-SPEC.md) · [`plugins/bento-apps/docs/QA-REPORT.md`](plugins/bento-apps/docs/QA-REPORT.md) |
 | Plugin demo videos (eink-qemu captures, shared renderer, verification, GitHub inline embed) | [`.agents/skills/plugin-demo-video/SKILL.md`](.agents/skills/plugin-demo-video/SKILL.md) |
 
 Reference app examples in
@@ -87,6 +92,54 @@ Reference app examples in
 check`; use it as the baseline, then match this repo's layout (`plugins/<plugin>/`, tests and
 screenshots inside the plugin, design docs under `docs/design/`, one root
 `.github`).
+
+**Before writing or changing plugin screens, read
+[`docs/design/DESIGN-PATTERNS.md`](docs/design/DESIGN-PATTERNS.md).** It is the
+repo rule sheet for shared chrome, header Back/Refresh, spacing, rows/details,
+pagination/readouts, focus/touch, device-safe copy, icons, progress,
+cache/skeleton/update safety, the implemented `dessen-ui` components (plugins not migrated yet) and the
+pre-shipping checklist.
+
+## Lead sessions: dispatching child sessions with role skills
+
+Before launching a child session (for design, spec, review, implementation,
+QA or docs/video work), pick the matching project role skill from
+[`.agents/README.md`](.agents/README.md). These are repo skills under
+`.agents/skills/bento-*/SKILL.md` (not `.opencode/` agents and not global
+config). Start every child prompt with an explicit instruction to load and
+follow the skill with the `skill` tool before doing anything, for example:
+
+```text
+Load and follow the project skill bento-implementer with the skill tool
+before doing anything. Then: <task brief>
+```
+
+If the skill tool is unavailable in the child, tell it to read and follow
+`.agents/skills/<skill-id>/SKILL.md` instead.
+
+| Work | Role skill |
+|---|---|
+| PRD + 480×800 mockups / design feedback | `bento-product-designer` |
+| Implementation-ready TECH-SPEC (or resolving spec review) | `bento-tech-spec-writer` |
+| Independent spec review | `bento-spec-reviewer` |
+| Implementation / fix round | `bento-implementer` |
+| Independent implementation review | `bento-implementation-reviewer` |
+| Live eink-qemu X4 Pro QA | `bento-qa-emulator` |
+| Final-build docs, screenshots, demo video (Phase 5) | `bento-docs-video` |
+
+The lead keeps user questions/decisions and approval gates, final proof
+checks, commit/push/tag/release and uploads to the user's physical reader
+unless it explicitly delegates a step.
+
+Every child prompt must carry: the exact skill ID and load instruction;
+task/scope and paths (PRD, mockups, TECH-SPEC, reports, plugin folder);
+current state and known decisions; acceptance criteria and expected
+proof/commands; and constraints — read `AGENTS.md` and
+`docs/design/DESIGN-PATTERNS.md` (plus the relevant PRD/TECH-SPEC), no
+unrelated edits, preserve dirty user changes, do not spawn further agents, no
+commit/tag/push/release/reader upload unless the lead explicitly says so,
+never put local reader IP/LAN details or secrets in docs/artifacts, and
+report artifacts, exact proof/commands, blockers and what remains.
 
 ## Creating a new plugin
 
@@ -180,7 +233,7 @@ screenshots inside the plugin, design docs under `docs/design/`, one root
 
 ## Build, test and delivery
 
-Run from a plugin folder (`cd plugins/bento-library`, `cd plugins/bento-firmware`, `cd plugins/bento-home`, `cd plugins/bento-stats` or `cd plugins/bento-webnovels`):
+Run from a plugin folder (`cd plugins/bento-library`, `cd plugins/bento-firmware`, `cd plugins/bento-home`, `cd plugins/bento-stats`, `cd plugins/bento-webnovels` or `cd plugins/bento-apps`):
 
 ```sh
 dsn check                          # manifest, link settings, image, memory budget
@@ -422,8 +475,8 @@ hardware check.
 - **PSRAM floor:** XPUI `Modal` + `ScrollView` + wrapped text plus
   network/JSON code measured ~85 KB of app memory in `plugins/bento-firmware/`; non-PSRAM
   boards cap apps at 61,440 B. Declare `requires: ["psram"]` when an app
-  cannot fit (all five plugins — `plugins/bento-library/`, `plugins/bento-firmware/`, `plugins/bento-home/`,
-  `plugins/bento-stats/` and `plugins/bento-webnovels/` — do). `dsn report` lists the supported boards.
+  cannot fit (all six plugins — `plugins/bento-library/`, `plugins/bento-firmware/`, `plugins/bento-home/`,
+  `plugins/bento-stats/`, `plugins/bento-webnovels/` and `plugins/bento-apps/` — do). `dsn report` lists the supported boards.
 - **Reading Stats split / rename (Bento 0.2.0 / bento-stats 0.2.0):**
   `plugins/bento-stats/` is a standalone non-home plugin (manifest id
   `org.example.bento-stats`, folder `/plugins/bento-stats/`, title `Bento
@@ -436,9 +489,11 @@ hardware check.
   `org.example.reading-stats`/`reading-stats` alias for existing fixtures/cards
   (canonical id `bento-stats`, same default order after File Transfer,
   `Glyph::Stats` fallback, `Target::PluginApp`; reserved folder with another
-  id gets `plugin:`). Pulse tap launches the installed plugin via DSN1 probe;
-  absent or failed probe shows the inline `Couldn't open Reading Stats` or
-  manifest-label notice (documented choice, not a no-op). Two top-level pages
+  id gets `plugin:`). The pulse strip links/acts as a button only when the
+  installed plugin passes its pre-launch DSN1 probe; absent or probe-failed it
+  stays data-driven but static (no chevron/tap/focus/stats link/notice) — see
+  the plugin-availability bullet below. A failed shortcut launch still shows
+  the inline `Couldn't open Reading Stats` or manifest-label notice. Two top-level pages
   via shared segmented tabs: **Overview** (tiles/boxes/totals/flexible Mon–Sun
   bars filling to the 8 px bottom margin; `Sessions` box has no foot line, so
   no `valid sess...` ellipsis) and **Reading days** (one calendar card: Month /
@@ -488,8 +543,41 @@ hardware check.
   173 walks / 113 goldens / 56 unit tests. Bento `full` and
   copied fixtures include a `reading-stats` plugin stub (no icon so goldens
   keep the glyph fallback); `no-reading-stats` and `probe-fail` cover
-  absence/probe-failure. Docs: root README/AGENTS, Bento README/CHANGELOG/
-  PRD/TECH-SPEC/QA-REPORT addenda and `plugins/bento-stats/README.md` + CHANGELOG.
+  absence/probe-failure (pulse non-interactive data-driven). Docs: root
+  README/AGENTS, Bento README/CHANGELOG/PRD/TECH-SPEC/QA-REPORT addenda and
+  `plugins/bento-stats/README.md` + CHANGELOG.
+- **Bento Home plugin availability (finalized 0.3.0):** the reading-pulse
+  strip remains data-driven from `reading_sessions.jsonl` without Bento Stats
+  (same STREAK/TODAY/WEEK values and states) but has no right chevron or
+  chevron padding, no tap interaction or keyboard focus stop, a non-button
+  `text` inspect description without `opens="Reading Stats"`/`Open Reading
+  Stats.`, and no launch notice on tap; a launchable Bento Stats plugin
+  (pre-launch DSN1 probe passes) keeps the chevron and one focus/tap
+  `button "Reading pulse"` opening the plugin with its probe/launch failure
+  notice. The Reading Stats shortcut is still omitted when unavailable. The
+  Library module requires Bento Library (installed + DSN1-valid):
+  `entries::effective_modules` treats it off while keeping the persisted BENT
+  module bit untouched so reinstall restores the preference; Home hides the
+  module (tabs/box/rows/focus), Customize Modules keeps its order-slot row as
+  an unchecked dashed disabled checkbox skipped by focus/tap (reorder arrows
+  still work) with hint `Requires Bento Library` and effective `X of 2
+  optional shown` count, and Preview keeps a dashed `Requires Bento Library`
+  slot placeholder. When Bento Library is installed/valid but its CAT3
+  cache is missing/corrupt/wrong-version/rebuild-marked, the module stays
+  enabled with the existing `Library data unavailable` degraded UI/recents
+  fallback. The Library shortcut is always present in its default position
+  (optional, default visible): Bento Library plugin app when installed/valid,
+  else `Target::Native(NATIVE_LIBRARY=1)` (`DSN_HOME_LIBRARY=1`) native system
+  library fallback with label Library/`Glyph::Library`; both states share the
+  same `library` id/hash so stored order/visibility/custom rename labels
+  persist across install/remove; native launch failure shows inline `Couldn't
+  open Library`. Current tree: 227 walks / 148 goldens (148 PNG +
+  `.elements`), 72 app unit tests; added `no-library-customize`/`-tap`/
+  `-keys`/`-reorder`/`-preview`, `library-corrupt-customize`,
+  `probe-fail-pulse-stats`; removed obsolete `no-library-recent`/
+  `no-library-pinned` walks/goldens and old `pulse-missing-stats` golden;
+  `catalog-*` fixtures drop the Reading Stats stub and snapshot fixtures
+  include Library/Reading Stats candidates.
 - **Bento Shortcuts Boxed / settings tabs:** Bento Home's Shortcuts settings
   level (Shortcuts row gear) has segmented **Shortcuts | Settings** tabs;
   Settings holds a ≥56 px **Boxed** checkbox (default off) persisted in BENT

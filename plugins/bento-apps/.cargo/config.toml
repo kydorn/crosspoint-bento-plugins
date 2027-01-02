@@ -1,0 +1,14 @@
+include = [{ path = "local.toml", optional = true }]
+
+[build]
+target = "riscv32im-unknown-none-elf"
+
+[target.riscv32im-unknown-none-elf]
+rustflags = [
+    "-C", "link-arg=-Tdessen.ld",
+    "-C", "link-arg=--defsym=APP_MEM=1310720",
+    "-C", "link-arg=--defsym=APP_STACK=8192",
+    "--cfg", "xpui_static_host",
+    "-C", "link-arg=--icf=all",
+    "-C", "llvm-args=-inline-threshold=23",
+]

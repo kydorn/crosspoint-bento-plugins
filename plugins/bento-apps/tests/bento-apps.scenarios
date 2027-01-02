@@ -1,0 +1,907 @@
+# Bento Apps screen tests: shared chrome, tabbed Installed/Updates/Available
+# root, skeleton, progress modals, details, errors, update transaction and
+# recovery.
+app = bento-apps
+manifest = app.json
+standards = taps actions
+sizes = 480x800
+
+# ====================================================== Approved mock states
+
+# Default launch is the Installed tab: installed plugins only, plain version
+# subtitles for up-to-date rows, full old -> new version transitions with a
+# vector arrow plus a non-interactive outlined "New" pill for pending updates,
+# per-tab footer readout, no captions or summary here.
+walk installed-root fs=fixtures/storage/updates expect="5/5 plugins" :
+check bar "Bento Apps" is pushed=yes
+check button "Bento Apps" is role=back
+check text "16:00" is font=small ink_height=12
+check text "72%" is font=small ink_height=12
+check button "Refresh" is style=icon focused=no
+check tabs "Installed" is style=page focus=none
+check not text "3 updates available" is shown
+check not text "Checked just now" is shown
+check not button "Update all (3)" is shown
+check not text "UPDATES" is shown
+check not text "UP TO DATE" is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" installed="0.2.0" latest="0.3.0" state="update" opens="Plugin details" selected=yes
+check icon "Bento Home" is state=image
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update" selected=no
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check row "Bento Firmware" is subtitle="0.3.0" state="up_to_date" arrow="none"
+check row "Bento Webnovels" is subtitle="0.2.0" state="up_to_date" arrow="none"
+check text "New" #1 is shown
+check text "New" #2 is shown
+check text "New" #3 is shown
+check not text "Update available" is shown
+check not text "0.2.0 -> 0.3.0" is shown
+check not text "Update available" is shown
+check not row "Bento Home" is state="available"
+check text "5/5 plugins" is font=small
+
+walk updates-tab fs=fixtures/storage/updates expect="3 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "3 updates available" is shown
+check text "Checked just now" is shown
+check button "Update all (3)" is style=prominent focused=no
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" installed="0.2.0" latest="0.3.0" state="update" opens="Plugin details" selected=yes
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update" selected=no
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check not row "Bento Firmware" is shown
+check not row "Bento Webnovels" is shown
+check not text "Update available" is shown
+check not text "UPDATES" is shown
+check not text "UP TO DATE" is shown
+check text "3/3 plugins" is font=small
+
+walk updates-tab-page2 fs=fixtures/storage/many-updates expect="8/8 plugins" : @Updates ^
+check tabs "Updates" is style=page focus=none
+check text "8 updates available" is shown
+check button "Update all (8)" is style=prominent focused=no
+check row "Bento Notes" is subtitle="0.9.0 -> 1.0.0" arrow="vector" state="update" selected=yes
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check row "Bento Webnovels" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check not row "Bento Home" is shown
+check not text "Update available" is shown
+check text "8/8 plugins" is font=small
+
+walk updates-empty fs=fixtures/storage/all-up-to-date expect="You are up to date" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "You are up to date" is shown
+check text "4 Bento plugins · checked just now" is shown
+check button "Refresh" #1 is style=icon focused=no
+check button "Refresh" #2 is style=prominent focused=yes
+check not button "Update all (1)" is shown
+check not text "All up to date" is shown
+check not row "Bento Home" is shown
+check not text "4/4 plugins" is shown
+
+walk updates-empty-zero fs=fixtures/storage/no-plugins expect="Nothing to update" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "Nothing to update" is shown
+check text "No installed Bento plugins" is shown
+check button "Refresh" #1 is style=icon focused=no
+check button "Refresh" #2 is style=prominent focused=yes
+check not text "You are up to date" is shown
+check not text "No Bento plugins installed" is shown
+
+walk updates-empty-refresh fs=fixtures/storage/all-up-to-date net=fixtures/net/full expect="You are up to date" : @Updates @Refresh
+check tabs "Updates" is style=page focus=none
+check text "You are up to date" is shown
+check button "Refresh" #1 is style=icon focused=no
+check button "Refresh" #2 is style=prominent focused=yes
+check not text "Checking" is shown
+
+walk updates-empty-refresh-connect fs=fixtures/storage/refresh-empty-hold-connect net=fixtures/net/full expect="Connecting to Wi-Fi" : @Updates @Refresh
+check text "Checking" is shown
+check text "Bento Apps" is shown
+check text "Connecting to Wi-Fi" is shown
+
+walk updates-empty-refresh-github fs=fixtures/storage/refresh-empty-hold-github net=fixtures/net/full expect="Checking GitHub" : @Updates @Refresh
+check text "Checking" is shown
+check text "Bento Apps" is shown
+check text "Checking GitHub" is shown
+
+walk installed-all-up-to-date fs=fixtures/storage/all-up-to-date expect="4/4 plugins" :
+check tabs "Installed" is style=page focus=none
+check not text "All up to date" is shown
+check not text "You are up to date" is shown
+check not button "Refresh" is style=prominent
+check not button "Update all" is shown
+check row "Bento Firmware" is subtitle="0.3.0" state="up_to_date" selected=yes
+check row "Bento Home" is subtitle="0.3.0" state="up_to_date" selected=no
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+check row "Bento Stats" is subtitle="0.2.0" state="up_to_date"
+check not row "Bento Webnovels" is shown
+check not text "Update available" is shown
+check text "4/4 plugins" is font=small
+
+walk installed-many-page1 fs=fixtures/storage/many-updates expect="5/8 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Clock" is subtitle="0.9.0 -> 1.0.0" arrow="vector" state="update" selected=yes
+check row "Bento Firmware" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+check row "Bento Notes" is subtitle="0.9.0 -> 1.0.0" arrow="vector" state="update"
+check not row "Bento Stats" is shown
+check text "5/8 plugins" is font=small
+
+walk installed-many-page2 fs=fixtures/storage/many-updates expect="8/8 plugins" : ^
+check tabs "Installed" is style=page focus=none
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update" selected=yes
+check row "Bento Weather" is subtitle="0.9.0 -> 1.0.0" arrow="vector" state="update"
+check row "Bento Webnovels" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check not row "Bento Clock" is shown
+check not row "Bento Notes" is shown
+check text "8/8 plugins" is font=small
+
+walk available-rows fs=fixtures/storage/all-up-to-date expect="Bento Webnovels" : @Available
+check tabs "Available" is style=page focus=none
+check row "Bento Webnovels" is subtitle="Latest 0.2.0" installed="" latest="0.2.0" state="available" arrow="none" opens="Plugin details" selected=yes
+check icon "Bento Webnovels" is state=image
+check not button "Install Bento Webnovels" is shown
+check not button "Update Bento Webnovels" is shown
+check not row "Bento Home" is shown
+check text "1/1 plugins" is font=small
+
+walk available-empty fs=fixtures/storage/many-updates expect="No new Bento plugins" : @Available
+check tabs "Available" is style=page focus=none
+check text "No new Bento plugins" is shown
+check text "All published Bento plugins are installed" is shown
+check not row "Bento Home" is shown
+check not text "Update available" is shown
+check not text "8/8 plugins" is shown
+
+walk skeleton fs=fixtures/storage/skeleton expect="Bento Apps" :
+check bar "Bento Apps" is pushed=yes
+check button "Bento Apps" is role=back
+check button "Refresh" is style=icon focused=no
+check tabs "Installed" is style=page focus=none
+check not text "3 updates available" is shown
+check not row "Bento Home" is shown
+check not text "No Bento plugins installed" is shown
+check not text "5/5 plugins" is shown
+
+# Boot first frame: even with a valid warm cache the first frame is the
+# immediate skeleton with real tabs; keys/swipes/taps are ignored while Boot
+# is held.
+walk boot-first-frame fs=fixtures/storage/boot-hold expect="Bento Apps" : p n c b ^ v < > t30,60 t432,62 t240,130 t380,130
+check bar "Bento Apps" is pushed=yes
+check button "Bento Apps" is role=back
+check button "Refresh" is style=icon focused=no
+check tabs "Installed" is style=page focus=none
+check not text "3 updates available" is shown
+check not row "Bento Home" is shown
+check not text "Update available" is shown
+check not text "5/5 plugins" is shown
+
+# Tab navigation: touch labels, horizontal swipes, and page/focus reset.
+walk tabs-swipe fs=fixtures/storage/many-updates expect="Updates" : <
+check tabs "Updates" is style=page focus=none
+check text "8 updates available" is shown
+check row "Bento Clock" is state="update" selected=yes
+check text "4/8 plugins" is font=small
+
+walk tabs-swipe-right fs=fixtures/storage/many-updates expect="Installed" : < >
+check tabs "Installed" is style=page focus=none
+check row "Bento Clock" is state="update" selected=yes
+check text "5/8 plugins" is font=small
+
+walk tabs-swipe-clamp-left fs=fixtures/storage/many-updates expect="Installed" : >
+check tabs "Installed" is style=page focus=none
+check row "Bento Clock" is state="update" selected=yes
+
+walk tabs-swipe-clamp-right fs=fixtures/storage/many-updates expect="No new Bento plugins" : @Available <
+check tabs "Available" is style=page focus=none
+check text "No new Bento plugins" is shown
+check not row "Bento Clock" is shown
+
+walk tabs-blocked-checking fs=fixtures/storage/refresh-hold-connect net=fixtures/net/full expect="Connecting to Wi-Fi" : t432,62 t380,130
+check text "Checking" is shown
+check text "Connecting to Wi-Fi" is shown
+check not tabs "Installed" is shown
+
+walk tabs-reset-page-focus fs=fixtures/storage/many expect="5/8 plugins" : @Available ^ @Installed @Available
+check tabs "Available" is style=page focus=none
+check row "Bento Clock" is state="available" selected=yes
+check not row "Bento Stats" is shown
+check not text "8/8 plugins" is shown
+check text "5/8 plugins" is font=small
+
+walk touch-tabs-roundtrip fs=fixtures/storage/updates expect="5/5 plugins" : @Updates @Available @Installed
+check tabs "Installed" is style=page focus=none
+check row "Bento Home" is state="update" selected=yes
+check text "5/5 plugins" is font=small
+
+walk progress-all fs=fixtures/storage/updates net=fixtures/net/stall expect="Downloading" : @Updates @"Update all (3)"
+check text "Updating · Plugin 1 of 3" is shown
+check text "Bento Home" is shown
+check text "Downloading" is shown
+check text "14%" is shown
+check progress "Downloading" is percent="14"
+
+walk progress-single fs=fixtures/storage/hold-write net=fixtures/net/full expect="Writing files" : @"Bento Library" @"Update"
+check text "Updating" is shown
+check text "Bento Library" is shown
+check text "Writing files" is shown
+check text "92%" is shown
+check progress "Writing files" is percent="92"
+
+walk offline fs=fixtures/storage/offline expect="Couldn't check for updates" :
+check bar "Bento Apps" is pushed=yes
+check button "Bento Apps" is role=back
+check button "Refresh" is style=icon
+check not tabs "Installed" is shown
+check text "Couldn't check for updates" is shown
+check text "No Wi-Fi connection. Join a network in Settings, then try again." is shown
+check button "Retry" is style=prominent focused=yes
+check not row "Bento Library" is shown
+check not text "5/5 plugins" is shown
+
+walk no-plugins fs=fixtures/storage/no-plugins expect="No Bento plugins installed" :
+check tabs "Installed" is style=page focus=none
+check text "No Bento plugins installed" is shown
+check text "Use Home > Plugins > Plugin Hub." is shown
+check not row "Bento Library" is shown
+check not text "5/5 plugins" is shown
+
+walk no-plugins-available fs=fixtures/storage/no-plugins expect="Bento Library" : @Available
+check tabs "Available" is style=page focus=none
+check text "5/5 plugins" is font=small
+check row "Bento Firmware" is subtitle="Latest 0.3.0" state="available" selected=yes
+check row "Bento Home" is subtitle="Latest 0.3.0" state="available"
+check row "Bento Library" is subtitle="Latest 0.6.0" state="available"
+check row "Bento Stats" is subtitle="Latest 0.2.0" state="available"
+check row "Bento Webnovels" is subtitle="Latest 0.2.0" state="available"
+check not text "No Bento plugins installed" is shown
+
+walk no-location fs=fixtures/storage/no-location expect="Plugins folder not found" :
+check bar "Bento Apps" is pushed=yes
+check button "Bento Apps" is role=back
+check not tabs "Installed" is shown
+check text "Plugins folder not found" is shown
+check text "None of the usual plugin folders is available:" is shown
+check text "/.crosspoint/plugins" is shown
+check text "/plugins" is shown
+check text "/.plugins" is shown
+check text "Check the SD card and that Plugins is enabled in Settings, then try" is shown
+check button "Retry" is style=prominent focused=yes
+
+walk details-update fs=fixtures/storage/updates expect="Plugin details" : @"Bento Library"
+check bar "Plugin details" is pushed=yes
+check button "Plugin details" is role=back
+check button "Refresh" is style=icon focused=no
+check not tabs "Installed" is shown
+check text "Bento Library" is shown
+check text "Installed 0.5.10 -> Latest 0.6.0" is shown
+check text "Installed 0.5.10 -> Latest 0.6.0" is arrow="vector"
+check text "Update available" is shown
+check icon "Bento Library" is state=image
+check text "ABOUT" is shown
+check text "Browse the books on your reader." is shown
+check button "Open Bento Library" is style=bordered focused=no
+check button "Update Bento Library" is style=prominent focused=yes
+check text "Open" is shown
+check text "Update" is shown
+check not text "Use Home > Plugins > Plugin Hub." is shown
+check not text "4/5 plugins" is shown
+
+walk details-up-to-date fs=fixtures/storage/all-up-to-date expect="Plugin details" : @"Bento Home"
+check bar "Plugin details" is pushed=yes
+check button "Plugin details" is role=back
+check button "Refresh" is style=icon focused=no
+check text "Bento Home" is shown
+check text "Version 0.3.0" is shown
+check not text "Installed 0.3.0 -> Latest 0.3.0" is shown
+check not text "Installed 0.3.0 · Latest 0.3.0" is shown
+check text "Up to date" is shown
+check not text "Version 0.3.0 is the latest." is shown
+check text "Calm e-ink home dashboard for books," is shown
+check button "Open Bento Home" is style=prominent focused=yes
+check not button "Update Bento Home" is shown
+
+walk details-available fs=fixtures/storage/all-up-to-date expect="Plugin details" : @Available @"Bento Webnovels" p p n n c
+check bar "Plugin details" is pushed=yes
+check button "Plugin details" is role=back
+check button "Refresh" is style=icon focused=no
+check text "Bento Webnovels" is shown
+check text "Latest 0.2.0" is shown
+check text "Not installed" is shown
+check text "Use Home > Plugins > Plugin Hub." is shown
+check text "Search, download and update web" is shown
+check not button "Open Bento Webnovels" is shown
+check not button "Update Bento Webnovels" is shown
+check not text "1/1 plugins" is shown
+
+# ============================================================ Interaction ==
+
+walk keys-focus-root fs=fixtures/storage/updates expect="5/5 plugins" :
+check row "Bento Home" inside selected
+
+walk keys-update-all fs=fixtures/storage/updates expect="Update all (3)" : @Updates p
+check button "Update all (3)" is style=prominent focused=yes
+check row "Bento Home" is state="update" selected=no
+
+walk keys-root-focus-clamp fs=fixtures/storage/updates expect="Bento Apps" : @Updates p p
+check button "Update all (3)" is style=prominent focused=yes
+check button "Refresh" is style=icon focused=no
+
+walk keys-update-all-down fs=fixtures/storage/updates expect="3 updates available" : @Updates p n
+check button "Update all (3)" is style=prominent focused=no
+check row "Bento Home" is state="update" selected=yes
+check button "Refresh" is style=icon focused=no
+
+walk keys-updates-empty-refresh fs=fixtures/storage/all-up-to-date expect="You are up to date" : @Updates p n
+check button "Refresh" #2 is style=prominent focused=yes
+check button "Refresh" #1 is style=icon focused=no
+
+walk keys-open-details fs=fixtures/storage/updates expect="Plugin details" : c
+check bar "Plugin details" is pushed=yes
+check button "Plugin details" is role=back
+check button "Update Bento Home" is style=prominent focused=yes
+
+walk keys-details-update-focus fs=fixtures/storage/updates expect="Update available" : @"Bento Library" p
+check button "Open Bento Library" is style=prominent focused=yes
+check button "Update Bento Library" is style=prominent focused=no
+check button "Plugin details" is role=back
+
+walk keys-details-back fs=fixtures/storage/updates expect="5/5 plugins" : @"Bento Library" b
+check tabs "Installed" is style=page focus=none
+check row "Bento Library" inside selected
+check row "Bento Home" is selected=no
+
+# Details opened from Updates/Available returns to its origin tab/page/focus.
+walk details-origin-updates-back fs=fixtures/storage/updates expect="3/3 plugins" : @Updates @"Bento Library" b
+check tabs "Updates" is style=page focus=none
+check text "3 updates available" is shown
+check row "Bento Library" inside selected
+check text "3/3 plugins" is font=small
+
+walk details-origin-available-back fs=fixtures/storage/all-up-to-date expect="1/1 plugins" : @Available @"Bento Webnovels" b
+check tabs "Available" is style=page focus=none
+check row "Bento Webnovels" inside selected
+check icon "Bento Webnovels" is state=image
+check text "1/1 plugins" is font=small
+
+walk back-arrow-exits fs=fixtures/storage/updates : t30,60
+walk back-key-exits board=buttons fs=fixtures/storage/updates : b
+
+# ============================================================== Errors ====
+
+walk offline-retry fs=fixtures/storage/offline net=fixtures/net/full expect="Bento Library" : @Retry @Available
+check tabs "Available" is style=page focus=none
+check row "Bento Firmware" is state="available" selected=yes
+check row "Bento Library" is subtitle="Latest 0.6.0" state="available" selected=no
+check not text "Couldn't check for updates" is shown
+
+walk cached-offline fs=fixtures/storage/cached-offline net=fixtures/net/empty expect="Offline · Showing last check 2h ago"
+check tabs "Installed" is style=page focus=none
+check text "Offline · Showing last check 2h ago" is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update" selected=yes
+check text "New" #1 is shown
+check text "5/5 plugins" is font=small
+
+walk cached-offline-updates fs=fixtures/storage/cached-offline net=fixtures/net/empty expect="3 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "Offline · Showing last check 2h ago" is shown
+check text "3 updates available" is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check text "3/3 plugins" is font=small
+
+walk cached-ratelimit fs=fixtures/storage/cached-ratelimit net=fixtures/net/ratelimit expect="GitHub rate limit reached · Showing last check 2h ago"
+check text "GitHub rate limit reached · Showing last check 2h ago" is shown
+check row "Bento Library" is state="update"
+
+walk cached-unexpected fs=fixtures/storage/cached-unexpected net=fixtures/net/unexpected expect="Couldn't check for updates · Showing last check 2h ago"
+check text "Couldn't check for updates · Showing last check 2h ago" is shown
+check tabs "Installed" is style=page focus=none
+
+walk cached-cancel fs=fixtures/storage/cached-cancel net=fixtures/net/cancel-meta expect="Check cancelled · Showing last check 2h ago" : b
+check tabs "Installed" is style=page focus=none
+check text "Check cancelled · Showing last check 2h ago" is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector"
+check text "New" #1 is shown
+
+walk connection-error fs=fixtures/storage/offline-connection net=fixtures/net/empty expect="Couldn't check for updates" :
+check text "Couldn't check for updates" is shown
+check text "Check your connection and try again." is shown
+
+walk rate-limit-error fs=fixtures/storage/offline-ratelimit net=fixtures/net/ratelimit expect="GitHub rate limit reached" :
+check text "GitHub rate limit reached" is shown
+check text "Try again later." is shown
+
+walk unexpected-error fs=fixtures/storage/offline-unexpected net=fixtures/net/unexpected expect="Couldn't check for updates" :
+check text "Couldn't check for updates" is shown
+check text "GitHub returned an unexpected answer. Try again." is shown
+
+walk cancel-no-cache fs=fixtures/storage/offline-cancel net=fixtures/net/cancel-meta expect="Check cancelled. Try again." : b
+check text "Couldn't check for updates" is shown
+check text "Check cancelled. Try again." is shown
+
+# ========================================================== Update jobs ====
+
+walk update-all-success fs=fixtures/storage/updates net=fixtures/net/full expect="Updated 3 plugins." : @Updates @"Update all (3)"
+check tabs "Updates" is style=page focus=none
+check text "Updated 3 plugins." is shown
+check text "You are up to date" is shown
+check text "5 Bento plugins · checked just now" is shown
+check button "Refresh" #2 is style=prominent focused=yes
+check not row "Bento Home" is shown
+check not button "Update all (3)" is shown
+
+walk update-single-library fs=fixtures/storage/updates net=fixtures/net/full expect="Updated Bento Library." : @"Bento Library" @"Update"
+check tabs "Installed" is style=page focus=none
+check text "Updated Bento Library." is shown
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check text "5/5 plugins" is font=small
+
+walk update-single-from-updates-empty fs=fixtures/storage/self-update net=fixtures/net/full expect="Bento Apps updated — reopen to use it." : @Updates @"Bento Apps" @"Update"
+check tabs "Updates" is style=page focus=none
+check text "Bento Apps updated — reopen to use it." is shown
+check text "You are up to date" is shown
+check text "1 Bento plugin · checked just now" is shown
+check button "Refresh" #2 is style=prominent focused=yes
+check not row "Bento Apps" is shown
+
+walk update-all-partial fs=fixtures/storage/updates net=fixtures/net/partial-fail expect="Updated 2 · 1 failed." : @Updates @"Update all (3)"
+check tabs "Updates" is style=page focus=none
+check text "Updated 2 · 1 failed." is shown
+check text "1 update available" is shown
+check button "Update all (1)" is style=prominent focused=no
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update" selected=yes
+check not row "Bento Home" is shown
+check not text "You are up to date" is shown
+check text "1/1 plugins" is font=small
+
+walk update-single-self fs=fixtures/storage/self-update net=fixtures/net/full expect="Bento Apps updated — reopen to use it." : @"Bento Apps" @"Update"
+check tabs "Installed" is style=page focus=none
+check text "Bento Apps updated — reopen to use it." is shown
+check row "Bento Apps" is subtitle="0.2.0" state="up_to_date"
+check text "1/1 plugins" is font=small
+check not text "Update available" is shown
+
+walk update-all-cancel fs=fixtures/storage/updates net=fixtures/net/stall expect="Update cancelled." : @Updates @"Update all (3)" b
+check tabs "Updates" is style=page focus=none
+check text "Update cancelled." is shown
+check text "3 updates available" is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" selected=yes
+check button "Update all (3)" is style=prominent focused=no
+
+walk update-rollback fs=fixtures/storage/write-fail net=fixtures/net/full expect="Couldn't update Bento Library. Old version kept." : @"Bento Library" @"Update"
+check tabs "Installed" is style=page focus=none
+check text "Couldn't update Bento Library. Old version kept." is shown
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector"
+check text "New" is shown
+check not text "Updated Bento Library." is shown
+
+walk legacy-update fs=fixtures/storage/legacy net=fixtures/net/full expect="Updated Bento Library." : @"Bento Library" @"Update"
+check text "Updated Bento Library." is shown
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+
+# ===================================================== Recovery / icons ====
+
+walk recovery-uncommitted fs=fixtures/storage/recovery expect="3/3 plugins" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "3 updates available" is shown
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+
+walk recovery-committed fs=fixtures/storage/recovery-committed expect="5/5 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+
+walk recovery-self-uncommitted fs=fixtures/storage/recovery-self-uncommitted expect="1 update available" : @Updates
+check tabs "Updates" is style=page focus=none
+check row "Bento Apps" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update" selected=yes
+check button "Update all (1)" is style=prominent focused=no
+
+walk recovery-self-committed fs=fixtures/storage/recovery-self-committed expect="You are up to date" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "You are up to date" is shown
+check text "1 Bento plugin · checked just now" is shown
+check button "Refresh" #2 is style=prominent focused=yes
+
+walk icon-local-convert fs=fixtures/storage/icon-local-miss expect="5/5 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector"
+check text "New" #1 is shown
+check icon "Bento Home" is state=image
+check icon "Bento Library" is state=image
+
+walk meta-retry fs=fixtures/storage/meta-failed-retry net=fixtures/net/meta-retry expect="3 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector"
+check text "3 updates available" is shown
+
+walk meta-retained fs=fixtures/storage/meta-failed-retained net=fixtures/net/meta-fail expect="3 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector"
+check text "3 updates available" is shown
+
+# Auto-check on the default Installed tab discovers updates, shows installed
+# version + available pill, populates Updates without auto-switching.
+walk stale-auto-updates fs=fixtures/storage/stale-updates net=fixtures/net/full expect="5/5 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update" selected=yes
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+check row "Bento Firmware" is subtitle="0.3.0" state="up_to_date"
+check row "Bento Webnovels" is subtitle="0.2.0" state="up_to_date"
+check text "New" #1 is shown
+check text "New" #2 is shown
+check text "New" #3 is shown
+check not text "3 updates available" is shown
+check text "5/5 plugins" is font=small
+
+walk stale-auto-updates-tab fs=fixtures/storage/stale-updates net=fixtures/net/full expect="3 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "3 updates available" is shown
+check text "Checked just now" is shown
+check row "Bento Home" is state="update" selected=yes
+check text "3/3 plugins" is font=small
+
+# Per-tab pagination with 8 available rows.
+walk many-page-one fs=fixtures/storage/many expect="5/8 plugins" : @Available
+check text "5/8 plugins" is font=small
+check tabs "Available" is style=page focus=none
+check row "Bento Clock" is state="available" selected=yes
+check row "Bento Notes" is state="available"
+check not row "Bento Stats" is shown
+
+walk many-page-two fs=fixtures/storage/many expect="8/8 plugins" : @Available ^
+check text "8/8 plugins" is font=small
+check tabs "Available" is style=page focus=none
+check row "Bento Stats" is state="available" selected=yes
+check row "Bento Webnovels" is state="available"
+check not row "Bento Clock" is shown
+check not row "Bento Notes" is shown
+
+walk many-page-forward-clamp fs=fixtures/storage/many expect="8/8 plugins" : @Available ^ ^
+check text "8/8 plugins" is font=small
+check row "Bento Stats" is state="available" selected=yes
+check not row "Bento Clock" is shown
+
+walk many-page-back fs=fixtures/storage/many expect="5/8 plugins" : @Available ^ v
+check text "5/8 plugins" is font=small
+check row "Bento Clock" is state="available" selected=yes
+check row "Bento Notes" is state="available"
+check not row "Bento Stats" is shown
+
+walk many-page-back-clamp fs=fixtures/storage/many expect="5/8 plugins" : @Available v
+check text "5/8 plugins" is font=small
+check row "Bento Clock" is state="available" selected=yes
+check not row "Bento Webnovels" is shown
+
+walk many-focus-boundary fs=fixtures/storage/many expect="8/8 plugins" : @Available n n n n n
+check text "8/8 plugins" is font=small
+check row "Bento Stats" is state="available" selected=yes
+check row "Bento Webnovels" is state="available"
+check not row "Bento Clock" is shown
+
+walk many-focus-boundary-up fs=fixtures/storage/many expect="5/8 plugins" : @Available n n n n n p
+check text "5/8 plugins" is font=small
+check row "Bento Notes" is state="available" selected=yes
+check not row "Bento Stats" is shown
+check row "Bento Clock" is state="available"
+
+walk many-keys-bottom fs=fixtures/storage/many expect="Bento Webnovels" : @Available n n n n n n n
+check text "8/8 plugins" is font=small
+check row "Bento Webnovels" is subtitle="Latest 0.2.0" state="available" selected=yes
+check not row "Bento Clock" is shown
+
+walk many-open fs=fixtures/storage/many expect="Plugin details" : @Available ^ @"Bento Webnovels"
+check bar "Plugin details" is pushed=yes
+check text "Bento Webnovels" is shown
+check text "Not installed" is shown
+
+# Mixed fixture partitions cleanly across tabs without captions.
+walk many-mixed-installed fs=fixtures/storage/many-mixed expect="5/5 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update" selected=yes
+check text "New" #1 is shown
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+check text "New" #2 is shown
+check row "Bento Firmware" is subtitle="0.3.0" state="up_to_date"
+check row "Bento Stats" is subtitle="0.2.0" state="up_to_date"
+check row "Bento Webnovels" is subtitle="0.2.0" state="up_to_date"
+check not row "Bento Clock" is shown
+check not text "UPDATES" is shown
+check not text "UP TO DATE" is shown
+check text "5/5 plugins" is font=small
+
+walk many-mixed-updates fs=fixtures/storage/many-mixed expect="2 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "2 updates available" is shown
+check button "Update all (2)" is style=prominent focused=no
+check row "Bento Home" is state="update" selected=yes
+check row "Bento Library" is state="update"
+check not row "Bento Firmware" is shown
+check text "2/2 plugins" is font=small
+
+walk many-mixed-available fs=fixtures/storage/many-mixed expect="3/3 plugins" : @Available
+check tabs "Available" is style=page focus=none
+check row "Bento Clock" is subtitle="Latest 1.0.0" state="available" selected=yes
+check row "Bento Notes" is subtitle="Latest 1.0.0" state="available"
+check row "Bento Weather" is subtitle="Latest 1.0.0" state="available"
+check not row "Bento Home" is shown
+check text "3/3 plugins" is font=small
+
+# ============================================ Review round M5 coverage ====
+
+walk cold-self fs=fixtures/storage/cold-self net=fixtures/net/all expect="1/1 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Apps" is subtitle="0.1.0 -> 0.2.0" arrow="vector" installed="0.1.0" latest="0.2.0" state="update" selected=yes
+check text "New" is shown
+check icon "Bento Apps" is state=image
+check not button "Update all (1)" is shown
+
+walk cold-self-updates fs=fixtures/storage/cold-self net=fixtures/net/all expect="1 update available" : @Updates
+check tabs "Updates" is style=page focus=none
+check row "Bento Apps" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update" selected=yes
+check button "Update all (1)" is style=prominent focused=no
+
+walk cold-new-app fs=fixtures/storage/cold-new-app net=fixtures/net/full expect="2/2 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update" selected=yes
+check row "Bento Home" is subtitle="0.3.0" state="up_to_date" arrow="none"
+check text "New" is shown
+
+walk self-only fs=fixtures/storage/self-only expect="1/1 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Apps" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update" selected=yes
+check icon "Bento Apps" is state=image
+check text "New" is shown
+check not button "Update all (1)" is shown
+
+walk self-no-release fs=fixtures/storage/self-no-release expect="Bento Home" : @Available
+check tabs "Available" is style=page focus=none
+check not row "Bento Apps" is shown
+check row "Bento Home" is subtitle="Latest 0.3.0" state="available"
+
+walk quarantined fs=fixtures/storage/quarantined expect="Incomplete install: Bento Library — reinstall from Plugin Hub" : @Available
+check tabs "Available" is style=page focus=none
+check text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+check row "Bento Library" is subtitle="Latest 0.6.0" state="available"
+
+walk cache-corrupt fs=fixtures/storage/cache-corrupt net=fixtures/net/full expect="3 updates available" : @Updates
+check tabs "Updates" is style=page focus=none
+check text "Checked just now" is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+
+walk cache-old-version fs=fixtures/storage/cache-old-version net=fixtures/net/full expect="3 updates available" : @Updates
+check text "Checked just now" is shown
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+
+walk cache-oversize fs=fixtures/storage/cache-oversize net=fixtures/net/full expect="3 updates available" : @Updates
+check text "Checked just now" is shown
+check row "Bento Stats" is subtitle="0.1.0 -> 0.2.0" arrow="vector" state="update"
+
+# Existing target config.json is preserved by the single update job path.
+walk config-preserve fs=fixtures/storage/config-preserve net=fixtures/net/full expect="Updated Bento Stats." : @"Bento Stats" @"Update"
+check tabs "Installed" is style=page focus=none
+check text "Updated Bento Stats." is shown
+check row "Bento Stats" is subtitle="0.2.0" state="up_to_date"
+
+walk icon-name-change fs=fixtures/storage/icon-name-change net=fixtures/net/icon-change expect="1 update available" : @Updates
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check icon "Bento Home" is state=image
+
+# Raw icon failure keeps the prior cached release icon for an available app.
+walk icon-fallback fs=fixtures/storage/icon-failure-fallback net=fixtures/net/icon-fail expect="Bento Home" : @Available
+check row "Bento Home" is subtitle="Latest 0.3.0" state="available"
+check icon "Bento Home" is state=image
+check tabs "Available" is style=page focus=none
+
+# Metadata failure/retry carries/updates description as specified.
+walk meta-retry-detail fs=fixtures/storage/meta-failed-retry net=fixtures/net/meta-retry expect="Plugin details" : @"Bento Library"
+check text "Browse the books on your reader." is shown
+check not text "Fabricated old cached description" is shown
+
+walk meta-retained-detail fs=fixtures/storage/meta-failed-retained net=fixtures/net/meta-fail expect="Plugin details" : @"Bento Library"
+check text "Fabricated old cached description" is shown
+check not text "Browse the books on your reader." is shown
+
+# Refresh icon rechecks a fresh cache; details updated descriptions.
+walk refresh-activate fs=fixtures/storage/refresh-activate net=fixtures/net/full expect="Plugin details" : t432,62 @"Bento Library"
+check text "Browse the books on your reader." is shown
+check not text "Fabricated old cached description" is shown
+
+# Recovery notice classification (M1) and cleanup ordering.
+walk recovery-absent fs=fixtures/storage/recovery-absent expect="5/5 plugins" :
+check tabs "Installed" is style=page focus=none
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+check text "New" #1 is shown
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+check not text "Cleanup pending." is shown
+
+walk recovery-cleanup-pending fs=fixtures/storage/recovery-cleanup-pending expect="Updated Bento Library. Cleanup pending." :
+check tabs "Installed" is style=page focus=none
+check text "Updated Bento Library. Cleanup pending." is shown
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+
+walk recovery-record-delete fs=fixtures/storage/recovery-record-delete expect="Updated Bento Library. Cleanup pending." :
+check text "Updated Bento Library. Cleanup pending." is shown
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+
+walk recovery-marker-failed fs=fixtures/storage/recovery-marker-failed expect="Couldn't finish updating Bento Library. It will finish next launch." :
+check tabs "Installed" is style=page focus=none
+check text "Couldn't finish updating Bento Library. It will finish next launch." is shown
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+
+walk recovery-corrupt-record fs=fixtures/storage/recovery-corrupt-record expect="Couldn't read an update record; kept for retry." :
+check text "Couldn't read an update record; kept for retry." is shown
+check not text "Incomplete install: Bento Library — reinstall from Plugin Hub" is shown
+
+walk recovery-list-fail fs=fixtures/storage/recovery-list-fail expect="Couldn't read update records; will retry next launch." :
+check text "Couldn't read update records; will retry next launch." is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+
+# M2 Update-all vs single-plugin Connect failure copy.
+walk update-all-nowifi fs=fixtures/storage/cached-nowifi net=fixtures/net/empty expect="Couldn't connect to Wi-Fi. Nothing was updated." : @Updates @"Update all (3)"
+check tabs "Updates" is style=page focus=none
+check text "Couldn't connect to Wi-Fi. Nothing was updated." is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update" selected=yes
+check not text "Updated 0 · 3 failed." is shown
+
+walk update-single-nowifi fs=fixtures/storage/cached-nowifi net=fixtures/net/empty expect="Couldn't update Bento Home. Old version kept." : @"Bento Home" @"Update"
+check tabs "Installed" is style=page focus=none
+check text "Couldn't update Bento Home. Old version kept." is shown
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" state="update"
+check not text "Couldn't connect to Wi-Fi. Nothing was updated." is shown
+
+# Self update is queued last in Update all (first plugin stays Bento Home).
+walk update-all-self-order fs=fixtures/storage/update-all-self net=fixtures/net/stall expect="Downloading" : @Updates @"Update all (2)"
+check text "Updating · Plugin 1 of 2" is shown
+check text "Bento Home" is shown
+check text "Downloading" is shown
+
+walk update-all-self fs=fixtures/storage/update-all-self net=fixtures/net/full expect="Bento Apps updated — reopen to use it." : @Updates @"Update all (2)"
+check tabs "Updates" is style=page focus=none
+check text "Bento Apps updated — reopen to use it." is shown
+check text "You are up to date" is shown
+check text "2 Bento plugins · checked just now" is shown
+check button "Refresh" #2 is style=prominent focused=yes
+check not row "Bento Apps" is shown
+
+walk update-all-self-installed fs=fixtures/storage/update-all-self net=fixtures/net/full expect="2/2 plugins" : @Updates @"Update all (2)" @Installed
+check tabs "Installed" is style=page focus=none
+check row "Bento Apps" is subtitle="0.2.0" state="up_to_date" selected=yes
+check row "Bento Home" is subtitle="0.3.0" state="up_to_date"
+check text "2/2 plugins" is font=small
+
+# Fail-write rollback restores old manifest bytes (old description visible).
+walk update-rollback-detail fs=fixtures/storage/write-fail net=fixtures/net/full expect="Plugin details" : @"Bento Library" @"Update" @"Bento Library"
+check text "Fabricated old description" is shown
+check text "Installed 0.5.10 -> Latest 0.6.0" is shown
+check text "Installed 0.5.10 -> Latest 0.6.0" is arrow="vector"
+check not text "Browse the books on your reader." is shown
+
+# Details directional focus clamps over Open/Update, never wraps.
+walk details-up-clamp fs=fixtures/storage/updates expect="Plugin details" : @"Bento Library" p p p
+check button "Refresh" is style=icon focused=no
+check button "Open Bento Library" is style=prominent focused=yes
+check button "Update Bento Library" is style=prominent focused=no
+check button "Plugin details" is role=back
+
+walk details-down-clamp fs=fixtures/storage/updates expect="Plugin details" : @"Bento Library" n n
+check button "Update Bento Library" is style=prominent focused=yes
+check button "Open Bento Library" is style=bordered focused=no
+check button "Refresh" is style=icon focused=no
+check button "Plugin details" is role=back
+
+# Long description wraps and scrolls in details.
+walk long-desc fs=fixtures/storage/long-desc expect="Plugin details" : @"Bento Library"
+check text "StartMarker" is shown
+check not text "EndMarker" is shown
+
+walk long-desc-scroll fs=fixtures/storage/long-desc expect="Plugin details" : @"Bento Library" ^
+check text "EndMarker" is shown
+check not text "StartMarker" is shown
+
+# Direct touch interactions on the Installed tab and details.
+walk touch-row-details fs=fixtures/storage/updates expect="Plugin details" : t200,220
+check bar "Plugin details" is pushed=yes
+check text "Bento Home" is shown
+check button "Plugin details" is role=back
+check button "Update Bento Home" is style=prominent focused=yes
+
+walk touch-details-back fs=fixtures/storage/updates expect="5/5 plugins" : t200,220 t30,60
+check tabs "Installed" is style=page focus=none
+check row "Bento Home" is subtitle="0.2.0 -> 0.3.0" arrow="vector" selected=yes
+check text "New" #1 is shown
+
+walk touch-update-details fs=fixtures/storage/updates net=fixtures/net/full expect="Updated Bento Library." : t200,320 t240,752
+check text "Updated Bento Library." is shown
+check row "Bento Library" is subtitle="0.6.0" state="up_to_date"
+
+walk touch-refresh fs=fixtures/storage/cached-offline net=fixtures/net/full expect="Checked just now" : t432,62 @Updates
+check tabs "Updates" is style=page focus=none
+check text "Checked just now" is shown
+check not text "Offline · Showing last check 2h ago" is shown
+check row "Bento Library" is subtitle="0.5.10 -> 0.6.0" arrow="vector" state="update"
+check button "Refresh" is style=icon focused=no
+
+walk touch-retry fs=fixtures/storage/offline net=fixtures/net/full expect="Bento Library" : t240,312 t380,130
+check tabs "Available" is style=page focus=none
+check row "Bento Library" is subtitle="Latest 0.6.0" state="available"
+check not text "Couldn't check for updates" is shown
+
+# Pagination readout with one row: always plural "plugins".
+walk single-count fs=fixtures/storage/single-plugin expect="1/1 plugins" : @Available
+check tabs "Available" is style=page focus=none
+check row "Bento Home" is subtitle="Latest 0.3.0" state="available"
+check text "1/1 plugins" is font=small
+
+# QA fix round: plain Back, details Refresh modal, manual check progress,
+# Open action (incl. self/available exclusions and failure notice).
+walk details-self fs=fixtures/storage/self-update expect="Plugin details" : @"Bento Apps"
+check bar "Plugin details" is pushed=yes
+check button "Plugin details" is role=back
+check button "Refresh" is style=icon focused=no
+check not button "Open Bento Apps" is shown
+check button "Update Bento Apps" is style=prominent focused=yes
+
+walk details-self-current fs=fixtures/storage/self-current expect="Plugin details" : @"Bento Apps" p p n n c
+check bar "Plugin details" is pushed=yes
+check button "Plugin details" is role=back
+check button "Refresh" is style=icon focused=no
+check text "Version 0.2.0" is shown
+check text "Up to date" is shown
+check not button "Open Bento Apps" is shown
+check not button "Update Bento Apps" is shown
+check not text "Version 0.2.0 is the latest." is shown
+
+walk details-open-fail fs=fixtures/storage/open-fail expect="Couldn't open Bento Library." : @"Bento Library" p c
+check text "Couldn't open Bento Library." is shown
+check bar "Plugin details" is pushed=yes
+check button "Open Bento Library" is style=prominent focused=yes
+check button "Update Bento Library" is style=prominent focused=no
+
+walk details-open-touch-fail fs=fixtures/storage/open-fail expect="Couldn't open Bento Library." : @"Bento Library" t240,684
+check text "Couldn't open Bento Library." is shown
+check bar "Plugin details" is pushed=yes
+
+walk details-open-launch fs=fixtures/storage/updates : @"Bento Library" p c
+
+walk details-open-up-to-date fs=fixtures/storage/all-up-to-date : @"Bento Home" c
+
+walk refresh-hold-connect fs=fixtures/storage/refresh-hold-connect net=fixtures/net/full expect="Connecting to Wi-Fi" : t432,62
+check text "Checking" is shown
+check text "Bento Apps" is shown
+check text "Connecting to Wi-Fi" is shown
+check not tabs "Installed" is shown
+
+walk refresh-hold-github fs=fixtures/storage/refresh-hold-github net=fixtures/net/full expect="Checking GitHub" : @"Refresh"
+check text "Checking" is shown
+check text "Bento Apps" is shown
+check text "Checking GitHub" is shown
+
+walk refresh-hold-back fs=fixtures/storage/refresh-hold-github net=fixtures/net/full expect="Checking GitHub" : t432,62 b
+check text "Checking" is shown
+check text "Checking GitHub" is shown
+
+walk details-refresh-hold fs=fixtures/storage/refresh-hold-github net=fixtures/net/full expect="Checking GitHub" : @"Bento Library" t432,62
+check text "Checking" is shown
+check text "Checking GitHub" is shown
+check not button "Update Bento Library" is shown
+
+walk refresh-fresh-root fs=fixtures/storage/refresh-activate net=fixtures/net/full expect="Plugin details" : t432,62 @"Bento Library"
+check text "Browse the books on your reader." is shown
+check not text "Fabricated old cached description" is shown
+
+walk details-refresh-success fs=fixtures/storage/refresh-activate net=fixtures/net/full expect="Plugin details" : @"Bento Library" t432,62
+check text "Browse the books on your reader." is shown
+check not text "Fabricated old cached description" is shown
+check button "Update Bento Library" is style=prominent focused=yes
+
+walk details-refresh-fail fs=fixtures/storage/cached-nowifi net=fixtures/net/empty expect="Plugin details" : @"Bento Library" t432,62
+check text "Offline · Showing last check just now" is shown
+check bar "Plugin details" is pushed=yes
+check button "Refresh" is style=icon focused=no
+check text "Update available" is shown
